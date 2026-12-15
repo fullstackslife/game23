@@ -10,9 +10,13 @@
 
 ## GitHub Pages (one-time setup)
 
+The first deploy **failed** until Pages is enabled on the repo:
+
 1. Open **Settings → Pages → Build and deployment**.
 2. Set **Source** to **GitHub Actions** (not “Deploy from a branch”).
-3. Push to `main` or run **Actions → Deploy to GitHub Pages → Run workflow**.
+3. Re-run **Actions → Deploy to GitHub Pages → Run workflow** (or push to `main`).
+
+**Private repo note:** GitHub Pages on private repos needs a paid GitHub plan (Pro/Team). On a free account, either make the repo **public** or host on **Vercel / Railway** instead (static `dist/`; `vercel.json` is already in-tree).
 
 The workflow `.github/workflows/deploy-pages.yml` builds with `VITE_BASE=/game23/` and publishes `dist/`.
 
