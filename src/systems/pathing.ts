@@ -1,0 +1,142 @@
+import { ENEMIES } from '../content/enemies'
+import type { EnemyInstance, GameState, MapDef } from '../core/types'
+import {
+  assignEnemyWaypoints,
+  cellKey,
+  towerBlockSet,
+  worldToCell,
+} from './pathfind'
+
+export function updatePathing(state: GameState, map: MapDef, dt: number): void {
+  updateEnemyBehaviors(state, dt)
+  const blocked = towerBlockSet(state)
+
+  for (const e of state.enemies) {
+    if (e.hp <= 0) continue
+    const path = e.waypoints
+    if (path.length < 2) continue
+    const def = ENEMIES[e.type]
+    const slowResist = def.traits?.slowResist ?? 0
+    const slowed = state.elapsed < e.slowUntil
+    let slowMul = slowed ? e.slowFactor : 1
+    if (slowResist > 0 && slowed) {
+      slowMul = 1 - (1 - slowMul) * (1 - slowResist)
+    }
+    const flyBoost = def.traits?.flying ? 1.18 : 1
+    const speed = e.speed * slowMul * flyBoost
+    let remaining = speed * dt
+
+    while (remaining > 0 && e.pathIndex < path.length - 1) {
+      const target = path[e.pathIndex + 1]
+      const nextCell = worldToCell(map, target.x, target.y)
+      if (blocked.has(cellKey(nextCell.col, nextCell.row))) {
+        assignEnemyWaypoints(e, map, blocked)
+        break
+      }
+      let dx = target.x - e.x
+      let dy = target.y - e.y
+      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+        e.x = target.x
+        e.y = target.y
+        e.pathIndex += 1
+        continue
+      }
+
+      // Manhattan steps along the grid route — never cut diagonally through tower corners.
+      let stepped = false
+      if (Math.abs(dx) >= 0.001) {
+        const move = Math.sign(dx) * Math.min(remaining, Math.abs(dx))
+        e.x += move
+        remaining -= Math.abs(move)
+        stepped = true
+      } else if (Math.abs(dy) >= 0.001) {
+        const move = Math.sign(dy) * Math.min(remaining, Math.abs(dy))
+        e.y += move
+        remaining -= Math.abs(move)
+        stepped = true
+      }
+
+      dx = target.x - e.x
+      dy = target.y - e.y
+      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+        e.x = target.x
+        e.y = target.y
+        e.pathIndex += 1
+      } else if (!stepped) {
+        break
+      }
+    }
+
+    if (e.pathIndex >= path.length - 1) {
+      state.lives -= e.type === 'boss' ? 3 : 1
+      e.hp = 0
+      if (state.lives <= 0) {
+        state.lives = 0
+        state.phase = 'lost'
+      }
+    }
+
+    if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt)
+  }
+
+  state.enemies = state.enemies.filter((e) => e.hp > 0)
+}
+
+function updateEnemyBehaviors(state: GameState, dt: number): void {
+  for (const e of state.enemies) {
+    if (e.hp <= 0) continue
+    const def = ENEMIES[e.type]
+
+    if (def.traits?.regenPerSec) {
+      e.hp = Math.min(e.maxHp, e.hp + def.traits.regenPerSec * dt)
+    }
+
+    if (def.traits?.healRadius) {
+      e.healCooldown -= dt
+      if (e.healCooldown <= 0) {
+        e.healCooldown = def.traits.healInterval ?? 1
+        const r = def.traits.healRadius
+        const amount = def.traits.healAmount ?? 5
+        for (const ally of state.enemies) {
+          if (ally.id === e.id || ally.hp <= 0) continue
+          if (Math.hypot(ally.x - e.x, ally.y - e.y) <= r) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + amount)
+          }
+        }
+      }
+    }
+  }
+}
+
+export function nearestEnemyInRange(
+  enemies: EnemyInstance[],
+  x: number,
+  y: number,
+  range: number,
+): EnemyInstance | null {
+  let best: EnemyInstance | null = null
+  let bestD = range
+  for (const e of enemies) {
+    if (e.hp <= 0) continue
+    const d = Math.hypot(e.x - x, e.y - y)
+    if (d <= bestD) {
+      bestD = d
+      best = e
+    }
+  }
+  return best
+}
+
+export function enemiesInRange(
+  enemies: EnemyInstance[],
+  x: number,
+  y: number,
+  range: number,
+): EnemyInstance[] {
+  const out: EnemyInstance[] = []
+  for (const e of enemies) {
+    if (e.hp <= 0) continue
+    if (Math.hypot(e.x - x, e.y - y) <= range) out.push(e)
+  }
+  return out
+}

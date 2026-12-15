@@ -1,0 +1,303 @@
+import { tileAt } from '../content/maps'
+import type { EnemyInstance, GameState, MapDef, Vec2 } from '../core/types'
+
+export interface GridCell {
+  col: number
+  row: number
+}
+
+const NEIGHBORS: GridCell[] = [
+  { col: 1, row: 0 },
+  { col: -1, row: 0 },
+  { col: 0, row: 1 },
+  { col: 0, row: -1 },
+]
+
+export function cellKey(col: number, row: number): string {
+  return `${col},${row}`
+}
+
+export function findSpawnExit(map: MapDef): { spawn: GridCell; exit: GridCell } | null {
+  let spawn: GridCell | null = null
+  let exit: GridCell | null = null
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      const t = map.tiles[row * map.cols + col]
+      if (t === 'spawn') spawn = { col, row }
+      if (t === 'exit') exit = { col, row }
+    }
+  }
+  if (!spawn || !exit) return null
+  return { spawn, exit }
+}
+
+/** Tiles enemies may traverse (towers are extra blockers passed separately). */
+export function isTerrainWalkable(map: MapDef, col: number, row: number): boolean {
+  const t = tileAt(map, col, row)
+  return t === 'build' || t === 'spawn' || t === 'exit'
+}
+
+export function towerBlockSet(state: GameState): Set<string> {
+  return new Set(state.towers.map((t) => cellKey(t.col, t.row)))
+}
+
+export function towerBlockSetWithExtra(
+  state: GameState,
+  extra?: GridCell,
+): Set<string> {
+  const set = towerBlockSet(state)
+  if (extra) set.add(cellKey(extra.col, extra.row))
+  return set
+}
+
+export function worldToCell(map: MapDef, x: number, y: number): GridCell {
+  const col = Math.max(0, Math.min(map.cols - 1, Math.floor(x / map.tileSize)))
+  const row = Math.max(0, Math.min(map.rows - 1, Math.floor(y / map.tileSize)))
+  return { col, row }
+}
+
+/**
+ * BFS from `start` to `exit` on a 4-connected grid. `blocked` contains tower cell keys.
+ */
+export function findPathFromCell(
+  map: MapDef,
+  blocked: Set<string>,
+  start: GridCell,
+  exit: GridCell,
+): GridCell[] | null {
+  const startKey = cellKey(start.col, start.row)
+  if (!isTerrainWalkable(map, start.col, start.row) || blocked.has(startKey)) return null
+
+  const queue: GridCell[] = [start]
+  const prev = new Map<string, string | null>()
+  prev.set(startKey, null)
+
+  while (queue.length) {
+    const cur = queue.shift()!
+    if (cur.col === exit.col && cur.row === exit.row) {
+      return reconstructPath(prev, cur)
+    }
+    for (const d of NEIGHBORS) {
+      const nc = cur.col + d.col
+      const nr = cur.row + d.row
+      const key = cellKey(nc, nr)
+      if (prev.has(key)) continue
+      if (!isTerrainWalkable(map, nc, nr)) continue
+      if (blocked.has(key)) continue
+      prev.set(key, cellKey(cur.col, cur.row))
+      queue.push({ col: nc, row: nr })
+    }
+  }
+  return null
+}
+
+/**
+ * BFS shortest path on a 4-connected grid. `blocked` contains tower cell keys.
+ * Returns tile coordinates from spawn through exit, inclusive.
+ */
+export function findShortestPath(
+  map: MapDef,
+  blocked: Set<string>,
+): GridCell[] | null {
+  const ends = findSpawnExit(map)
+  if (!ends) return null
+  return findPathFromCell(map, blocked, ends.spawn, ends.exit)
+}
+
+function reconstructPath(prev: Map<string, string | null>, end: GridCell): GridCell[] {
+  const cells: GridCell[] = []
+  let key: string | null = cellKey(end.col, end.row)
+  while (key != null) {
+    const [col, row] = key.split(',').map(Number)
+    cells.push({ col, row })
+    key = prev.get(key) ?? null
+  }
+  cells.reverse()
+  return cells
+}
+
+export function tileCenter(map: MapDef, col: number, row: number): Vec2 {
+  return {
+    x: col * map.tileSize + map.tileSize / 2,
+    y: row * map.tileSize + map.tileSize / 2,
+  }
+}
+
+/** Orthogonal polyline through tile centers (one waypoint per grid step). */
+export function cellsToRoutePolyline(map: MapDef, cells: GridCell[]): Vec2[] {
+  return cells.map((c) => tileCenter(map, c.col, c.row))
+}
+
+export function computeRoute(
+  map: MapDef,
+  blocked: Set<string>,
+): { cells: GridCell[]; path: Vec2[] } | null {
+  const cells = findShortestPath(map, blocked)
+  if (!cells || cells.length < 2 || !pathCellsAvoidBlockers(cells, blocked)) return null
+  const path = cellsToRoutePolyline(map, cells)
+  if (!polylineAvoidsTowerCenters(map, path, blocked)) return null
+  return { cells, path }
+}
+
+export function computeRoutePolyline(map: MapDef, blocked: Set<string>): Vec2[] | null {
+  return computeRoute(map, blocked)?.path ?? null
+}
+
+/** True when no waypoint sits on a tower tile center. */
+export function polylineAvoidsTowerCenters(
+  map: MapDef,
+  path: Vec2[],
+  blocked: Set<string>,
+): boolean {
+  for (const p of path) {
+    const col = Math.floor(p.x / map.tileSize)
+    const row = Math.floor(p.y / map.tileSize)
+    if (!blocked.has(cellKey(col, row))) continue
+    const center = tileCenter(map, col, row)
+    if (Math.hypot(p.x - center.x, p.y - center.y) < 0.5) return false
+  }
+  return true
+}
+
+/** Ensure BFS cells never include a blocked tower tile. */
+export function pathCellsAvoidBlockers(cells: GridCell[], blocked: Set<string>): boolean {
+  for (const c of cells) {
+    if (blocked.has(cellKey(c.col, c.row))) return false
+  }
+  return true
+}
+
+/**
+ * Pick the waypoint index for an enemy position. When the maze folds back, prefer the
+ * point farthest along the route among those near the enemy (avoids snapping backward).
+ */
+export function snapPathIndex(path: Vec2[], x: number, y: number, tileSize: number): number {
+  if (path.length === 0) return 0
+  if (path.length === 1) return 0
+
+  let bestD = Infinity
+  for (let i = 0; i < path.length; i++) {
+    const d = Math.hypot(path[i].x - x, path[i].y - y)
+    if (d < bestD) bestD = d
+  }
+
+  const tie = tileSize * 0.55
+  let chosen = 0
+  for (let i = 0; i < path.length; i++) {
+    const d = Math.hypot(path[i].x - x, path[i].y - y)
+    if (d <= bestD + tie && i >= chosen) chosen = i
+  }
+
+  let idx = chosen
+  if (idx < path.length - 1) {
+    const ahead = Math.hypot(path[idx + 1].x - x, path[idx + 1].y - y)
+    const here = Math.hypot(path[idx].x - x, path[idx].y - y)
+    if (ahead < here && idx < path.length - 2) idx += 1
+  }
+  return Math.min(idx, path.length - 2)
+}
+
+export function nearestPathIndex(path: Vec2[], x: number, y: number): number {
+  return snapPathIndex(path, x, y, 48)
+}
+
+/** Progress along the global route (combat targeting only — not movement). */
+export function enemyGlobalProgress(state: GameState, map: MapDef, e: EnemyInstance): number {
+  const path = state.routePath
+  if (path.length < 2) return e.pathIndex
+  return snapPathIndex(path, e.x, e.y, map.tileSize)
+}
+
+/**
+ * Rebuild each enemy's grid path from their current tile to exit.
+ * Does not teleport or snap onto the global polyline (that would cross tower cells).
+ */
+export function assignEnemyWaypoints(
+  e: EnemyInstance,
+  map: MapDef,
+  blocked: Set<string>,
+): void {
+  const ends = findSpawnExit(map)
+  if (!ends) {
+    e.waypoints = []
+    e.pathIndex = 0
+    return
+  }
+
+  const start = worldToCell(map, e.x, e.y)
+  const cells = findPathFromCell(map, blocked, start, ends.exit)
+  if (
+    !cells ||
+    cells.length < 2 ||
+    !pathCellsAvoidBlockers(cells, blocked)
+  ) {
+    e.waypoints = [tileCenter(map, start.col, start.row)]
+    e.pathIndex = 0
+    return
+  }
+
+  const wp = cellsToRoutePolyline(map, cells)
+  if (!polylineAvoidsTowerCenters(map, wp, blocked)) {
+    e.waypoints = [tileCenter(map, start.col, start.row)]
+    e.pathIndex = 0
+    return
+  }
+
+  e.waypoints = wp
+  e.pathIndex = snapPathIndex(e.waypoints, e.x, e.y, map.tileSize)
+}
+
+export function retargetEnemiesOnPath(state: GameState, map: MapDef): void {
+  if (state.routePath.length < 2) return
+  const blocked = towerBlockSet(state)
+  for (const e of state.enemies) {
+    if (e.hp <= 0) continue
+    assignEnemyWaypoints(e, map, blocked)
+  }
+}
+
+/** True if placing a tower at (col,row) would leave no spawn→exit route. */
+export function wouldBlockRoute(
+  map: MapDef,
+  state: GameState,
+  col: number,
+  row: number,
+): boolean {
+  const blocked = towerBlockSetWithExtra(state, { col, row })
+  return findShortestPath(map, blocked) === null
+}
+
+export function canPlaceWithoutBlocking(
+  map: MapDef,
+  state: GameState,
+  col: number,
+  row: number,
+): boolean {
+  return !wouldBlockRoute(map, state, col, row)
+}
+
+/**
+ * Rebuild global route from current towers; re-paths each enemy from their tile via BFS.
+ * Returns false if no valid path (should not happen mid-game if placement is validated).
+ */
+export function recomputeRoute(state: GameState, map: MapDef): boolean {
+  const route = computeRoute(map, towerBlockSet(state))
+  if (!route) {
+    state.routeCells = []
+    state.routePath = []
+    return false
+  }
+  state.routeCells = route.cells
+  state.routePath = route.path
+  retargetEnemiesOnPath(state, map)
+  return true
+}
+
+export function initRoute(state: GameState, map: MapDef): void {
+  recomputeRoute(state, map)
+}
+
+export function showPlacementToast(state: GameState, message: string, duration = 1.4): void {
+  state.placementToast = message
+  state.placementToastUntil = state.elapsed + duration
+}

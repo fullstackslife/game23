@@ -1,0 +1,367 @@
+import { MODES } from '../content/modes'
+import { TOWERS, towerStats } from '../content/towers'
+import { ENEMIES } from '../content/enemies'
+import { burstParticles, createEnemy, createProjectile } from '../entities'
+import { enemyGlobalProgress } from './pathfind'
+import { enemiesInRange, nearestEnemyInRange } from './pathing'
+import type { EnemyInstance, GameState, MapDef, TowerInstance } from '../core/types'
+
+export function updateCombat(state: GameState, map: MapDef, dt: number): void {
+  tickPoisonAndDeaths(state, map, dt)
+  const supportBuffs = computeSupportBuffs(state)
+
+  for (const tower of state.towers) {
+    tower.cooldown = Math.max(0, tower.cooldown - dt)
+    const def = TOWERS[tower.type]
+    const stats = towerStats(def, tower.level, tower.upgradePath)
+    const buff = supportBuffs.get(tower.id)
+
+    if (stats.isAuraSlow && tower.level >= 2) {
+      for (const e of state.enemies) {
+        if (e.hp <= 0) continue
+        if (Math.hypot(e.x - tower.x, e.y - tower.y) <= stats.range) {
+          e.slowFactor = Math.min(e.slowFactor, stats.slowFactor)
+          e.slowUntil = Math.max(e.slowUntil, state.elapsed + 0.25)
+        }
+      }
+    }
+
+    if (def.kind === 'support') continue
+    if (tower.cooldown > 0 && def.kind !== 'laser') continue
+
+    if (def.kind === 'laser') {
+      fireLaser(state, map, tower, stats, buff, dt)
+      continue
+    }
+
+    const damage = stats.damage * (buff?.damageMul ?? 1)
+    const fireRate = stats.fireRate * (buff?.fireRateMul ?? 1)
+    const targets = pickTargets(state, map, state.enemies, tower, stats.range, stats.shots)
+    if (targets.length === 0) continue
+
+    for (const target of targets) {
+      state.projectiles.push(
+        createProjectile(
+          state,
+          tower,
+          target,
+          damage,
+          stats.splashRadius,
+          stats.slowFactor,
+          stats.slowDuration,
+          def.projectileSpeed,
+          {
+            poisonDps: stats.poisonDps,
+            poisonDuration: stats.poisonDuration,
+            pierce: stats.pierce,
+            clusterRadius: stats.clusterRadius,
+            critChance: stats.critChance,
+            critMul: stats.critMul,
+          },
+        ),
+      )
+    }
+    tower.cooldown = 1 / fireRate
+  }
+
+  updateProjectiles(state, map, dt)
+  state.projectiles = state.projectiles.filter((p) => p.alive)
+}
+
+export function tickPoisonAndDeaths(state: GameState, map: MapDef, dt: number): void {
+  for (const e of state.enemies) {
+    if (e.hp <= 0) continue
+    if (state.elapsed < e.poisonUntil && e.poisonDps > 0) {
+      e.hp -= e.poisonDps * dt
+      if (e.hp <= 0) handleEnemyDeath(state, map, e)
+    }
+  }
+}
+
+export function handleEnemyDeath(state: GameState, map: MapDef, e: EnemyInstance): void {
+  if (e.hp === -1) return
+  e.hp = -1
+  rewardKill(state, e)
+  spawnSplits(state, map, e)
+}
+
+function computeSupportBuffs(state: GameState): Map<number, { damageMul: number; fireRateMul: number }> {
+  const buffs = new Map<number, { damageMul: number; fireRateMul: number }>()
+  for (const tower of state.towers) {
+    const def = TOWERS[tower.type]
+    if (def.kind !== 'support' || tower.level < 2 || !tower.upgradePath) continue
+    const stats = towerStats(def, tower.level, tower.upgradePath)
+    const r = stats.buffRadius
+    for (const other of state.towers) {
+      if (other.id === tower.id) continue
+      if (TOWERS[other.type].kind === 'support') continue
+      if (Math.hypot(other.x - tower.x, other.y - tower.y) > r) continue
+      const cur = buffs.get(other.id) ?? { damageMul: 1, fireRateMul: 1 }
+      cur.damageMul *= stats.buffDamageMul
+      cur.fireRateMul *= stats.buffFireRateMul
+      buffs.set(other.id, cur)
+    }
+  }
+  return buffs
+}
+
+function pickTargets(
+  state: GameState,
+  map: MapDef,
+  enemies: EnemyInstance[],
+  tower: TowerInstance,
+  range: number,
+  count: number,
+): EnemyInstance[] {
+  const inRange = enemiesInRange(enemies, tower.x, tower.y, range)
+  inRange.sort(
+    (a, b) =>
+      enemyGlobalProgress(state, map, b) - enemyGlobalProgress(state, map, a) || a.id - b.id,
+  )
+  return inRange.slice(0, count)
+}
+
+function fireLaser(
+  state: GameState,
+  map: MapDef,
+  tower: TowerInstance,
+  stats: ReturnType<typeof towerStats>,
+  buff: { damageMul: number; fireRateMul: number } | undefined,
+  dt: number,
+): void {
+  const def = TOWERS[tower.type]
+  const range = stats.range
+  const fireRate = stats.fireRate * (buff?.fireRateMul ?? 1)
+  const width = stats.beamWidth || 5
+  const dmg = stats.damage * (buff?.damageMul ?? 1) * dt * fireRate
+
+  const inCone = enemiesInRange(state.enemies, tower.x, tower.y, range)
+  if (inCone.length === 0) {
+    tower.laserTargetId = null
+    return
+  }
+  let primary = inCone[0]
+  for (const e of inCone) {
+    if (enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)) {
+      primary = e
+    }
+  }
+  tower.laserTargetId = primary.id
+
+  for (const e of inCone) {
+    const d = Math.hypot(e.x - tower.x, e.y - tower.y)
+    const lineDist = perpendicularDist(e, tower.x, tower.y, primary.x, primary.y)
+    if (d <= range && lineDist <= width + e.radius) {
+      dealDamage(state, map, e, dmg, def.color, 0, 1, 0, 0, 0, 2)
+    }
+  }
+}
+
+function perpendicularDist(e: EnemyInstance, x1: number, y1: number, x2: number, y2: number): number {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  const len = Math.hypot(dx, dy) || 1
+  return Math.abs(dy * e.x - dx * e.y + x2 * y1 - y2 * x1) / len
+}
+
+function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
+  for (const p of state.projectiles) {
+    if (!p.alive) continue
+    const target = p.targetId != null ? state.enemies.find((e) => e.id === p.targetId) : null
+    if (target && target.hp > 0) {
+      const dx = target.x - p.x
+      const dy = target.y - p.y
+      const dist = Math.hypot(dx, dy)
+      const step = Math.hypot(p.vx, p.vy) * dt
+      if (dist <= step + target.radius) {
+        resolveProjectileHit(state, map, p, target.x, target.y)
+        if (p.pierce && !p.piercedIds.includes(target.id)) {
+          p.piercedIds.push(target.id)
+          const next = nearestEnemyInRange(
+            state.enemies.filter((e) => !p.piercedIds.includes(e.id) && e.hp > 0),
+            p.x,
+            p.y,
+            220,
+          )
+          p.targetId = next?.id ?? null
+          if (!next) p.alive = false
+        } else if (!p.pierce) {
+          p.alive = false
+        }
+        continue
+      }
+      const spd = Math.hypot(p.vx, p.vy)
+      p.vx = (dx / dist) * spd
+      p.vy = (dy / dist) * spd
+    }
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+
+    if (p.x < -40 || p.y < -40 || p.x > 2000 || p.y > 2000) p.alive = false
+
+    if (p.alive && !target) {
+      for (const e of state.enemies) {
+        if (e.hp <= 0) continue
+        if (p.pierce && p.piercedIds.includes(e.id)) continue
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + 4) {
+          resolveProjectileHit(state, map, p, e.x, e.y)
+          if (p.pierce && !p.piercedIds.includes(e.id)) {
+            p.piercedIds.push(e.id)
+          } else {
+            p.alive = false
+            break
+          }
+        }
+      }
+    }
+  }
+}
+
+function resolveProjectileHit(
+  state: GameState,
+  map: MapDef,
+  p: {
+    damage: number
+    splashRadius: number
+    slowFactor: number
+    slowDuration: number
+    poisonDps: number
+    poisonDuration: number
+    color: string
+    clusterRadius: number
+    critChance: number
+    critMul: number
+  },
+  hx: number,
+  hy: number,
+): void {
+  applyHitAt(state, map, p, hx, hy)
+  if (p.clusterRadius > 0) {
+    for (const e of state.enemies) {
+      if (e.hp <= 0) continue
+      const d = Math.hypot(e.x - hx, e.y - hy)
+      if (d > p.clusterRadius || d < 4) continue
+      dealDamage(state, map, e, p.damage * 0.45, p.color, 0, p.slowFactor, p.slowDuration, 0, p.critChance, p.critMul)
+    }
+    burstParticles(state, hx, hy, p.color, 4)
+  }
+}
+
+function applyHitAt(
+  state: GameState,
+  map: MapDef,
+  p: {
+    damage: number
+    splashRadius: number
+    slowFactor: number
+    slowDuration: number
+    poisonDps: number
+    poisonDuration: number
+    color: string
+    critChance: number
+    critMul: number
+  },
+  hx: number,
+  hy: number,
+): void {
+  const radius = p.splashRadius > 0 ? p.splashRadius : 0
+  for (const e of state.enemies) {
+    if (e.hp <= 0) continue
+    const d = Math.hypot(e.x - hx, e.y - hy)
+    const hitR = radius > 0 ? radius : e.radius + 6
+    if (d > hitR) continue
+    const falloff = radius > 0 ? 1 - (d / radius) * 0.4 : 1
+    dealDamage(
+      state,
+      map,
+      e,
+      p.damage * falloff,
+      p.color,
+      p.poisonDps,
+      p.slowFactor,
+      p.slowDuration,
+      p.poisonDuration,
+      p.critChance,
+      p.critMul,
+    )
+  }
+  if (radius > 0) burstParticles(state, hx, hy, p.color, 6)
+
+  if (p.poisonDps > 0 && radius <= 0 && def_id_poison_plague(p)) {
+    for (const e of state.enemies) {
+      if (e.hp <= 0) continue
+      if (Math.hypot(e.x - hx, e.y - hy) > 28) continue
+      e.poisonDps = Math.max(e.poisonDps, p.poisonDps * 0.6)
+      e.poisonUntil = Math.max(e.poisonUntil, state.elapsed + p.poisonDuration * 0.8)
+    }
+  }
+}
+
+function def_id_poison_plague(p: { poisonDps: number; poisonDuration: number }): boolean {
+  return p.poisonDuration >= 4.5
+}
+
+function dealDamage(
+  state: GameState,
+  map: MapDef,
+  e: EnemyInstance,
+  rawDamage: number,
+  _color: string,
+  poisonDps: number,
+  slowFactor: number,
+  slowDuration: number,
+  poisonDuration: number,
+  critChance: number,
+  critMul: number,
+): void {
+  void _color
+  if (e.hp <= 0) return
+  let damage = rawDamage
+  if (critChance > 0 && Math.random() < critChance) damage *= critMul
+
+  if (e.armor > 0) {
+    const toArmor = Math.min(e.armor, damage * 0.65)
+    e.armor -= toArmor
+    damage -= toArmor * 0.5
+  }
+
+  e.hp -= damage
+  e.hitFlash = 0.12
+  if (slowFactor < 1) {
+    const resist = ENEMIES[e.type].traits?.slowResist ?? 0
+    const applied = 1 - (1 - slowFactor) * (1 - resist)
+    e.slowFactor = Math.min(e.slowFactor, applied)
+    e.slowUntil = state.elapsed + slowDuration
+  }
+  if (poisonDps > 0 && poisonDuration > 0) {
+    e.poisonDps = Math.max(e.poisonDps, poisonDps)
+    e.poisonUntil = Math.max(e.poisonUntil, state.elapsed + poisonDuration)
+  }
+
+  if (e.hp <= 0) handleEnemyDeath(state, map, e)
+}
+
+function rewardKill(state: GameState, e: EnemyInstance): void {
+  state.gold += e.gold
+  state.score += e.gold * 10 + (e.type === 'boss' ? 500 : 0)
+  burstParticles(state, e.x, e.y, ENEMIES[e.type].color, e.type === 'boss' ? 18 : 8)
+}
+
+function spawnSplits(state: GameState, map: MapDef, e: EnemyInstance): void {
+  const def = ENEMIES[e.type]
+  if (!def.traits?.splitInto || !def.traits.splitCount) return
+  const endless = !!MODES[state.mode].endless
+  for (let i = 0; i < def.traits.splitCount; i++) {
+    const ang = (Math.PI * 2 * i) / def.traits.splitCount
+    const child = createEnemy(
+      state,
+      def.traits.splitInto,
+      map,
+      state.wave + 1,
+      state.mode,
+      endless,
+      { x: e.x + Math.cos(ang) * 8, y: e.y + Math.sin(ang) * 8 },
+    )
+    state.enemies.push(child)
+  }
+}

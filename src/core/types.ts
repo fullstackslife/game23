@@ -1,0 +1,269 @@
+/** Shared contracts — all agents must honor these shapes. */
+
+export type ModeId = 'classic' | 'survival' | 'bossRush'
+export type TowerId =
+  | 'basic'
+  | 'sniper'
+  | 'splash'
+  | 'slow'
+  | 'laser'
+  | 'poison'
+  | 'multishot'
+  | 'support'
+export type UpgradePath = 'a' | 'b'
+export type TowerKind = 'projectile' | 'laser' | 'support'
+export type EnemyId =
+  | 'grunt'
+  | 'fast'
+  | 'tank'
+  | 'swarm'
+  | 'boss'
+  | 'healer'
+  | 'armored'
+  | 'flyer'
+  | 'splitter'
+  | 'regenerator'
+export type TileType = 'build' | 'blocked' | 'spawn' | 'exit'
+
+export interface Vec2 {
+  x: number
+  y: number
+}
+
+export interface TowerPathDef {
+  label: string
+  description: string
+  /** Level 2 modifiers (relative to base) */
+  damageMul: number
+  fireRateMul: number
+  rangeMul: number
+  splashRadiusMul: number
+  slowFactorMul: number
+  slowDurationMul: number
+  pierce?: boolean
+  critChance?: number
+  critMul?: number
+  clusterRadius?: number
+  poisonDps?: number
+  poisonDuration?: number
+  shots?: number
+  buffRadius?: number
+  buffDamageMul?: number
+  beamWidth?: number
+  /** Level 3 extra bump on top of level 2 */
+  level3DamageMul: number
+  level3FireRateMul: number
+}
+
+export interface TowerDef {
+  id: TowerId
+  name: string
+  kind: TowerKind
+  cost: number
+  range: number
+  damage: number
+  fireRate: number
+  projectileSpeed: number
+  splashRadius: number
+  slowFactor: number
+  slowDuration: number
+  color: string
+  accentColor: string
+  upgradeCost: number
+  pathA: TowerPathDef
+  pathB: TowerPathDef
+}
+
+export interface EnemyTraits {
+  flying?: boolean
+  armor?: number
+  healRadius?: number
+  healAmount?: number
+  healInterval?: number
+  splitInto?: EnemyId
+  splitCount?: number
+  regenPerSec?: number
+  slowResist?: number
+}
+
+export interface EnemyDef {
+  id: EnemyId
+  name: string
+  hp: number
+  speed: number
+  gold: number
+  radius: number
+  color: string
+  isBoss?: boolean
+  traits?: EnemyTraits
+}
+
+export interface WaveSpawn {
+  enemy: EnemyId
+  count: number
+  interval: number
+  delay?: number
+}
+
+export interface WaveDef {
+  spawns: WaveSpawn[]
+}
+
+export interface ModeConfig {
+  id: ModeId
+  name: string
+  description: string
+  mapId: string
+  startingGold: number
+  startingLives: number
+  waves: WaveDef[]
+  endless?: boolean
+  winOnClearWaves?: boolean
+}
+
+export interface MapDef {
+  id: string
+  name: string
+  cols: number
+  rows: number
+  tileSize: number
+  tiles: TileType[]
+}
+
+export interface TowerInstance {
+  id: number
+  type: TowerId
+  col: number
+  row: number
+  x: number
+  y: number
+  level: number
+  upgradePath: UpgradePath | null
+  cooldown: number
+  laserTargetId: number | null
+}
+
+export interface EnemyInstance {
+  id: number
+  type: EnemyId
+  x: number
+  y: number
+  hp: number
+  maxHp: number
+  speed: number
+  /** Index into `waypoints` (BFS route from current tile → exit). */
+  pathIndex: number
+  /** Per-enemy orthogonal route; never join global polyline via straight-line snap. */
+  waypoints: Vec2[]
+  slowUntil: number
+  slowFactor: number
+  gold: number
+  radius: number
+  hitFlash: number
+  armor: number
+  maxArmor: number
+  poisonUntil: number
+  poisonDps: number
+  healCooldown: number
+}
+
+export interface ProjectileInstance {
+  id: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+  damage: number
+  splashRadius: number
+  slowFactor: number
+  slowDuration: number
+  poisonDps: number
+  poisonDuration: number
+  pierce: boolean
+  piercedIds: number[]
+  clusterRadius: number
+  critChance: number
+  critMul: number
+  targetId: number | null
+  sourceTower: TowerId
+  color: string
+  alive: boolean
+}
+
+export interface Particle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  maxLife: number
+  color: string
+  size: number
+}
+
+export type GamePhase = 'playing' | 'won' | 'lost' | 'betweenWaves'
+
+export interface GameState {
+  mode: ModeId
+  mapId: string
+  gold: number
+  lives: number
+  wave: number
+  score: number
+  phase: GamePhase
+  paused: boolean
+  speed: 1 | 2
+  selectedTower: TowerId | null
+  selectedTowerId: number | null
+  hoverCol: number
+  hoverRow: number
+  towers: TowerInstance[]
+  enemies: EnemyInstance[]
+  projectiles: ProjectileInstance[]
+  particles: Particle[]
+  nextEntityId: number
+  waveTimer: number
+  spawnQueue: { enemy: EnemyId; at: number }[]
+  waveActive: boolean
+  wavesCompleted: number
+  elapsed: number
+  /** Tower awaiting path A/B selection after player commits to upgrade */
+  upgradeChoiceTowerId: number | null
+  hudTowerScroll: number
+  /** Grid cells of the shortest route (spawn → exit); sync with routePath. */
+  routeCells: { col: number; row: number }[]
+  /** Tile-center waypoints along routeCells; enemies follow this polyline. */
+  routePath: Vec2[]
+  placementToast: string
+  placementToastUntil: number
+}
+
+export type SceneId = 'menu' | 'game' | 'results'
+
+export interface SceneContext {
+  canvas: HTMLCanvasElement
+  ctx: CanvasRenderingContext2D
+  width: number
+  height: number
+  goto: (scene: SceneId, data?: SceneData) => void
+}
+
+export interface SceneData {
+  mode?: ModeId
+  result?: 'won' | 'lost'
+  score?: number
+  wave?: number
+}
+
+export interface Scene {
+  id: SceneId
+  enter(data?: SceneData): void
+  exit(): void
+  update(dt: number): void
+  draw(): void
+  onPointerDown?(x: number, y: number, button: number): void
+  onPointerMove?(x: number, y: number): void
+  onPointerUp?(x: number, y: number, button: number): void
+  onKeyDown?(key: string): void
+  onWheel?(deltaY: number, x: number, y: number): void
+}

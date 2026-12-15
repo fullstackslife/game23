@@ -1,0 +1,294 @@
+import { MODES } from '../content/modes'
+import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
+import { drawTowerIcon } from '../systems/silhouettes'
+import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
+
+export const HUD_HEIGHT = 108
+const VISIBLE_TOWER_SLOTS = 5
+const SLOT_W = 64
+const SLOT_GAP = 6
+
+export function mapPixelHeight(map: MapDef): number {
+  return map.rows * map.tileSize
+}
+
+export function canvasHeight(map: MapDef): number {
+  return mapPixelHeight(map) + HUD_HEIGHT
+}
+
+export function canvasWidth(map: MapDef): number {
+  return map.cols * map.tileSize
+}
+
+export function isInHud(y: number, map: MapDef): boolean {
+  return y >= mapPixelHeight(map)
+}
+
+export function screenToTile(map: MapDef, x: number, y: number): { col: number; row: number } {
+  const col = Math.floor(x / map.tileSize)
+  const row = Math.floor(y / map.tileSize)
+  return { col, row }
+}
+
+export interface HudHit {
+  kind: 'towerType' | 'upgrade' | 'sell' | 'scrollLeft' | 'scrollRight' | 'pathA' | 'pathB' | 'cancelChoice'
+  towerType?: TowerId
+  path?: UpgradePath
+}
+
+export function hitTestHud(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
+  const top = mapPixelHeight(map)
+  if (y < top) {
+    return hitTestUpgradeModalAt(x, y, map, state)
+  }
+
+  const pad = 10
+  const barTop = top + pad + 20
+  const slotH = 44
+
+  if (y >= barTop && y <= barTop + slotH) {
+    if (x >= pad && x <= pad + 22) return { kind: 'scrollLeft' }
+    const listStart = pad + 26
+    const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
+    if (x >= listStart + listW + 4 && x <= listStart + listW + 26) return { kind: 'scrollRight' }
+    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+      const idx = state.hudTowerScroll + i
+      if (idx >= TOWER_ORDER.length) break
+      const sx = listStart + i * (SLOT_W + SLOT_GAP)
+      if (x >= sx && x <= sx + SLOT_W) {
+        return { kind: 'towerType', towerType: TOWER_ORDER[idx] }
+      }
+    }
+  }
+
+  if (state.selectedTowerId == null) return null
+  const tower = state.towers.find((t) => t.id === state.selectedTowerId)
+  if (!tower) return null
+  const def = TOWERS[tower.type]
+  const stats = towerStats(def, tower.level, tower.upgradePath)
+  const btnY = barTop + 2
+  const btnH = 40
+  const w = canvasWidth(map)
+  const upgradeX = w - pad - 176
+  const sellX = w - pad - 86
+  if (tower.level < 3 && x >= upgradeX && x <= upgradeX + 82 && y >= btnY && y <= btnY + btnH) {
+    if (state.gold >= stats.upgradeCost) return { kind: 'upgrade' }
+  }
+  if (x >= sellX && x <= sellX + 74 && y >= btnY && y <= btnY + btnH) {
+    return { kind: 'sell' }
+  }
+  return null
+}
+
+function hitTestUpgradeModalAt(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
+  if (state.upgradeChoiceTowerId == null) return null
+  const mapH = mapPixelHeight(map)
+  const w = canvasWidth(map)
+  const boxW = 340
+  const boxH = 120
+  const bx = (w - boxW) / 2
+  const by = mapH / 2 - boxH / 2
+  if (y < by || y > by + boxH) return null
+  const tower = state.towers.find((t) => t.id === state.upgradeChoiceTowerId)
+  if (!tower) return null
+  const btnW = 140
+  const btnH = 36
+  const btnY = by + 62
+  const leftX = bx + 16
+  const rightX = bx + boxW - btnW - 16
+  if (x >= leftX && x <= leftX + btnW && y >= btnY && y <= btnY + btnH) return { kind: 'pathA', path: 'a' }
+  if (x >= rightX && x <= rightX + btnW && y >= btnY && y <= btnY + btnH) return { kind: 'pathB', path: 'b' }
+  if (x >= bx + boxW - 28 && x <= bx + boxW - 8 && y >= by + 8 && y <= by + 28) {
+    return { kind: 'cancelChoice' }
+  }
+  return null
+}
+
+export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  const w = canvasWidth(map)
+  const top = mapPixelHeight(map)
+  const mode = MODES[state.mode]
+
+  ctx.fillStyle = '#12141c'
+  ctx.fillRect(0, top, w, HUD_HEIGHT)
+  ctx.strokeStyle = '#2a3040'
+  ctx.beginPath()
+  ctx.moveTo(0, top)
+  ctx.lineTo(w, top)
+  ctx.stroke()
+
+  ctx.font = '600 14px system-ui, sans-serif'
+  ctx.fillStyle = '#e8eaef'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'top'
+  ctx.fillText(`Gold: ${state.gold}`, 10, top + 6)
+  ctx.fillText(`Lives: ${state.lives}`, 108, top + 6)
+  const waveLabel = mode.endless ? `Wave ${state.wave + 1}` : `Wave ${Math.min(state.wave + 1, mode.waves.length)}/${mode.waves.length}`
+  ctx.fillText(waveLabel, 200, top + 6)
+  ctx.fillText(`Score: ${state.score}`, 340, top + 6)
+  ctx.fillStyle = '#7f8c9a'
+  ctx.font = '12px system-ui, sans-serif'
+  ctx.fillText(`${map.name} · 1-8 towers · scroll ‹›`, 480, top + 8)
+  ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#7f8c9a'
+  ctx.fillText(`x${state.speed} Space`, w - 90, top + 6)
+
+  const pad = 10
+  const barTop = top + pad + 20
+  const slotH = 44
+  const listStart = pad + 26
+
+  drawBtn(ctx, pad, barTop + 8, 20, 28, '‹', state.hudTowerScroll > 0)
+  const maxScroll = Math.max(0, TOWER_ORDER.length - VISIBLE_TOWER_SLOTS)
+  drawBtn(ctx, listStart + VISIBLE_TOWER_SLOTS * (SLOT_W + SLOT_GAP) + 4, barTop + 8, 20, 28, '›', state.hudTowerScroll < maxScroll)
+
+  for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+    const idx = state.hudTowerScroll + i
+    if (idx >= TOWER_ORDER.length) break
+    const id = TOWER_ORDER[idx]
+    const def = TOWERS[id]
+    const sx = listStart + i * (SLOT_W + SLOT_GAP)
+    const selected = state.selectedTower === id && state.selectedTowerId == null
+    ctx.fillStyle = selected ? '#2d3a52' : '#1a1f2e'
+    ctx.strokeStyle = selected ? def.color : '#3a4256'
+    ctx.lineWidth = selected ? 2 : 1
+    roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
+    ctx.fill()
+    ctx.stroke()
+    drawTowerIcon(ctx, id, sx + 14, barTop + slotH / 2, 18, def.color, def.accentColor)
+    ctx.fillStyle = '#c5cad6'
+    ctx.font = '10px system-ui, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
+    ctx.fillText(def.name.slice(0, 6), sx + 26, barTop + 18)
+    ctx.fillStyle = state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
+    ctx.fillText(`$${def.cost}`, sx + 26, barTop + 30)
+  }
+
+  if (state.selectedTowerId != null) {
+    const tower = state.towers.find((t) => t.id === state.selectedTowerId)
+    if (tower) {
+      const def = TOWERS[tower.type]
+      const stats = towerStats(def, tower.level, tower.upgradePath)
+      const btnY = barTop + 2
+      const upgradeX = w - pad - 176
+      const sellX = w - pad - 86
+      const upLabel =
+        tower.level >= 3 ? 'MAX' : tower.level === 1 ? `Up $${stats.upgradeCost}` : `Up $${stats.upgradeCost}`
+      drawBtn(ctx, upgradeX, btnY, 82, 40, upLabel, tower.level < 3 && state.gold >= stats.upgradeCost)
+      drawBtn(ctx, sellX, btnY, 74, 40, `Sell $${stats.sellValue}`, true)
+      ctx.fillStyle = '#9aa3b5'
+      ctx.font = '11px system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      const pathTxt = stats.pathLabel ? ` · ${stats.pathLabel}` : ''
+      ctx.fillText(`${def.name} Lv${tower.level}${pathTxt}`, w / 2, barTop + 52)
+    }
+  }
+
+  if (state.upgradeChoiceTowerId != null) {
+    drawUpgradeChoiceModal(ctx, map, state)
+  }
+
+  if (state.paused) drawPauseOverlay(ctx, w, top)
+  else if (state.phase === 'betweenWaves') drawBetweenWaves(ctx, w, top, state)
+}
+
+function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  const tower = state.towers.find((t) => t.id === state.upgradeChoiceTowerId)
+  if (!tower) return
+  const def = TOWERS[tower.type]
+  const w = canvasWidth(map)
+  const mapH = mapPixelHeight(map)
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'
+  ctx.fillRect(0, 0, w, mapH)
+
+  const boxW = 340
+  const boxH = 120
+  const bx = (w - boxW) / 2
+  const by = mapH / 2 - boxH / 2
+  ctx.fillStyle = '#1a2030'
+  ctx.strokeStyle = def.color
+  ctx.lineWidth = 2
+  roundRect(ctx, bx, by, boxW, boxH, 10)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.fillStyle = '#e8eaef'
+  ctx.font = 'bold 15px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(`Choose upgrade path — ${def.name}`, w / 2, by + 28)
+  ctx.font = '12px system-ui, sans-serif'
+  ctx.fillStyle = '#aab2c4'
+
+  const cost = towerStats(def, 1, null).upgradeCost
+  ctx.fillText(`Cost: $${cost}`, w / 2, by + 46)
+
+  const btnY = by + 62
+  drawBtn(ctx, bx + 16, btnY, 140, 36, `A: ${def.pathA.label}`, state.gold >= cost)
+  drawBtn(ctx, bx + boxW - 156, btnY, 140, 36, `B: ${def.pathB.label}`, state.gold >= cost)
+  ctx.fillStyle = '#888'
+  ctx.font = '11px system-ui, sans-serif'
+  ctx.fillText(def.pathA.description, bx + 86, btnY + 48)
+  ctx.fillText(def.pathB.description, bx + boxW - 86, btnY + 48)
+}
+
+function drawPauseOverlay(ctx: CanvasRenderingContext2D, w: number, top: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'
+  ctx.fillRect(0, 0, w, top)
+  ctx.fillStyle = '#fff'
+  ctx.font = 'bold 36px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('PAUSED', w / 2, top / 2)
+}
+
+function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number, state: GameState): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.fillRect(0, 0, w, top)
+  ctx.fillStyle = '#e8eaef'
+  ctx.font = '20px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(`Next wave in ${state.waveTimer.toFixed(1)}s… (${state.wave + 1})`, w / 2, top / 2)
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + w - r, y)
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+  ctx.lineTo(x + w, y + h - r)
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  ctx.lineTo(x + r, y + h)
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+  ctx.lineTo(x, y + r)
+  ctx.quadraticCurveTo(x, y, x + r, y)
+  ctx.closePath()
+}
+
+function drawBtn(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  enabled: boolean,
+): void {
+  ctx.fillStyle = enabled ? '#2a3648' : '#1a1f28'
+  ctx.strokeStyle = enabled ? '#4a6080' : '#333'
+  roundRect(ctx, x, y, w, h, 6)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = enabled ? '#e8eaef' : '#666'
+  ctx.font = '11px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, x + w / 2, y + h / 2)
+}

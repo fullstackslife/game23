@@ -1,0 +1,285 @@
+import type { TowerDef, TowerId, TowerPathDef, UpgradePath } from '../core/types'
+
+const defaultPath = (label: string, desc: string, patch: Partial<TowerPathDef>): TowerPathDef => ({
+  label,
+  description: desc,
+  damageMul: 1,
+  fireRateMul: 1,
+  rangeMul: 1,
+  splashRadiusMul: 1,
+  slowFactorMul: 1,
+  slowDurationMul: 1,
+  level3DamageMul: 1.25,
+  level3FireRateMul: 1.15,
+  ...patch,
+})
+
+export const TOWERS: Record<TowerId, TowerDef> = {
+  basic: {
+    id: 'basic',
+    name: 'Basic',
+    kind: 'projectile',
+    cost: 22,
+    range: 120,
+    damage: 12,
+    fireRate: 1.1,
+    projectileSpeed: 320,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#5b8def',
+    accentColor: '#3d6fd4',
+    upgradeCost: 18,
+    pathA: defaultPath('Rapid', 'Fast fire, lighter hits', { fireRateMul: 1.55, damageMul: 0.88 }),
+    pathB: defaultPath('Heavy', 'Big bolts', { damageMul: 1.55, fireRateMul: 0.72 }),
+  },
+  sniper: {
+    id: 'sniper',
+    name: 'Sniper',
+    kind: 'projectile',
+    cost: 108,
+    range: 220,
+    damage: 40,
+    fireRate: 0.55,
+    projectileSpeed: 520,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#9b59b6',
+    accentColor: '#7d3c98',
+    upgradeCost: 82,
+    pathA: defaultPath('Pierce', 'Shots pass through', { pierce: true, damageMul: 0.9, fireRateMul: 1.1 }),
+    pathB: defaultPath('Crit', 'Lucky headshots', { critChance: 0.32, critMul: 2.6, damageMul: 1.05 }),
+  },
+  splash: {
+    id: 'splash',
+    name: 'Splash',
+    kind: 'projectile',
+    cost: 128,
+    range: 110,
+    damage: 18,
+    fireRate: 0.75,
+    projectileSpeed: 260,
+    splashRadius: 48,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#e67e22',
+    accentColor: '#d35400',
+    upgradeCost: 95,
+    pathA: defaultPath('Blast', 'Wider boom', { splashRadiusMul: 1.45, damageMul: 1.1 }),
+    pathB: defaultPath('Cluster', 'Mini splashes', { clusterRadius: 36, damageMul: 0.95, fireRateMul: 1.2 }),
+  },
+  slow: {
+    id: 'slow',
+    name: 'Slow',
+    kind: 'projectile',
+    cost: 36,
+    range: 130,
+    damage: 4,
+    fireRate: 1.4,
+    projectileSpeed: 280,
+    splashRadius: 0,
+    slowFactor: 0.45,
+    slowDuration: 1.6,
+    color: '#1abc9c',
+    accentColor: '#16a085',
+    upgradeCost: 28,
+    pathA: defaultPath('Freeze', 'Longer chill', { slowDurationMul: 1.7, slowFactorMul: 0.85 }),
+    pathB: defaultPath('Deep Chill', 'Aura slow', { slowFactorMul: 0.55, damageMul: 0.6, rangeMul: 0.9 }),
+  },
+  laser: {
+    id: 'laser',
+    name: 'Laser',
+    kind: 'laser',
+    cost: 150,
+    range: 150,
+    damage: 22,
+    fireRate: 2.8,
+    projectileSpeed: 0,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#ff6b6b',
+    accentColor: '#ee5a5a',
+    upgradeCost: 110,
+    pathA: defaultPath('Cut', 'Narrow beam DPS', { fireRateMul: 1.35, damageMul: 1.2, beamWidth: 3 }),
+    pathB: defaultPath('Sweep', 'Wide meltdown', { beamWidth: 14, damageMul: 0.75, rangeMul: 1.12 }),
+  },
+  poison: {
+    id: 'poison',
+    name: 'Poison',
+    kind: 'projectile',
+    cost: 92,
+    range: 125,
+    damage: 6,
+    fireRate: 1.2,
+    projectileSpeed: 300,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#8e44ad',
+    accentColor: '#6c3483',
+    upgradeCost: 65,
+    pathA: defaultPath('Toxin', 'Stronger DoT', {
+      poisonDps: 10,
+      poisonDuration: 3.5,
+      damageMul: 0.85,
+    }),
+    pathB: defaultPath('Plague', 'Spreading rot', {
+      poisonDps: 6,
+      poisonDuration: 5,
+      splashRadiusMul: 0,
+      damageMul: 1,
+      fireRateMul: 1.15,
+    }),
+  },
+  multishot: {
+    id: 'multishot',
+    name: 'Volley',
+    kind: 'projectile',
+    cost: 118,
+    range: 115,
+    damage: 9,
+    fireRate: 0.95,
+    projectileSpeed: 340,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#f39c12',
+    accentColor: '#e67e22',
+    upgradeCost: 88,
+    pathA: defaultPath('Triple', '3 targets', { shots: 3, damageMul: 0.92 }),
+    pathB: defaultPath('Barrage', '5 weak shots', { shots: 5, damageMul: 0.65, fireRateMul: 1.25 }),
+  },
+  support: {
+    id: 'support',
+    name: 'Support',
+    kind: 'support',
+    cost: 48,
+    range: 95,
+    damage: 0,
+    fireRate: 0,
+    projectileSpeed: 0,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#3498db',
+    accentColor: '#2980b9',
+    upgradeCost: 38,
+    pathA: defaultPath('War Cry', '+damage aura', { buffRadius: 100, buffDamageMul: 1.35 }),
+    pathB: defaultPath('Overclock', '+speed aura', {
+      buffRadius: 90,
+      buffDamageMul: 1.15,
+      fireRateMul: 1.4,
+      level3FireRateMul: 1.25,
+    }),
+  },
+}
+
+export const TOWER_ORDER: TowerId[] = [
+  'basic',
+  'sniper',
+  'splash',
+  'slow',
+  'laser',
+  'poison',
+  'multishot',
+  'support',
+]
+
+export interface ResolvedTowerStats {
+  damage: number
+  range: number
+  fireRate: number
+  splashRadius: number
+  slowFactor: number
+  slowDuration: number
+  pierce: boolean
+  critChance: number
+  critMul: number
+  clusterRadius: number
+  poisonDps: number
+  poisonDuration: number
+  shots: number
+  buffRadius: number
+  buffDamageMul: number
+  buffFireRateMul: number
+  beamWidth: number
+  upgradeCost: number
+  sellValue: number
+  pathLabel: string | null
+  isAuraSlow: boolean
+}
+
+function pathFor(def: TowerDef, path: UpgradePath | null): TowerPathDef | null {
+  if (!path) return null
+  return path === 'a' ? def.pathA : def.pathB
+}
+
+export function towerStats(def: TowerDef, level: number, upgradePath: UpgradePath | null = null): ResolvedTowerStats {
+  const path = level >= 2 ? pathFor(def, upgradePath) : null
+  const l3 = level >= 3 && path
+
+  let damage = def.damage
+  let fireRate = def.fireRate
+  let range = def.range
+  let splashRadius = def.splashRadius
+  let slowFactor = def.slowFactor
+  let slowDuration = def.slowDuration
+
+  if (path) {
+    damage *= path.damageMul
+    fireRate *= path.fireRateMul
+    range *= path.rangeMul
+    splashRadius *= path.splashRadiusMul
+    slowFactor *= path.slowFactorMul
+    slowDuration *= path.slowDurationMul
+    if (l3) {
+      damage *= path.level3DamageMul
+      fireRate *= path.level3FireRateMul
+    }
+  } else if (level > 1) {
+    const mul = 1 + (level - 1) * 0.15
+    damage *= mul
+    fireRate *= 1 + (level - 1) * 0.08
+    range *= 1 + (level - 1) * 0.05
+  }
+
+  const upgradeBase = def.upgradeCost
+  const upgradeCost =
+    level >= 3
+      ? 0
+      : level === 1
+        ? upgradeBase
+        : Math.floor(upgradeBase * 1.4)
+
+  const upgradesPaid = level > 1 ? (level === 2 ? upgradeBase : upgradeBase + Math.floor(upgradeBase * 1.4)) : 0
+
+  return {
+    damage,
+    range,
+    fireRate,
+    splashRadius,
+    slowFactor,
+    slowDuration,
+    pierce: !!path?.pierce,
+    critChance: path?.critChance ?? 0,
+    critMul: path?.critMul ?? 2,
+    clusterRadius: path?.clusterRadius ?? 0,
+    poisonDps: path?.poisonDps ?? (def.id === 'poison' ? 4 : 0),
+    poisonDuration: path?.poisonDuration ?? (def.id === 'poison' ? 2.5 : 0),
+    shots: path?.shots ?? (def.id === 'multishot' ? 2 : 1),
+    buffRadius: path?.buffRadius ?? (def.kind === 'support' ? 85 : 0),
+    buffDamageMul: path?.buffDamageMul ?? (def.kind === 'support' ? 1.2 : 1),
+    buffFireRateMul: path?.fireRateMul && def.kind === 'support' && path.label === 'Overclock' ? path.fireRateMul : 1,
+    beamWidth: path?.beamWidth ?? (def.kind === 'laser' ? 5 : 0),
+    upgradeCost,
+    sellValue: Math.floor(def.cost * 0.65 + upgradesPaid * 0.5),
+    pathLabel: path?.label ?? null,
+    isAuraSlow: def.id === 'slow' && upgradePath === 'b' && level >= 2,
+  }
+}
+
+export function needsPathChoice(level: number): boolean {
+  return level === 1
+}
