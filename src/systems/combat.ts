@@ -2,7 +2,16 @@ import { MODES } from '../content/modes'
 import { TOWERS, towerStats } from '../content/towers'
 import { ENEMIES } from '../content/enemies'
 import { burstParticles, createEnemy, createProjectile } from '../entities'
+import { isAudioMuted, sfxKill, sfxShoot } from './audio'
+import {
+  addScreenShake,
+  richDeathBurst,
+  spawnGoldFloater,
+  spawnScoreFloater,
+} from './juice'
 import { enemyGlobalProgress } from './pathfind'
+import { BOSS_PATH_BONUS_CHUNK, chokePressure } from './mazing'
+import { showToast } from './juice'
 import { enemiesInRange, nearestEnemyInRange } from './pathing'
 import type { EnemyInstance, GameState, MapDef, TowerInstance } from '../core/types'
 
@@ -14,7 +23,15 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     tower.cooldown = Math.max(0, tower.cooldown - dt)
     const def = TOWERS[tower.type]
     const stats = towerStats(def, tower.level, tower.upgradePath)
-    const buff = supportBuffs.get(tower.id)
+    const support = supportBuffs.get(tower.id)
+    const choke =
+      def.kind === 'support'
+        ? { active: false, damageMul: 1, fireRateMul: 1 }
+        : chokePressure(state, map, tower, stats.range)
+    const buff = {
+      damageMul: (support?.damageMul ?? 1) * choke.damageMul,
+      fireRateMul: (support?.fireRateMul ?? 1) * choke.fireRateMul,
+    }
 
     if (stats.isAuraSlow && tower.level >= 2) {
       for (const e of state.enemies) {
@@ -34,8 +51,8 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
       continue
     }
 
-    const damage = stats.damage * (buff?.damageMul ?? 1)
-    const fireRate = stats.fireRate * (buff?.fireRateMul ?? 1)
+    const damage = stats.damage * buff.damageMul
+    const fireRate = stats.fireRate * buff.fireRateMul
     const targets = pickTargets(state, map, state.enemies, tower, stats.range, stats.shots)
     if (targets.length === 0) continue
 
@@ -62,6 +79,8 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
       )
     }
     tower.cooldown = 1 / fireRate
+    tower.muzzleFlash = 0.12
+    if (!isAudioMuted()) sfxShoot()
   }
 
   updateProjectiles(state, map, dt)
@@ -147,6 +166,7 @@ function fireLaser(
     }
   }
   tower.laserTargetId = primary.id
+  if (dmg > 0.5) tower.muzzleFlash = 0.08
 
   for (const e of inCone) {
     const d = Math.hypot(e.x - tower.x, e.y - tower.y)
@@ -342,9 +362,21 @@ function dealDamage(
 }
 
 function rewardKill(state: GameState, e: EnemyInstance): void {
+  const def = ENEMIES[e.type]
   state.gold += e.gold
-  state.score += e.gold * 10 + (e.type === 'boss' ? 500 : 0)
-  burstParticles(state, e.x, e.y, ENEMIES[e.type].color, e.type === 'boss' ? 18 : 8)
+  let bonusGold = 0
+  if (def.isBoss && state.mode === 'bossRush' && state.routeTileCount > state.baselineRouteTiles) {
+    bonusGold = BOSS_PATH_BONUS_CHUNK
+    state.gold += bonusGold
+    showToast(state, `Boss maze chunk +$${bonusGold}`, 'success', 1.4)
+  }
+  const points = e.gold * 10 + (def.isBoss ? 500 : 0)
+  state.score += points
+  richDeathBurst(state, e.x, e.y, e.type)
+  spawnGoldFloater(state, e.x, e.y, e.gold + bonusGold)
+  spawnScoreFloater(state, e.x, e.y, points)
+  if (def.isBoss) addScreenShake(state, 5.5)
+  if (!isAudioMuted()) sfxKill()
 }
 
 function spawnSplits(state: GameState, map: MapDef, e: EnemyInstance): void {

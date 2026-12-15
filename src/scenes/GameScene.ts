@@ -12,6 +12,14 @@ import {
   trySellTower,
 } from '../systems/economy'
 import { updateParticles } from '../systems/particles'
+import { updateJuice } from '../systems/juice'
+import {
+  isAudioMuted,
+  primeAudio,
+  sfxLose,
+  sfxWin,
+  toggleAudioMuted,
+} from '../systems/audio'
 import { updatePathing } from '../systems/pathing'
 import { createInitialState, updateBetweenWaves, updateWaves } from '../systems/waves'
 import { drawGame } from '../systems/render'
@@ -34,7 +42,9 @@ export class GameScene implements Scene {
     const mapId = MAP_FOR_MODE[mode]
     this.map = MAPS[mapId] ?? MAPS.openYard!
     this.state = createInitialState(mode, mapId, this.map)
+    this.state.audioMuted = isAudioMuted()
     this.finished = false
+    primeAudio()
   }
 
   exit(): void {}
@@ -50,6 +60,7 @@ export class GameScene implements Scene {
       updatePathing(this.state, this.map, step)
       updateCombat(this.state, this.map, step)
       updateParticles(this.state, step)
+      updateJuice(this.state, step)
     }
 
     if (this.state.phase === 'won' || this.state.phase === 'lost') {
@@ -62,6 +73,10 @@ export class GameScene implements Scene {
     if (this.finished) return
     this.finished = true
     const result = this.state.phase === 'won' ? 'won' : 'lost'
+    if (!this.state.audioMuted) {
+      if (result === 'won') sfxWin()
+      else sfxLose()
+    }
     this.ctx.goto('results', {
       mode: this.state.mode,
       result,
@@ -87,10 +102,15 @@ export class GameScene implements Scene {
 
   onPointerDown(x: number, y: number, _button: number): void {
     void _button
+    primeAudio()
     if (this.state.phase === 'won' || this.state.phase === 'lost') return
 
     const hudHit = hitTestHud(x, y, this.map, this.state)
     if (hudHit) {
+      if (hudHit.kind === 'mute') {
+        this.state.audioMuted = toggleAudioMuted()
+        return
+      }
       if (hudHit.kind === 'towerType' && hudHit.towerType) {
         selectBuildTower(this.state, hudHit.towerType)
       } else if (hudHit.kind === 'scrollLeft') {
@@ -154,6 +174,10 @@ export class GameScene implements Scene {
     }
     if (key === ' ' || key === 'Spacebar') {
       this.state.speed = this.state.speed === 1 ? 2 : 1
+      return
+    }
+    if (key === 'm' || key === 'M') {
+      this.state.audioMuted = toggleAudioMuted()
       return
     }
     if (key === 'u' || key === 'U') {

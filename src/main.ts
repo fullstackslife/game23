@@ -2,15 +2,24 @@ import './style.css'
 import { GameLoop } from './core/loop'
 import { Input } from './core/input'
 import type { Scene, SceneContext, SceneData, SceneId } from './core/types'
-import { DEFAULT_MAP_ID, MAPS } from './content/maps'
+import { MAPS } from './content/maps'
 import { canvasHeight, canvasWidth } from './ui/hud'
+import { initAudio, primeAudio } from './systems/audio'
 import { MenuScene } from './scenes/MenuScene'
 import { GameScene } from './scenes/GameScene'
 import { ResultsScene } from './scenes/ResultsScene'
 
-const map = MAPS[DEFAULT_MAP_ID]
-const WIDTH = canvasWidth(map)
-const HEIGHT = canvasHeight(map)
+function maxCanvasSize(): { width: number; height: number } {
+  let width = 0
+  let height = 0
+  for (const map of Object.values(MAPS)) {
+    width = Math.max(width, canvasWidth(map))
+    height = Math.max(height, canvasHeight(map))
+  }
+  return { width, height }
+}
+
+const { width: WIDTH, height: HEIGHT } = maxCanvasSize()
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = ''
@@ -54,8 +63,13 @@ function goto(sceneId: SceneId, data?: SceneData): void {
   canvas.focus()
 }
 
+initAudio()
+
 input.onKeyDown = (key) => active.onKeyDown?.(key)
-input.onPointerDown = (x, y, b) => active.onPointerDown?.(x, y, b)
+input.onPointerDown = (x, y, b) => {
+  primeAudio()
+  active.onPointerDown?.(x, y, b)
+}
 input.onPointerMove = (x, y) => active.onPointerMove?.(x, y)
 input.onPointerUp = (x, y, b) => active.onPointerUp?.(x, y, b)
 input.onWheel = (dy, x, y) => active.onWheel?.(dy, x, y)

@@ -23,6 +23,8 @@ export type EnemyId =
   | 'flyer'
   | 'splitter'
   | 'regenerator'
+  | 'runner'
+  | 'breacher'
 export type TileType = 'build' | 'blocked' | 'spawn' | 'exit'
 
 export interface Vec2 {
@@ -84,6 +86,8 @@ export interface EnemyTraits {
   splitCount?: number
   regenPerSec?: number
   slowResist?: number
+  runner?: boolean
+  breacher?: boolean
 }
 
 export interface EnemyDef {
@@ -141,6 +145,8 @@ export interface TowerInstance {
   upgradePath: UpgradePath | null
   cooldown: number
   laserTargetId: number | null
+  /** Brief muzzle flash after firing (seconds remaining). */
+  muzzleFlash: number
 }
 
 export interface EnemyInstance {
@@ -199,6 +205,18 @@ export interface Particle {
   maxLife: number
   color: string
   size: number
+  kind?: 'spark' | 'smoke'
+}
+
+export interface FloatText {
+  x: number
+  y: number
+  text: string
+  vy: number
+  life: number
+  maxLife: number
+  color: string
+  scale: number
 }
 
 export type GamePhase = 'playing' | 'won' | 'lost' | 'betweenWaves'
@@ -234,8 +252,18 @@ export interface GameState {
   routeCells: { col: number; row: number }[]
   /** Tile-center waypoints along routeCells; enemies follow this polyline. */
   routePath: Vec2[]
+  /** Shortest path length with no towers (open map). */
+  baselineRouteTiles: number
+  /** Current forced path length in tiles (spawn → exit). */
+  routeTileCount: number
   placementToast: string
   placementToastUntil: number
+  placementToastKind: 'error' | 'success' | 'info'
+  floatTexts: FloatText[]
+  screenShake: number
+  waveBannerUntil: number
+  waveBannerNum: number
+  audioMuted: boolean
 }
 
 export type SceneId = 'menu' | 'game' | 'results'

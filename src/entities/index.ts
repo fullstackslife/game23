@@ -36,6 +36,7 @@ export function createTower(
     upgradePath: null,
     cooldown: 0,
     laserTargetId: null,
+    muzzleFlash: 0,
   }
 }
 
@@ -130,21 +131,29 @@ export function burstParticles(
   y: number,
   color: string,
   count = 8,
+  opts?: { speed?: number; kind?: Particle['kind'] },
 ): void {
+  const baseSp = opts?.speed ?? 40 + Math.random() * 40
+  const kind = opts?.kind ?? 'spark'
   for (let i = 0; i < count; i++) {
-    const a = (Math.PI * 2 * i) / count + Math.random() * 0.4
-    const sp = 40 + Math.random() * 80
+    const a = (Math.PI * 2 * i) / count + Math.random() * 0.5
+    const sp = baseSp + Math.random() * (baseSp * 0.5)
     const p: Particle = {
       x,
       y,
       vx: Math.cos(a) * sp,
       vy: Math.sin(a) * sp,
-      life: 0.35 + Math.random() * 0.25,
+      life: kind === 'smoke' ? 0.45 + Math.random() * 0.35 : 0.35 + Math.random() * 0.25,
       maxLife: 0.6,
-      color,
-      size: 2 + Math.random() * 3,
+      color: kind === 'smoke' && color.startsWith('rgba') ? color.replace(/[\d.]+\)$/, '0.55)') : color,
+      size: kind === 'smoke' ? 3 + Math.random() * 4 : 2 + Math.random() * 3,
+      kind,
     }
     p.maxLife = p.life
     state.particles.push(p)
+  }
+  const cap = 320
+  if (state.particles.length > cap) {
+    state.particles.splice(0, state.particles.length - cap)
   }
 }

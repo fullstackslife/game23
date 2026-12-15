@@ -97,6 +97,26 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     color: '#1abc9c',
     traits: { regenPerSec: 7 },
   },
+  runner: {
+    id: 'runner',
+    name: 'Runner',
+    hp: 28,
+    speed: 72,
+    gold: 19,
+    radius: 9,
+    color: '#f39c12',
+    traits: { runner: true },
+  },
+  breacher: {
+    id: 'breacher',
+    name: 'Breacher',
+    hp: 240,
+    speed: 26,
+    gold: 44,
+    radius: 15,
+    color: '#5d6d7e',
+    traits: { breacher: true, slowResist: 0.25, armor: 20 },
+  },
 }
 
 export function scaledEnemy(

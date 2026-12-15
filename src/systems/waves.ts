@@ -5,6 +5,9 @@ import { MAP_FOR_MODE } from '../content/maps'
 import { createEnemy } from '../entities'
 import type { GameState, MapDef, ModeConfig } from '../core/types'
 import { initRoute } from './pathfind'
+import { isAudioMuted, sfxWaveStart } from './audio'
+import { triggerWaveBanner, showToast, spawnGoldFloater } from './juice'
+import { waveClearPathBonus } from './mazing'
 
 export function queueWave(state: GameState, mode: ModeConfig): boolean {
   const waveDef = getWave(mode, state.wave)
@@ -24,6 +27,8 @@ export function queueWave(state: GameState, mode: ModeConfig): boolean {
   state.spawnQueue.sort((a, b) => a.at - b.at)
   state.waveActive = true
   state.phase = 'playing'
+  triggerWaveBanner(state, waveNum)
+  if (!isAudioMuted()) sfxWaveStart()
   return true
 }
 
@@ -43,6 +48,12 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
 
   state.waveActive = false
   state.wavesCompleted += 1
+  const bonus = waveClearPathBonus(state, mode.id, state.wavesCompleted)
+  if (bonus > 0) {
+    state.gold += bonus
+    spawnGoldFloater(state, state.routePath[0]?.x ?? 0, state.routePath[0]?.y ?? 0, bonus)
+    showToast(state, `Maze bonus +$${bonus}`, 'success', 1.6)
+  }
   state.wave += 1
 
   if (mode.endless) {
@@ -58,7 +69,7 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
   }
 
   state.phase = 'betweenWaves'
-  state.waveTimer = mode.id === 'bossRush' ? 3.5 : 2.2
+  state.waveTimer = mode.id === 'bossRush' ? 4.2 : mode.id === 'classic' ? 2.4 : 2.2
 }
 
 export function updateBetweenWaves(state: GameState, mode: ModeConfig, dt: number): void {
@@ -96,7 +107,7 @@ export function createInitialState(
     projectiles: [],
     particles: [],
     nextEntityId: 1,
-    waveTimer: modeId === 'bossRush' ? 5 : modeId === 'survival' ? 3.2 : 3.8,
+    waveTimer: modeId === 'bossRush' ? 6 : modeId === 'survival' ? 3.2 : 4,
     spawnQueue: [],
     waveActive: false,
     wavesCompleted: 0,
@@ -105,8 +116,16 @@ export function createInitialState(
     hudTowerScroll: 0,
     routeCells: [],
     routePath: [],
+    baselineRouteTiles: 0,
+    routeTileCount: 0,
     placementToast: '',
     placementToastUntil: 0,
+    placementToastKind: 'info',
+    floatTexts: [],
+    screenShake: 0,
+    waveBannerUntil: 0,
+    waveBannerNum: 0,
+    audioMuted: isAudioMuted(),
   }
   if (map) initRoute(state, map)
   return state

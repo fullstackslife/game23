@@ -8,6 +8,9 @@ import {
   showPlacementToast,
   towerBlockSet,
 } from './pathfind'
+import { sfxPlace, sfxSell } from './audio'
+import { placementPop, sellPuff, showToast } from './juice'
+import { sellRefundMultiplier } from './mazing'
 
 export function occupiedSet(state: GameState): Set<string> {
   return towerBlockSet(state)
@@ -24,8 +27,12 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
     return false
   }
   state.gold -= def.cost
-  state.towers.push(createTower(state, state.selectedTower, col, row, map))
+  const tower = createTower(state, state.selectedTower, col, row, map)
+  state.towers.push(tower)
   recomputeRoute(state, map)
+  placementPop(state, tower.x, tower.y, def.color)
+  sfxPlace()
+  showToast(state, `${def.name} placed`, 'success', 0.9)
   state.selectedTowerId = null
   state.upgradeChoiceTowerId = null
   return true
@@ -73,12 +80,23 @@ export function tryUpgradeTower(state: GameState, towerId: number): boolean {
   return beginUpgrade(state, towerId)
 }
 
+export function sellValueFor(state: GameState, towerId: number): number {
+  const tower = state.towers.find((t) => t.id === towerId)
+  if (!tower) return 0
+  const def = TOWERS[tower.type]
+  const base = towerStats(def, tower.level, tower.upgradePath).sellValue
+  return Math.floor(base * sellRefundMultiplier(state))
+}
+
 export function trySellTower(state: GameState, map: MapDef, towerId: number): boolean {
   const idx = state.towers.findIndex((t) => t.id === towerId)
   if (idx < 0) return false
   const tower = state.towers[idx]
-  const def = TOWERS[tower.type]
-  state.gold += towerStats(def, tower.level, tower.upgradePath).sellValue
+  const sellVal = sellValueFor(state, towerId)
+  state.gold += sellVal
+  sellPuff(state, tower.x, tower.y)
+  sfxSell()
+  showToast(state, `Sold +$${sellVal}`, 'info', 0.85)
   state.towers.splice(idx, 1)
   if (state.selectedTowerId === towerId) state.selectedTowerId = null
   if (state.upgradeChoiceTowerId === towerId) state.upgradeChoiceTowerId = null

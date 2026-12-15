@@ -6,6 +6,7 @@ import {
   towerBlockSet,
   worldToCell,
 } from './pathfind'
+import { runnerSpeedMul } from './mazing'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
@@ -23,7 +24,10 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       slowMul = 1 - (1 - slowMul) * (1 - slowResist)
     }
     const flyBoost = def.traits?.flying ? 1.18 : 1
-    const speed = e.speed * slowMul * flyBoost
+    const runnerMul = def.traits?.runner
+      ? runnerSpeedMul(e.waypoints.length, state.baselineRouteTiles)
+      : 1
+    const speed = e.speed * slowMul * flyBoost * runnerMul
     let remaining = speed * dt
 
     while (remaining > 0 && e.pathIndex < path.length - 1) {
@@ -68,7 +72,9 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     }
 
     if (e.pathIndex >= path.length - 1) {
-      state.lives -= e.type === 'boss' ? 3 : 1
+      const leak =
+        e.type === 'boss' ? 3 : e.type === 'breacher' || def.traits?.breacher ? 2 : 1
+      state.lives -= leak
       e.hp = 0
       if (state.lives <= 0) {
         state.lives = 0

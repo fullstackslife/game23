@@ -1,5 +1,6 @@
 import { tileAt } from '../content/maps'
 import type { EnemyInstance, GameState, MapDef, Vec2 } from '../core/types'
+import { computeOpenBaselineTiles, routeTileCount } from './mazing'
 
 export interface GridCell {
   col: number
@@ -197,8 +198,8 @@ export function snapPathIndex(path: Vec2[], x: number, y: number, tileSize: numb
   return Math.min(idx, path.length - 2)
 }
 
-export function nearestPathIndex(path: Vec2[], x: number, y: number): number {
-  return snapPathIndex(path, x, y, 48)
+export function nearestPathIndex(path: Vec2[], x: number, y: number, tileSize: number): number {
+  return snapPathIndex(path, x, y, tileSize)
 }
 
 /** Progress along the global route (combat targeting only — not movement). */
@@ -289,15 +290,19 @@ export function recomputeRoute(state: GameState, map: MapDef): boolean {
   }
   state.routeCells = route.cells
   state.routePath = route.path
+  state.routeTileCount = routeTileCount(route.cells)
   retargetEnemiesOnPath(state, map)
   return true
 }
 
 export function initRoute(state: GameState, map: MapDef): void {
+  state.baselineRouteTiles = computeOpenBaselineTiles(map)
+  state.routeTileCount = state.baselineRouteTiles
   recomputeRoute(state, map)
 }
 
 export function showPlacementToast(state: GameState, message: string, duration = 1.4): void {
   state.placementToast = message
+  state.placementToastKind = 'error'
   state.placementToastUntil = state.elapsed + duration
 }

@@ -34,6 +34,14 @@ export class MenuScene implements Scene {
     if (mode) this.ctx.goto('game', { mode })
   }
 
+  onKeyDown(key: string): void {
+    const num = parseInt(key, 10)
+    if (num >= 1 && num <= MODE_ORDER.length) {
+      const mode = MODE_ORDER[num - 1]
+      if (mode) this.ctx.goto('game', { mode })
+    }
+  }
+
   bind(context: SceneContext): void {
     this.ctx = context
   }

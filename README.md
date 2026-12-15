@@ -2,6 +2,8 @@
 
 Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Three modes: Classic, Survival, and Boss Rush. High scores persist in `localStorage`.
 
+**Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
+
 ## Run locally
 
 ```bash
@@ -24,6 +26,26 @@ Static output goes to `dist/`. Deploy that folder to any static host.
 
 - **Vercel:** Connect the repo; `vercel.json` sets build command and SPA fallback.
 - **Railway:** Add a static site service or use `npx serve dist` after `npm run build` with root directory `dist`.
+- **GitHub Pages:** Actions workflow builds with `VITE_BASE=/<repo>/` so assets resolve on project sites.
+
+### GitHub Pages
+
+1. Push this repo to GitHub (e.g. `fullstackslife/game23`).
+2. In the repo: **Settings → Pages → Build and deployment → Source** → choose **GitHub Actions**.
+3. Push to `main` (or run **Actions → Deploy to GitHub Pages → Run workflow**). The workflow in `.github/workflows/deploy-pages.yml` runs `npm ci`, builds with `VITE_BASE=/${{ github.event.repository.name }}/`, uploads `dist/`, and deploys.
+4. Open the live URL: **`https://<github-username-or-org>.github.io/<repo>/`** (for this project, e.g. `https://fullstackslife.github.io/game23/`).
+
+Local production-style build (match the repo name you publish under):
+
+```bash
+# PowerShell
+$env:VITE_BASE="/game23/"; npm run build
+
+# bash
+VITE_BASE=/game23/ npm run build
+```
+
+Then inspect `dist/index.html` — script and stylesheet `href`s should be prefixed with `/game23/`.
 
 ## Controls
 
@@ -38,6 +60,7 @@ Static output goes to `dist/`. Deploy that folder to any static host.
 | `S` | Sell selected tower |
 | `Esc` | Cancel path modal, else pause |
 | `Space` | Toggle speed ×1 / ×2 |
+| `M` | Toggle mute (HUD chip) |
 
 ### Upgrade paths
 
@@ -49,7 +72,15 @@ Enemies follow the **shortest walkable route** from the green **IN** spawn to th
 
 You **cannot place a tower** that would fully seal spawn from exit (placement shows **Blocks path** and a red ghost). A **green path preview** appears on valid placements so you can see how the route will bend. Flyers use the same maze grid as ground units (they still get a speed bonus, not corner cutting).
 
-**Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend so you can reshuffle the maze.
+**Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend (**+10%** during **BUILD** phases) so you can reshuffle between waves.
+
+### Maze-focused systems
+
+- **Route (HUD):** Tile count of the forced spawn→exit path; `(+N)` is how many tiles you added vs the empty map. Clearing a wave grants a **capped gold bonus** from that extra length (Survival scales the rate with waves; Classic bumps early waves).
+- **BUILD / DEFEND:** Countdown overlays say **BUILD**; combat shows a **DEFEND** chip. Reshape the maze and watch the route line update.
+- **Choke bonus:** Towers get a small damage/fire-rate bump when **3+** enemies on the current route are in range (thin ring when active).
+- **Runner / Breacher:** Runners surge on **short** routes and slow on **long** mazes; Breachers are bulky, leak **2** lives, and show up in later Classic/Survival/Boss waves.
+- **Boss Rush:** Longer prep timers; killing a boss with a lengthened maze pays a **maze bonus chunk** on top of wave-end gold.
 
 ## Modes & maps
 

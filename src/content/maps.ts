@@ -1,70 +1,85 @@
 import type { MapDef, ModeId, TileType } from '../core/types'
 
-const B: TileType = 'build'
-const X: TileType = 'blocked'
-const S: TileType = 'spawn'
-const E: TileType = 'exit'
+/** Playfield grid size shared by all maps (cols × rows). */
+export const COLS = 20
+export const ROWS = 14
+export const TILE = 42
 
-const COLS = 16
-const ROWS = 12
-const TILE = 48
+const MID_ROW = Math.floor(ROWS / 2)
 
-/** Open yard — Classic: spawn west, exit east, roomy build grid */
-const openYardTiles: TileType[] = [
-  X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  S,B,B,B,B,B,B,B,B,B,B,B,B,B,B,E,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,
-]
+function blankField(): TileType[] {
+  return Array(COLS * ROWS).fill('build')
+}
 
-/** Citadel — Survival: central rock mass, wider detours possible with maze building */
-const citadelTiles: TileType[] = [
-  X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,X,X,X,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,X,X,X,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,X,X,X,B,B,B,B,B,B,B,B,
-  S,B,B,B,B,B,B,B,B,B,B,B,B,B,B,E,
-  B,B,B,B,B,X,X,X,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,X,X,X,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,X,X,X,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,
-]
+function fillRect(
+  tiles: TileType[],
+  col0: number,
+  row0: number,
+  w: number,
+  h: number,
+  tile: TileType,
+): void {
+  for (let row = row0; row < row0 + h; row++) {
+    for (let col = col0; col < col0 + w; col++) {
+      tiles[row * COLS + col] = tile
+    }
+  }
+}
 
-/** Gauntlet — Boss Rush: corner pillars, more choke-friendly arena */
-const gauntletTiles: TileType[] = [
-  X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,X,X,B,B,B,B,B,B,B,B,B,X,X,B,B,
-  B,X,X,B,B,B,B,B,B,B,B,B,X,X,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  S,B,B,B,B,B,B,B,B,B,B,B,B,B,B,E,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,X,X,B,B,B,B,B,B,B,B,B,X,X,B,B,
-  B,X,X,B,B,B,B,B,B,B,B,B,X,X,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,B,
-  X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,X,
-]
+function portals(tiles: TileType[], row = MID_ROW): void {
+  tiles[row * COLS + 0] = 'spawn'
+  tiles[row * COLS + (COLS - 1)] = 'exit'
+}
+
+/**
+ * Training Ground — Classic: full fair field; central rock splits north vs south lanes.
+ */
+function buildOpenYard(): TileType[] {
+  const tiles = blankField()
+  fillRect(tiles, 9, 5, 2, 4, 'blocked')
+  portals(tiles)
+  return tiles
+}
+
+/**
+ * Citadel — Survival: corner bastions + central keep wall force long north/south flanks.
+ */
+function buildCitadel(): TileType[] {
+  const tiles = blankField()
+  fillRect(tiles, 2, 2, 2, 2, 'blocked')
+  fillRect(tiles, COLS - 4, 2, 2, 2, 'blocked')
+  fillRect(tiles, 2, ROWS - 4, 2, 2, 'blocked')
+  fillRect(tiles, COLS - 4, ROWS - 4, 2, 2, 'blocked')
+  fillRect(tiles, 9, 2, 2, 10, 'blocked')
+  portals(tiles)
+  return tiles
+}
+
+/**
+ * Gauntlet — Boss Rush: full-height arena; staggered interior walls create chambers (no north/south water band).
+ */
+function buildGauntlet(): TileType[] {
+  const tiles = blankField()
+  fillRect(tiles, 7, 3, 7, 1, 'blocked')
+  fillRect(tiles, 6, 4, 1, 3, 'blocked')
+  fillRect(tiles, 4, 6, 4, 1, 'blocked')
+  fillRect(tiles, 11, 5, 1, 3, 'blocked')
+  fillRect(tiles, 12, 8, 6, 1, 'blocked')
+  fillRect(tiles, 6, 10, 9, 1, 'blocked')
+  fillRect(tiles, 14, 4, 1, 2, 'blocked')
+  fillRect(tiles, 3, 9, 1, 2, 'blocked')
+  portals(tiles)
+  return tiles
+}
 
 export const MAPS: Record<string, MapDef> = {
   openYard: {
     id: 'openYard',
-    name: 'Open Yard',
+    name: 'Training Ground',
     cols: COLS,
     rows: ROWS,
     tileSize: TILE,
-    tiles: openYardTiles,
+    tiles: buildOpenYard(),
   },
   citadel: {
     id: 'citadel',
@@ -72,7 +87,7 @@ export const MAPS: Record<string, MapDef> = {
     cols: COLS,
     rows: ROWS,
     tileSize: TILE,
-    tiles: citadelTiles,
+    tiles: buildCitadel(),
   },
   gauntlet: {
     id: 'gauntlet',
@@ -80,7 +95,7 @@ export const MAPS: Record<string, MapDef> = {
     cols: COLS,
     rows: ROWS,
     tileSize: TILE,
-    tiles: gauntletTiles,
+    tiles: buildGauntlet(),
   },
 }
 

@@ -7,9 +7,17 @@ function wave(...spawns: WaveDef['spawns']): WaveDef {
 
 const classicWaves: WaveDef[] = [
   wave({ enemy: 'grunt', count: 8, interval: 0.7 }),
-  wave({ enemy: 'grunt', count: 6, interval: 0.55 }, { enemy: 'fast', count: 4, interval: 0.45, delay: 2 }),
+  wave(
+    { enemy: 'grunt', count: 6, interval: 0.55 },
+    { enemy: 'fast', count: 4, interval: 0.45, delay: 2 },
+    { enemy: 'runner', count: 3, interval: 0.5, delay: 3.5 },
+  ),
   wave({ enemy: 'swarm', count: 16, interval: 0.25 }, { enemy: 'flyer', count: 4, interval: 0.5, delay: 1.5 }),
-  wave({ enemy: 'tank', count: 3, interval: 1.2 }, { enemy: 'armored', count: 3, interval: 0.9, delay: 0.5 }),
+  wave(
+    { enemy: 'tank', count: 3, interval: 1.2 },
+    { enemy: 'armored', count: 3, interval: 0.9, delay: 0.5 },
+    { enemy: 'breacher', count: 1, interval: 1.2, delay: 2 },
+  ),
   wave({ enemy: 'fast', count: 10, interval: 0.35 }, { enemy: 'healer', count: 2, interval: 1.2, delay: 2 }),
   wave({ enemy: 'splitter', count: 4, interval: 1.0 }, { enemy: 'grunt', count: 10, interval: 0.45, delay: 1 }),
   wave({ enemy: 'tank', count: 4, interval: 1.0 }, { enemy: 'regenerator', count: 3, interval: 1.1, delay: 2 }, { enemy: 'swarm', count: 18, interval: 0.18, delay: 3 }),
@@ -44,21 +52,38 @@ function survivalWaveTemplate(n: number): WaveDef {
   if (n % 2 === 0) {
     return wave(
       { enemy: 'fast', count: 8 + tier * 2, interval: 0.35 },
+      { enemy: 'runner', count: 4 + tier, interval: 0.42, delay: 1.5 },
       { enemy: 'healer', count: 1 + tier, interval: 1.3, delay: 2 },
       { enemy: 'swarm', count: 12 + tier * 3, interval: 0.2, delay: 1.5 },
     )
   }
-  return wave({ enemy: 'grunt', count: 10 + tier * 2, interval: 0.5 }, { enemy: 'armored', count: 2 + tier, interval: 0.85, delay: 3 })
+  const spawns: WaveDef['spawns'] = [
+    { enemy: 'grunt', count: 10 + tier * 2, interval: 0.5 },
+    { enemy: 'armored', count: 2 + tier, interval: 0.85, delay: 3 },
+  ]
+  if (tier >= 2) {
+    spawns.push({ enemy: 'breacher', count: 1 + Math.floor(tier / 3), interval: 1.1, delay: 4 })
+  }
+  return wave(...spawns)
 }
 
 const bossRushWaves: WaveDef[] = [
   wave({ enemy: 'boss', count: 1, interval: 1 }),
   wave({ enemy: 'grunt', count: 8, interval: 0.35 }, { enemy: 'boss', count: 1, interval: 1, delay: 4 }),
-  wave({ enemy: 'boss', count: 1, interval: 1 }, { enemy: 'flyer', count: 10, interval: 0.28, delay: 2 }),
+  wave(
+    { enemy: 'boss', count: 1, interval: 1 },
+    { enemy: 'runner', count: 6, interval: 0.32, delay: 2 },
+    { enemy: 'flyer', count: 10, interval: 0.28, delay: 2 },
+  ),
   wave({ enemy: 'armored', count: 6, interval: 0.7 }, { enemy: 'healer', count: 2, interval: 1.1, delay: 2 }, { enemy: 'boss', count: 1, interval: 1, delay: 5 }),
   wave({ enemy: 'boss', count: 2, interval: 4 }),
   wave({ enemy: 'splitter', count: 5, interval: 0.8 }, { enemy: 'boss', count: 1, interval: 1, delay: 3 }, { enemy: 'boss', count: 1, interval: 1, delay: 10 }),
-  wave({ enemy: 'regenerator', count: 4, interval: 0.9 }, { enemy: 'tank', count: 5, interval: 0.7, delay: 1 }, { enemy: 'boss', count: 2, interval: 5, delay: 6 }),
+  wave(
+    { enemy: 'breacher', count: 2, interval: 1.1 },
+    { enemy: 'regenerator', count: 4, interval: 0.9, delay: 1 },
+    { enemy: 'tank', count: 5, interval: 0.7, delay: 1 },
+    { enemy: 'boss', count: 2, interval: 5, delay: 6 },
+  ),
   wave({ enemy: 'boss', count: 3, interval: 3 }),
 ]
 
@@ -66,7 +91,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   classic: {
     id: 'classic',
     name: 'Classic',
-    description: '10 waves. Fortify the lane and clear every spawn.',
+    description: '10 waves. Learn maze bonuses — lengthen the path between fights.',
     mapId: MAP_FOR_MODE.classic,
     startingGold: 300,
     startingLives: 20,
@@ -76,7 +101,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   survival: {
     id: 'survival',
     name: 'Survival',
-    description: 'Endless scaling waves on a long march.',
+    description: 'Endless waves — maze gold bonus scales as you survive.',
     mapId: MAP_FOR_MODE.survival,
     startingGold: 265,
     startingLives: 15,
@@ -86,7 +111,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   bossRush: {
     id: 'bossRush',
     name: 'Boss Rush',
-    description: 'Bosses in the gauntlet — maze chokes, big threats.',
+    description: 'Long BUILD phases; bosses pay a fat maze bonus chunk.',
     mapId: MAP_FOR_MODE.bossRush,
     startingGold: 340,
     startingLives: 12,
