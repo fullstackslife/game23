@@ -1,4 +1,6 @@
+import { DIFFICULTIES } from '../content/difficulty'
 import { MODES } from '../content/modes'
+import { isTowerUnlocked } from '../content/unlocks'
 import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
 import { sellValueFor } from '../systems/economy'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
@@ -149,6 +151,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   const extra = extraPathTiles(state)
   const routeVal = extra > 0 ? `${state.routeTileCount} (+${extra})` : `${state.routeTileCount}`
   drawStatPill(ctx, 438, top + 4, 'Route', routeVal, extra > 0 ? '#2ecc71' : '#8b93a8', '#172018')
+  const diff = DIFFICULTIES[state.difficulty]
+  drawStatPill(ctx, 568, top + 4, 'Diff', diff.name, '#b8a0e8', '#221830')
 
   ctx.fillStyle = '#6a738a'
   ctx.font = '11px system-ui, sans-serif'
@@ -156,7 +160,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.textBaseline = 'top'
   const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
   const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
-  ctx.fillText(`${map.name}${phaseSuffix} · 1–8 · ‹›`, 548, top + 10)
+  ctx.fillText(`${map.name}${phaseSuffix} · 1–8 · ‹›`, 678, top + 10)
   ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
   ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
 
@@ -176,22 +180,25 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
     if (idx >= TOWER_ORDER.length) break
     const id = TOWER_ORDER[idx]
     const def = TOWERS[id]
+    const unlocked = isTowerUnlocked(state.unlockedTowers, id)
     const sx = listStart + i * (SLOT_W + SLOT_GAP)
-    const selected = state.selectedTower === id && state.selectedTowerId == null
-    ctx.fillStyle = selected ? '#2d3a52' : '#1a1f2e'
-    ctx.strokeStyle = selected ? def.color : '#3a4256'
+    const selected = unlocked && state.selectedTower === id && state.selectedTowerId == null
+    ctx.fillStyle = !unlocked ? '#12151c' : selected ? '#2d3a52' : '#1a1f2e'
+    ctx.strokeStyle = !unlocked ? '#2a2e38' : selected ? def.color : '#3a4256'
     ctx.lineWidth = selected ? 2 : 1
     roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
     ctx.fill()
     ctx.stroke()
+    ctx.globalAlpha = unlocked ? 1 : 0.35
     drawTowerIcon(ctx, id, sx + 14, barTop + slotH / 2, 18, def.color, def.accentColor)
-    ctx.fillStyle = '#c5cad6'
+    ctx.globalAlpha = 1
+    ctx.fillStyle = unlocked ? '#c5cad6' : '#5a6278'
     ctx.font = '10px system-ui, sans-serif'
     ctx.textAlign = 'left'
     ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
-    ctx.fillText(def.name.slice(0, 6), sx + 26, barTop + 18)
-    ctx.fillStyle = state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
-    ctx.fillText(`$${def.cost}`, sx + 26, barTop + 30)
+    ctx.fillText(unlocked ? def.name.slice(0, 6) : 'Locked', sx + 26, barTop + 18)
+    ctx.fillStyle = !unlocked ? '#5a6278' : state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
+    ctx.fillText(unlocked ? `$${def.cost}` : '—', sx + 26, barTop + 30)
   }
 
   if (state.selectedTowerId != null) {

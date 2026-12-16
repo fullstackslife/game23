@@ -1,6 +1,8 @@
 import { ENEMIES } from '../content/enemies'
 import { canBuild, MAP_FOR_MODE, MAPS, tileAt } from '../content/maps'
+import { DIFFICULTIES, DIFFICULTY_ORDER } from '../content/difficulty'
 import { MODE_ORDER, MODES } from '../content/modes'
+import { tutorialTip } from '../content/tutorial'
 import { TOWERS, towerStats } from '../content/towers'
 import { shakeOffset } from './juice'
 import { occupiedSet } from './economy'
@@ -20,7 +22,7 @@ import {
 } from './silhouettes'
 import { drawHud } from '../ui/hud'
 import { chokePressure, isDefendPhase } from './mazing'
-import type { GameState, MapDef } from '../core/types'
+import type { DifficultyId, GameState, MapDef } from '../core/types'
 
 export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.fillStyle = '#0d0f14'
@@ -156,8 +158,45 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   drawWaveBanner(ctx, map, state)
   drawPlacementToast(ctx, map, state)
   drawCombatPhaseChip(ctx, map, state)
+  drawTutorialBanner(ctx, map, state)
   ctx.restore()
+  drawLeakVignette(ctx, map, state)
   drawHud(ctx, map, state)
+}
+
+function drawLeakVignette(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  if (state.leakFlash <= 0) return
+  const w = map.cols * map.tileSize
+  const h = map.rows * map.tileSize
+  const a = Math.min(0.55, state.leakFlash * 0.45)
+  const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.75)
+  g.addColorStop(0, 'rgba(0,0,0,0)')
+  g.addColorStop(1, `rgba(180, 30, 30, ${a})`)
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, w, h)
+}
+
+function drawTutorialBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  const tip = tutorialTip(state)
+  if (!tip) return
+  const w = map.cols * map.tileSize
+  ctx.save()
+  ctx.fillStyle = 'rgba(12, 18, 28, 0.88)'
+  ctx.strokeStyle = 'rgba(93, 173, 226, 0.55)'
+  ctx.lineWidth = 1.5
+  roundRect(ctx, 12, 40, w - 24, 36, 8)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#d6e4f5'
+  ctx.font = '13px system-ui, sans-serif'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(tip, 24, 58)
+  ctx.fillStyle = '#6a738a'
+  ctx.font = '11px system-ui, sans-serif'
+  ctx.textAlign = 'right'
+  ctx.fillText('Tip · Esc dismiss', w - 24, 58)
+  ctx.restore()
 }
 
 function drawCombatPhaseChip(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
@@ -562,7 +601,11 @@ function drawParticles(ctx: CanvasRenderingContext2D, state: GameState): void {
 const MENU_CARD_W = 248
 const MENU_CARD_H = 148
 const MENU_CARD_GAP = 20
-const MENU_CARD_Y = 172
+const MENU_CARD_Y = 152
+const DIFF_CHIP_Y = 318
+const DIFF_CHIP_H = 36
+const DIFF_CHIP_W = 120
+const DIFF_CHIP_GAP = 12
 
 const MODE_ACCENTS: Record<string, string> = {
   classic: '#5b8def',
@@ -641,20 +684,27 @@ export function drawMapSchematic(
   }
 }
 
-export function drawMenu(ctx: CanvasRenderingContext2D, width: number, height: number, hover: number): void {
+export function drawMenu(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  hover: number,
+  difficulty: DifficultyId = 'normal',
+  hoverDiff = -1,
+): void {
   drawMenuBackdrop(ctx, width, height)
   ctx.fillStyle = '#e8eaef'
   ctx.font = 'bold 11px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.fillStyle = '#5dade2'
-  ctx.fillText('MAZE TOWER DEFENSE', width / 2, 48)
+  ctx.fillText('MAZE TOWER DEFENSE', width / 2, 42)
   ctx.fillStyle = '#e8eaef'
   ctx.font = 'bold 40px system-ui, sans-serif'
-  ctx.fillText('Lane Defense', width / 2, 88)
+  ctx.fillText('Lane Defense', width / 2, 82)
 
   ctx.font = '15px system-ui, sans-serif'
   ctx.fillStyle = '#8b93a8'
-  ctx.fillText('Choose a mode — build the maze, bend the route', width / 2, 118)
+  ctx.fillText('Choose difficulty, then a mode — build the maze, bend the route', width / 2, 112)
 
   const n = MODE_ORDER.length
   const total = n * MENU_CARD_W + (n - 1) * MENU_CARD_GAP
@@ -672,7 +722,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, width: number, height: n
     roundRect(ctx, x, y, MENU_CARD_W, MENU_CARD_H, 12)
     ctx.fill()
     ctx.stroke()
-  if (hot) {
+    if (hot) {
       ctx.fillStyle = accent + '18'
       roundRect(ctx, x + 1, y + 1, MENU_CARD_W - 2, MENU_CARD_H - 2, 11)
       ctx.fill()
@@ -695,10 +745,34 @@ export function drawMenu(ctx: CanvasRenderingContext2D, width: number, height: n
     x += MENU_CARD_W + MENU_CARD_GAP
   })
 
+  const dTotal = DIFFICULTY_ORDER.length * DIFF_CHIP_W + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
+  let dx = (width - dTotal) / 2
+  DIFFICULTY_ORDER.forEach((id, i) => {
+    const def = DIFFICULTIES[id]
+    const selected = difficulty === id
+    const hot = hoverDiff === i
+    ctx.fillStyle = selected ? 'rgba(40, 55, 78, 0.98)' : hot ? 'rgba(28, 34, 48, 0.95)' : 'rgba(16, 20, 30, 0.92)'
+    ctx.strokeStyle = selected ? '#5dade2' : '#333a4d'
+    ctx.lineWidth = selected ? 2 : 1
+    roundRect(ctx, dx, DIFF_CHIP_Y, DIFF_CHIP_W, DIFF_CHIP_H, 8)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = selected ? '#e8eaef' : '#9aa3b5'
+    ctx.font = 'bold 13px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(def.name, dx + DIFF_CHIP_W / 2, DIFF_CHIP_Y + 13)
+    ctx.fillStyle = '#6a738a'
+    ctx.font = '10px system-ui, sans-serif'
+    ctx.fillText(def.blurb.split('·')[0]!.trim(), dx + DIFF_CHIP_W / 2, DIFF_CHIP_Y + 26)
+    dx += DIFF_CHIP_W + DIFF_CHIP_GAP
+  })
+
   ctx.fillStyle = '#5a6278'
   ctx.font = '12px system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('1–8 towers · U upgrade · M mute · Esc pause · Space speed', width / 2, height - 28)
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText('E/N/H difficulty · 1–3 modes · U upgrade · M mute · Esc pause', width / 2, height - 28)
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): void {
@@ -726,6 +800,16 @@ export function menuHitTest(x: number, y: number, width: number): number | null 
   for (let i = 0; i < n; i++) {
     if (x >= cx && x <= cx + MENU_CARD_W && y >= cy && y <= cy + MENU_CARD_H) return i
     cx += MENU_CARD_W + MENU_CARD_GAP
+  }
+  return null
+}
+
+export function menuDifficultyHitTest(x: number, y: number, width: number): number | null {
+  const dTotal = DIFFICULTY_ORDER.length * DIFF_CHIP_W + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
+  let dx = (width - dTotal) / 2
+  for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
+    if (x >= dx && x <= dx + DIFF_CHIP_W && y >= DIFF_CHIP_Y && y <= DIFF_CHIP_Y + DIFF_CHIP_H) return i
+    dx += DIFF_CHIP_W + DIFF_CHIP_GAP
   }
   return null
 }

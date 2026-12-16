@@ -6,6 +6,9 @@ export function updateJuice(state: GameState, dt: number): void {
   if (state.screenShake > 0) {
     state.screenShake = Math.max(0, state.screenShake - dt * 14)
   }
+  if (state.leakFlash > 0) {
+    state.leakFlash = Math.max(0, state.leakFlash - dt * 1.8)
+  }
   for (const f of state.floatTexts) {
     f.y += f.vy * dt
     f.vy *= Math.pow(0.92, dt * 60)
@@ -56,6 +59,47 @@ export function spawnScoreFloater(state: GameState, x: number, y: number, points
     maxLife: 0.65,
     color: '#aab8d4',
     scale: 0.9,
+  }
+  state.floatTexts.push(f)
+}
+
+export function spawnDamageFloater(
+  state: GameState,
+  x: number,
+  y: number,
+  amount: number,
+  crit = false,
+): void {
+  if (amount < 0.5) return
+  const f: FloatText = {
+    x: x + (Math.random() - 0.5) * 14,
+    y: y - 6,
+    text: crit ? `${Math.round(amount)}!` : String(Math.round(amount)),
+    vy: -55,
+    life: crit ? 0.75 : 0.55,
+    maxLife: crit ? 0.75 : 0.55,
+    color: crit ? '#f5d76e' : '#f5f7fa',
+    scale: crit ? 1.15 : 0.85,
+  }
+  state.floatTexts.push(f)
+  if (state.floatTexts.length > 64) state.floatTexts.shift()
+}
+
+export function triggerLeakFlash(state: GameState, magnitude = 1): void {
+  state.leakFlash = Math.max(state.leakFlash, magnitude)
+  addScreenShake(state, 2.2 * magnitude)
+}
+
+export function spawnLeakFloater(state: GameState, x: number, y: number, lives: number): void {
+  const f: FloatText = {
+    x,
+    y: y - 10,
+    text: `−${lives} LIFE${lives > 1 ? 'S' : ''}`,
+    vy: -36,
+    life: 1.1,
+    maxLife: 1.1,
+    color: '#e74c3c',
+    scale: 1.05,
   }
   state.floatTexts.push(f)
 }

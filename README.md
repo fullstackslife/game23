@@ -51,16 +51,26 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 
 | Input | Action |
 |-------|--------|
+| `E` / `N` / `H` (menu) | Easy / Normal / Hard |
+| Click mode card or `1`–`3` | Start that mode |
 | Click build tile | Place selected tower |
 | Click tower | Select for upgrade/sell |
-| `1`–`8` | Tower type (scroll HUD for all eight) |
+| `1`–`8` | Tower type (locked slots unlock over Classic waves) |
 | `‹` `›` or wheel on HUD | Scroll tower bar |
 | `U` | Upgrade selected tower (first upgrade opens path choice) |
 | `A` / `B` | Pick upgrade path when modal is open |
 | `S` | Sell selected tower |
-| `Esc` | Cancel path modal, else pause |
+| `Esc` | Dismiss tip / cancel path modal / pause |
 | `Space` | Toggle speed ×1 / ×2 |
 | `M` | Toggle mute (HUD chip) |
+
+### Quality systems
+
+- **Difficulty** — Easy/Normal/Hard scales starting gold/lives and enemy HP/speed/rewards.
+- **Tutorial tips** (Classic, first runs) — guided BUILD → Route → choke → upgrade; Esc dismisses permanently.
+- **Tower unlocks** (Classic) — start with Basic/Slow/Splash; more unlock as waves clear.
+- **Damage numbers** + **leak flash** when creeps reach OUT.
+- **Boss phases** — at ~66% / ~33% HP bosses speed up and harden (toasts + shake).
 
 ### Upgrade paths
 

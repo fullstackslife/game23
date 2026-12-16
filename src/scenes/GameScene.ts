@@ -1,6 +1,9 @@
 import { MAPS, MAP_FOR_MODE } from '../content/maps'
 import { MODES } from '../content/modes'
+import { advanceTutorial, markTutorialDone } from '../content/tutorial'
 import type { Scene, SceneContext, SceneData } from '../core/types'
+import { chokePressure } from '../systems/mazing'
+import { TOWERS, towerStats } from '../content/towers'
 import { updateCombat } from '../systems/combat'
 import {
   applyUpgradePath,
@@ -39,9 +42,10 @@ export class GameScene implements Scene {
 
   enter(data?: SceneData): void {
     const mode = data?.mode ?? 'classic'
+    const difficulty = data?.difficulty ?? 'normal'
     const mapId = MAP_FOR_MODE[mode]
     this.map = MAPS[mapId] ?? MAPS.openYard!
-    this.state = createInitialState(mode, mapId, this.map)
+    this.state = createInitialState(mode, mapId, this.map, difficulty)
     this.state.audioMuted = isAudioMuted()
     this.finished = false
     primeAudio()
@@ -61,6 +65,7 @@ export class GameScene implements Scene {
       updateCombat(this.state, this.map, step)
       updateParticles(this.state, step)
       updateJuice(this.state, step)
+      this.tickTutorialHints()
     }
 
     if (this.state.phase === 'won' || this.state.phase === 'lost') {
@@ -161,10 +166,29 @@ export class GameScene implements Scene {
     }
   }
 
+  private tickTutorialHints(): void {
+    if (this.state.tutorialDismissed || this.state.tutorialStep >= 3) return
+    for (const tower of this.state.towers) {
+      const def = TOWERS[tower.type]
+      if (def.kind === 'support') continue
+      const stats = towerStats(def, tower.level, tower.upgradePath)
+      if (chokePressure(this.state, this.map, tower, stats.range).active) {
+        advanceTutorial(this.state, 3)
+        break
+      }
+    }
+  }
+
   onKeyDown(key: string): void {
     if (key === 'Escape') {
       if (this.state.upgradeChoiceTowerId != null) {
         cancelUpgradeChoice(this.state)
+        return
+      }
+      if (!this.state.tutorialDismissed && this.state.tutorialStep < 4) {
+        this.state.tutorialDismissed = true
+        this.state.tutorialStep = 4
+        markTutorialDone()
         return
       }
       if (this.state.phase !== 'won' && this.state.phase !== 'lost') {
