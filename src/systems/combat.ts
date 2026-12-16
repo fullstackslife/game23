@@ -6,12 +6,13 @@ import { isAudioMuted, sfxKill, sfxShoot } from './audio'
 import {
   addScreenShake,
   richDeathBurst,
+  spawnDamageFloater,
   spawnGoldFloater,
   spawnScoreFloater,
+  showToast,
 } from './juice'
 import { enemyGlobalProgress } from './pathfind'
 import { BOSS_PATH_BONUS_CHUNK, chokePressure } from './mazing'
-import { showToast } from './juice'
 import { enemiesInRange, nearestEnemyInRange } from './pathing'
 import type { EnemyInstance, GameState, MapDef, TowerInstance } from '../core/types'
 
@@ -337,7 +338,11 @@ function dealDamage(
   void _color
   if (e.hp <= 0) return
   let damage = rawDamage
-  if (critChance > 0 && Math.random() < critChance) damage *= critMul
+  let crit = false
+  if (critChance > 0 && Math.random() < critChance) {
+    damage *= critMul
+    crit = true
+  }
 
   if (e.armor > 0) {
     const toArmor = Math.min(e.armor, damage * 0.65)
@@ -347,6 +352,8 @@ function dealDamage(
 
   e.hp -= damage
   e.hitFlash = 0.12
+  spawnDamageFloater(state, e.x, e.y - e.radius, damage, crit)
+  tickBossPhases(state, e)
   if (slowFactor < 1) {
     const resist = ENEMIES[e.type].traits?.slowResist ?? 0
     const applied = 1 - (1 - slowFactor) * (1 - resist)
@@ -359,6 +366,28 @@ function dealDamage(
   }
 
   if (e.hp <= 0) handleEnemyDeath(state, map, e)
+}
+
+function tickBossPhases(state: GameState, e: EnemyInstance): void {
+  const def = ENEMIES[e.type]
+  if (!def.isBoss || e.hp <= 0) return
+  const ratio = e.hp / e.maxHp
+  if (e.bossPhase < 1 && ratio <= 0.66) {
+    e.bossPhase = 1
+    e.speed *= 1.18
+    e.armor = Math.max(e.armor, e.maxArmor * 0.5 + 12)
+    e.maxArmor = Math.max(e.maxArmor, e.armor)
+    addScreenShake(state, 3.5)
+    showToast(state, 'Boss phase II — speeding up!', 'error', 2)
+  } else if (e.bossPhase < 2 && ratio <= 0.33) {
+    e.bossPhase = 2
+    e.speed *= 1.22
+    e.armor = Math.max(e.armor, e.maxArmor * 0.75 + 20)
+    e.maxArmor = Math.max(e.maxArmor, e.armor)
+    e.radius *= 1.08
+    addScreenShake(state, 5)
+    showToast(state, 'Boss phase III — enraged!', 'error', 2.4)
+  }
 }
 
 function rewardKill(state: GameState, e: EnemyInstance): void {

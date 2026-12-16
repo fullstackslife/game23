@@ -124,6 +124,11 @@ export function scaledEnemy(
   wave: number,
   mode: ModeId,
   endless = false,
+  difficultyMul: { hpMul: number; goldMul: number; speedMul: number } = {
+    hpMul: 1,
+    goldMul: 1,
+    speedMul: 1,
+  },
 ): EnemyDef {
   const t = endless ? wave : Math.max(0, wave - 1)
   let hpMul = 1 + t * 0.18
@@ -144,9 +149,9 @@ export function scaledEnemy(
   void countHint
   return {
     ...base,
-    hp: Math.floor(base.hp * hpMul),
-    gold: Math.floor(base.gold * goldMul),
-    speed: base.speed * speedMul,
+    hp: Math.floor(base.hp * hpMul * difficultyMul.hpMul),
+    gold: Math.floor(base.gold * goldMul * difficultyMul.goldMul),
+    speed: base.speed * speedMul * difficultyMul.speedMul,
   }
 }
 

@@ -1,9 +1,13 @@
+import { applyDifficultyToStart } from '../content/difficulty'
 import { waveCountScale } from '../content/enemies'
 import { getWave } from '../content/modes'
 import { MODES } from '../content/modes'
 import { MAP_FOR_MODE } from '../content/maps'
+import { loadTutorialDone } from '../content/tutorial'
+import { startingUnlockedTowers, towersUnlockedAtWave } from '../content/unlocks'
+import { TOWERS } from '../content/towers'
 import { createEnemy } from '../entities'
-import type { GameState, MapDef, ModeConfig } from '../core/types'
+import type { DifficultyId, GameState, MapDef, ModeConfig } from '../core/types'
 import { initRoute } from './pathfind'
 import { isAudioMuted, sfxWaveStart } from './audio'
 import { triggerWaveBanner, showToast, spawnGoldFloater } from './juice'
@@ -54,6 +58,13 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
     spawnGoldFloater(state, state.routePath[0]?.x ?? 0, state.routePath[0]?.y ?? 0, bonus)
     showToast(state, `Maze bonus +$${bonus}`, 'success', 1.6)
   }
+  const unlockedNow = towersUnlockedAtWave(mode.id, state.wavesCompleted)
+  for (const id of unlockedNow) {
+    if (!state.unlockedTowers.includes(id)) {
+      state.unlockedTowers.push(id)
+      showToast(state, `Unlocked: ${TOWERS[id].name}`, 'success', 2.2)
+    }
+  }
   state.wave += 1
 
   if (mode.endless) {
@@ -85,20 +96,25 @@ export function createInitialState(
   modeId: GameState['mode'],
   mapId?: string,
   map?: MapDef,
+  difficulty: DifficultyId = 'normal',
 ): GameState {
   const mode = MODES[modeId]
   const resolvedMap = mapId ?? mode.mapId ?? MAP_FOR_MODE[modeId]
+  const start = applyDifficultyToStart(mode, difficulty)
+  const tutorialDone = loadTutorialDone()
+  const unlocked = startingUnlockedTowers(modeId)
   const state: GameState = {
     mode: modeId,
+    difficulty,
     mapId: resolvedMap,
-    gold: mode.startingGold,
-    lives: mode.startingLives,
+    gold: start.gold,
+    lives: start.lives,
     wave: 0,
     score: 0,
     phase: 'betweenWaves',
     paused: false,
     speed: 1,
-    selectedTower: 'basic',
+    selectedTower: unlocked[0] ?? 'basic',
     selectedTowerId: null,
     hoverCol: -1,
     hoverRow: -1,
@@ -126,7 +142,13 @@ export function createInitialState(
     waveBannerUntil: 0,
     waveBannerNum: 0,
     audioMuted: isAudioMuted(),
+    unlockedTowers: unlocked,
+    tutorialStep: tutorialDone || modeId !== 'classic' ? 4 : 0,
+    tutorialDismissed: tutorialDone || modeId !== 'classic',
+    leakFlash: 0,
+    tutorialRouteSeen: 0,
   }
   if (map) initRoute(state, map)
+  state.tutorialRouteSeen = state.routeTileCount
   return state
 }

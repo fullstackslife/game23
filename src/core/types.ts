@@ -1,6 +1,7 @@
 /** Shared contracts — all agents must honor these shapes. */
 
 export type ModeId = 'classic' | 'survival' | 'bossRush'
+export type DifficultyId = 'easy' | 'normal' | 'hard'
 export type TowerId =
   | 'basic'
   | 'sniper'
@@ -171,6 +172,8 @@ export interface EnemyInstance {
   poisonUntil: number
   poisonDps: number
   healCooldown: number
+  /** Boss enrage stages: 0 base, 1 mid, 2 final */
+  bossPhase: 0 | 1 | 2
 }
 
 export interface ProjectileInstance {
@@ -223,6 +226,7 @@ export type GamePhase = 'playing' | 'won' | 'lost' | 'betweenWaves'
 
 export interface GameState {
   mode: ModeId
+  difficulty: DifficultyId
   mapId: string
   gold: number
   lives: number
@@ -264,6 +268,15 @@ export interface GameState {
   waveBannerUntil: number
   waveBannerNum: number
   audioMuted: boolean
+  /** Towers available to place this run */
+  unlockedTowers: TowerId[]
+  /** Classic guided tips 0–3, then 4 = done */
+  tutorialStep: number
+  tutorialDismissed: boolean
+  /** Red vignette flash when a creep leaks */
+  leakFlash: number
+  /** Last known route length — used to tip when maze grows */
+  tutorialRouteSeen: number
 }
 
 export type SceneId = 'menu' | 'game' | 'results'
@@ -278,6 +291,7 @@ export interface SceneContext {
 
 export interface SceneData {
   mode?: ModeId
+  difficulty?: DifficultyId
   result?: 'won' | 'lost'
   score?: number
   wave?: number

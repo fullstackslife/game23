@@ -1,4 +1,6 @@
 import { canBuild } from '../content/maps'
+import { advanceTutorial, markTutorialDone } from '../content/tutorial'
+import { isTowerUnlocked } from '../content/unlocks'
 import { needsPathChoice, TOWERS, towerStats } from '../content/towers'
 import { createTower } from '../entities'
 import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
@@ -19,6 +21,10 @@ export function occupiedSet(state: GameState): Set<string> {
 export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: number): boolean {
   if (!state.selectedTower) return false
   if (state.phase === 'won' || state.phase === 'lost') return false
+  if (!isTowerUnlocked(state.unlockedTowers, state.selectedTower)) {
+    showPlacementToast(state, 'Tower locked')
+    return false
+  }
   const def = TOWERS[state.selectedTower]
   if (state.gold < def.cost) return false
   if (!canBuild(map, col, row, occupiedSet(state))) return false
@@ -35,6 +41,11 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
   showToast(state, `${def.name} placed`, 'success', 0.9)
   state.selectedTowerId = null
   state.upgradeChoiceTowerId = null
+  advanceTutorial(state, 1)
+  if (state.routeTileCount > state.tutorialRouteSeen) {
+    state.tutorialRouteSeen = state.routeTileCount
+    advanceTutorial(state, 2)
+  }
   return true
 }
 
@@ -47,6 +58,8 @@ export function beginUpgrade(state: GameState, towerId: number): boolean {
 
   if (needsPathChoice(tower.level)) {
     state.upgradeChoiceTowerId = towerId
+    advanceTutorial(state, 4)
+    markTutorialDone()
     return true
   }
   if (tower.level === 2 && tower.upgradePath) {
@@ -105,6 +118,10 @@ export function trySellTower(state: GameState, map: MapDef, towerId: number): bo
 }
 
 export function selectBuildTower(state: GameState, type: TowerId | null): void {
+  if (type && !isTowerUnlocked(state.unlockedTowers, type)) {
+    showToast(state, 'Locked — clear more waves', 'info', 1.4)
+    return
+  }
   state.selectedTower = type
   state.selectedTowerId = null
   state.upgradeChoiceTowerId = null

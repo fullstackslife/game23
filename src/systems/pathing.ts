@@ -7,6 +7,7 @@ import {
   worldToCell,
 } from './pathfind'
 import { runnerSpeedMul } from './mazing'
+import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
@@ -75,6 +76,9 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       const leak =
         e.type === 'boss' ? 3 : e.type === 'breacher' || def.traits?.breacher ? 2 : 1
       state.lives -= leak
+      triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
+      spawnLeakFloater(state, e.x, e.y, leak)
+      showToast(state, `Leak −${leak} life`, 'error', 1.2)
       e.hp = 0
       if (state.lives <= 0) {
         state.lives = 0

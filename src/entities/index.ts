@@ -1,3 +1,4 @@
+import { DIFFICULTIES } from '../content/difficulty'
 import { ENEMIES, scaledEnemy } from '../content/enemies'
 import { TOWERS } from '../content/towers'
 import { assignEnemyWaypoints, towerBlockSet } from '../systems/pathfind'
@@ -49,7 +50,12 @@ export function createEnemy(
   endless: boolean,
   at?: { x: number; y: number },
 ): EnemyInstance {
-  const def = scaledEnemy(ENEMIES[type], wave, mode, endless)
+  const diff = DIFFICULTIES[state.difficulty]
+  const def = scaledEnemy(ENEMIES[type], wave, mode, endless, {
+    hpMul: diff.hpMul,
+    goldMul: diff.goldRewardMul,
+    speedMul: diff.speedMul,
+  })
   const path = state.routePath
   const armor = def.traits?.armor ?? 0
   const x = at?.x ?? path[0]?.x ?? 0
@@ -74,6 +80,7 @@ export function createEnemy(
     poisonUntil: 0,
     poisonDps: 0,
     healCooldown: 0,
+    bossPhase: 0,
   }
   assignEnemyWaypoints(enemy, map, towerBlockSet(state))
   return enemy
