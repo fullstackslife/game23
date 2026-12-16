@@ -62,10 +62,12 @@ export function undoLastPlacement(state: GameState, map: MapDef): boolean {
     if (idx < 0) continue
     const tower = state.towers[idx]!
     const def = TOWERS[tower.type]
-    const refund = Math.floor(def.cost * sellRefundMultiplier(state))
+    // Undo refunds the placement cost only — sell bonus applies to intentional sells.
+    const refund = def.cost
     state.gold += refund
     state.towers.splice(idx, 1)
     if (state.selectedTowerId === id) state.selectedTowerId = null
+    if (state.upgradeChoiceTowerId === id) state.upgradeChoiceTowerId = null
     recomputeRoute(state, map)
     sellPuff(state, tower.x, tower.y)
     showToast(state, `Undo +$${refund}`, 'info', 1.1)

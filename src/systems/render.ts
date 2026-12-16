@@ -1,4 +1,4 @@
-import { ENEMIES } from '../content/enemies'
+import { ENEMIES, waveCountScale } from '../content/enemies'
 import { canBuild, MAP_FOR_MODE, MAPS, tileAt } from '../content/maps'
 import { DIFFICULTIES, DIFFICULTY_ORDER } from '../content/difficulty'
 import { getWave, MODE_ORDER, MODES } from '../content/modes'
@@ -177,8 +177,10 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   if (!wave) return
   const w = map.cols * map.tileSize
   const counts = new Map<string, number>()
+  const waveNum = state.wave + 1
   for (const s of wave.spawns) {
-    counts.set(s.enemy, (counts.get(s.enemy) ?? 0) + s.count)
+    const n = waveCountScale(mode.id, waveNum, s.count)
+    counts.set(s.enemy, (counts.get(s.enemy) ?? 0) + n)
   }
   const entries = [...counts.entries()].slice(0, 6)
   if (!entries.length) return
@@ -289,7 +291,7 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   ctx.fillText('Settings', bx + boxW / 2, by + 32)
   ctx.font = '13px system-ui, sans-serif'
   ctx.fillStyle = '#9aa3b5'
-  ctx.fillText(`Volume ${(s.masterVolume * 100) | 0}%  (− / +)`, bx + boxW / 2, by + 88)
+  ctx.fillText(`Volume ${Math.round(s.masterVolume * 100)}%  (− / +)`, bx + boxW / 2, by + 88)
   ctx.fillText(`Particles: ${s.particleDensity}`, bx + boxW / 2, by + 132)
   ctx.fillText(`Path style: ${s.pathStyle}`, bx + boxW / 2, by + 172)
   ctx.fillText(`Route heatmap: ${s.showHeatmap ? 'on' : 'off'}`, bx + boxW / 2, by + 212)

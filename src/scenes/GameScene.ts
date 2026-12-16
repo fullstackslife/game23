@@ -98,11 +98,15 @@ export class GameScene implements Scene {
       if (result === 'won') sfxWin()
       else sfxLose()
     }
+    const highestWave = this.state.waveActive
+      ? this.state.wave + 1
+      : this.state.wavesCompleted
     const unlocked = evaluateEndRunAchievements({
       won: result === 'won',
       mode: this.state.mode,
       difficulty: this.state.difficulty,
       wavesCompleted: this.state.wavesCompleted,
+      highestWave,
       maxExtraRoute: this.state.maxExtraRoute,
       leaked: this.state.leakedThisRun,
       maxStreak: this.state.maxKillStreak,
@@ -132,7 +136,7 @@ export class GameScene implements Scene {
     const { col, row } = screenToTile(this.map, x, y)
     this.state.hoverCol = col
     this.state.hoverRow = row
-    if (this.paintDragging && this.state.selectedTower) {
+    if (this.paintDragging && !this.state.settingsOpen && this.state.selectedTower) {
       const key = `${col},${row}`
       if (key !== this.lastPaintKey && canBuild(this.map, col, row, occupiedSet(this.state))) {
         this.lastPaintKey = key
@@ -161,6 +165,8 @@ export class GameScene implements Scene {
       }
       if (hudHit.kind === 'settings') {
         this.state.settingsOpen = true
+        this.paintDragging = false
+        this.lastPaintKey = ''
         return
       }
       if (hudHit.kind === 'towerType' && hudHit.towerType) {
@@ -260,6 +266,8 @@ export class GameScene implements Scene {
     }
     if (key === ',' || key === '<' || key === 'O' || key === 'o') {
       this.state.settingsOpen = !this.state.settingsOpen
+      this.paintDragging = false
+      this.lastPaintKey = ''
       return
     }
     if (this.state.settingsOpen) return

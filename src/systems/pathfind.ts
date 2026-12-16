@@ -291,6 +291,8 @@ export function recomputeRoute(state: GameState, map: MapDef): boolean {
   state.routeCells = route.cells
   state.routePath = route.path
   state.routeTileCount = routeTileCount(route.cells)
+  const extra = Math.max(0, state.routeTileCount - state.baselineRouteTiles)
+  if (extra > state.maxExtraRoute) state.maxExtraRoute = extra
   retargetEnemiesOnPath(state, map)
   return true
 }

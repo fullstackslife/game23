@@ -57,6 +57,8 @@ export function evaluateEndRunAchievements(opts: {
   mode: ModeId
   difficulty: DifficultyId
   wavesCompleted: number
+  /** Highest wave number that actually started (incl. in-progress). */
+  highestWave: number
   maxExtraRoute: number
   leaked: boolean
   maxStreak: number
@@ -71,7 +73,8 @@ export function evaluateEndRunAchievements(opts: {
   if (opts.won && opts.mode === 'bossRush') tryUnlock('bossSlayer')
   if (opts.won && opts.difficulty === 'hard') tryUnlock('hardClear')
   if (opts.won && opts.mode === 'classic' && !opts.leaked) tryUnlock('noLeakClassic')
-  if (opts.mode === 'survival' && opts.wavesCompleted >= 20) tryUnlock('survival20')
+  // Endurance: unlock when wave 20 has started, even if the run ends mid-wave.
+  if (opts.mode === 'survival' && opts.highestWave >= 20) tryUnlock('survival20')
   if (opts.maxExtraRoute >= 25) tryUnlock('mazeArtist')
   if (opts.maxStreak >= 10) tryUnlock('chokeMaster')
   if (opts.maxComboMul >= 2) tryUnlock('combo10')

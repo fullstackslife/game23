@@ -21,6 +21,8 @@ export class Input {
     this.listeners = {
       keydown: (e) => {
         this.keys.add(e.key)
+        // Ignore OS key-repeat so held Space/Enter cannot skip results instantly.
+        if (e.repeat) return
         this.onKeyDown?.(e.key)
       },
       keyup: (e) => {
