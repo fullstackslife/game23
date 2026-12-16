@@ -76,6 +76,10 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       const leak =
         e.type === 'boss' ? 3 : e.type === 'breacher' || def.traits?.breacher ? 2 : 1
       state.lives -= leak
+      state.leakedThisRun = true
+      state.killStreak = 0
+      state.comboMul = 1
+      state.killStreakTimer = 0
       triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
       spawnLeakFloater(state, e.x, e.y, leak)
       showToast(state, `Leak −${leak} life`, 'error', 1.2)

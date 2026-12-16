@@ -1,9 +1,18 @@
-import { MAPS, MAP_FOR_MODE } from '../content/maps'
+import { canBuild, MAPS, MAP_FOR_MODE } from '../content/maps'
 import { MODES } from '../content/modes'
 import { advanceTutorial, markTutorialDone } from '../content/tutorial'
+import { TOWER_ORDER, TOWERS, towerStats } from '../content/towers'
 import type { Scene, SceneContext, SceneData } from '../core/types'
-import { chokePressure } from '../systems/mazing'
-import { TOWERS, towerStats } from '../content/towers'
+import {
+  isAudioMuted,
+  primeAudio,
+  sfxAchievement,
+  sfxLowLives,
+  sfxLose,
+  sfxUndo,
+  sfxWin,
+  toggleAudioMuted,
+} from '../systems/audio'
 import { updateCombat } from '../systems/combat'
 import {
   applyUpgradePath,
@@ -13,34 +22,38 @@ import {
   selectBuildTower,
   tryPlaceTower,
   trySellTower,
+  undoLastPlacement,
 } from '../systems/economy'
-import { updateParticles } from '../systems/particles'
 import { updateJuice } from '../systems/juice'
-import {
-  isAudioMuted,
-  primeAudio,
-  sfxLose,
-  sfxWin,
-  toggleAudioMuted,
-} from '../systems/audio'
+import { chokePressure, isBuildPhase } from '../systems/mazing'
+import { updateParticles } from '../systems/particles'
 import { updatePathing } from '../systems/pathing'
-import { createInitialState, updateBetweenWaves, updateWaves } from '../systems/waves'
-import { drawGame } from '../systems/render'
 import {
-  hitTestHud,
-  isInHud,
-  screenToTile,
-} from '../ui/hud'
-import { canBuild } from '../content/maps'
-import { TOWER_ORDER } from '../content/towers'
+  applySettingsHit,
+  drawGame,
+  settingsHitTest,
+} from '../systems/render'
+import { createInitialState, updateBetweenWaves, updateWaves } from '../systems/waves'
+import {
+  achievementName,
+  evaluateEndRunAchievements,
+} from '../ui/achievements'
+import { hitTestHud, isInHud, screenToTile } from '../ui/hud'
+import { loadSettings } from '../ui/settings'
+import { showToast } from '../systems/juice'
 
 export class GameScene implements Scene {
   id = 'game' as const
   private ctx!: SceneContext
   private map = MAPS.openYard!
   private state = createInitialState('classic', undefined, MAPS.openYard!)
+  private paintDragging = false
+  private lastPaintKey = ''
+  private warnedLowLives = false
+  private finished = false
 
   enter(data?: SceneData): void {
+    loadSettings()
     const mode = data?.mode ?? 'classic'
     const difficulty = data?.difficulty ?? 'normal'
     const mapId = MAP_FOR_MODE[mode]
@@ -48,17 +61,19 @@ export class GameScene implements Scene {
     this.state = createInitialState(mode, mapId, this.map, difficulty)
     this.state.audioMuted = isAudioMuted()
     this.finished = false
+    this.paintDragging = false
+    this.lastPaintKey = ''
+    this.warnedLowLives = false
     primeAudio()
   }
 
   exit(): void {}
 
   update(dt: number): void {
+    if (this.state.settingsOpen) return
     if (this.state.phase !== 'won' && this.state.phase !== 'lost' && !this.state.paused) {
-      const speed = this.state.speed
-      const step = dt * speed
+      const step = dt * this.state.speed
       this.state.elapsed += step
-
       updateBetweenWaves(this.state, MODES[this.state.mode], step)
       updateWaves(this.state, this.map, MODES[this.state.mode], step)
       updatePathing(this.state, this.map, step)
@@ -66,14 +81,15 @@ export class GameScene implements Scene {
       updateParticles(this.state, step)
       updateJuice(this.state, step)
       this.tickTutorialHints()
+      if (this.state.lives <= 5 && !this.warnedLowLives) {
+        this.warnedLowLives = true
+        if (!this.state.audioMuted) sfxLowLives()
+        showToast(this.state, 'Lives critical!', 'error', 1.6)
+      }
     }
-
-    if (this.state.phase === 'won' || this.state.phase === 'lost') {
-      this.finishRun()
-    }
+    if (this.state.phase === 'won' || this.state.phase === 'lost') this.finishRun()
   }
 
-  private finished = false
   private finishRun(): void {
     if (this.finished) return
     this.finished = true
@@ -82,11 +98,24 @@ export class GameScene implements Scene {
       if (result === 'won') sfxWin()
       else sfxLose()
     }
+    const unlocked = evaluateEndRunAchievements({
+      won: result === 'won',
+      mode: this.state.mode,
+      difficulty: this.state.difficulty,
+      wavesCompleted: this.state.wavesCompleted,
+      maxExtraRoute: this.state.maxExtraRoute,
+      leaked: this.state.leakedThisRun,
+      maxStreak: this.state.maxKillStreak,
+      maxComboMul: this.state.maxComboMul,
+    })
+    if (unlocked.length && !this.state.audioMuted) sfxAchievement()
     this.ctx.goto('results', {
       mode: this.state.mode,
+      difficulty: this.state.difficulty,
       result,
       score: this.state.score,
       wave: this.state.wavesCompleted,
+      achievements: unlocked.map(achievementName),
     })
   }
 
@@ -103,6 +132,13 @@ export class GameScene implements Scene {
     const { col, row } = screenToTile(this.map, x, y)
     this.state.hoverCol = col
     this.state.hoverRow = row
+    if (this.paintDragging && this.state.selectedTower) {
+      const key = `${col},${row}`
+      if (key !== this.lastPaintKey && canBuild(this.map, col, row, occupiedSet(this.state))) {
+        this.lastPaintKey = key
+        tryPlaceTower(this.state, this.map, col, row)
+      }
+    }
   }
 
   onPointerDown(x: number, y: number, _button: number): void {
@@ -110,10 +146,21 @@ export class GameScene implements Scene {
     primeAudio()
     if (this.state.phase === 'won' || this.state.phase === 'lost') return
 
+    if (this.state.settingsOpen) {
+      const hit = settingsHitTest(x, y, this.map)
+      if (hit === 'close' || hit == null) this.state.settingsOpen = false
+      else applySettingsHit(hit)
+      return
+    }
+
     const hudHit = hitTestHud(x, y, this.map, this.state)
     if (hudHit) {
       if (hudHit.kind === 'mute') {
         this.state.audioMuted = toggleAudioMuted()
+        return
+      }
+      if (hudHit.kind === 'settings') {
+        this.state.settingsOpen = true
         return
       }
       if (hudHit.kind === 'towerType' && hudHit.towerType) {
@@ -146,12 +193,23 @@ export class GameScene implements Scene {
     if (tower) {
       this.state.selectedTowerId = tower.id
       this.state.selectedTower = null
+      this.paintDragging = false
       return
     }
 
     if (this.state.selectedTower && canBuild(this.map, col, row, occupiedSet(this.state))) {
       tryPlaceTower(this.state, this.map, col, row)
+      this.paintDragging = true
+      this.lastPaintKey = `${col},${row}`
     }
+  }
+
+  onPointerUp(_x: number, _y: number, _button: number): void {
+    void _x
+    void _y
+    void _button
+    this.paintDragging = false
+    this.lastPaintKey = ''
   }
 
   onWheel(deltaY: number, _x: number, y: number): void {
@@ -181,6 +239,10 @@ export class GameScene implements Scene {
 
   onKeyDown(key: string): void {
     if (key === 'Escape') {
+      if (this.state.settingsOpen) {
+        this.state.settingsOpen = false
+        return
+      }
       if (this.state.upgradeChoiceTowerId != null) {
         cancelUpgradeChoice(this.state)
         return
@@ -194,6 +256,15 @@ export class GameScene implements Scene {
       if (this.state.phase !== 'won' && this.state.phase !== 'lost') {
         this.state.paused = !this.state.paused
       }
+      return
+    }
+    if (key === ',' || key === '<' || key === 'O' || key === 'o') {
+      this.state.settingsOpen = !this.state.settingsOpen
+      return
+    }
+    if (this.state.settingsOpen) return
+    if ((key === 'z' || key === 'Z') && (isBuildPhase(this.state) || this.state.phase === 'betweenWaves')) {
+      if (undoLastPlacement(this.state, this.map) && !this.state.audioMuted) sfxUndo()
       return
     }
     if (key === ' ' || key === 'Spacebar') {

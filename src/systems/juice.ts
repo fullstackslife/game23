@@ -9,6 +9,23 @@ export function updateJuice(state: GameState, dt: number): void {
   if (state.leakFlash > 0) {
     state.leakFlash = Math.max(0, state.leakFlash - dt * 1.8)
   }
+  if (state.bossFlash > 0) {
+    state.bossFlash = Math.max(0, state.bossFlash - dt * 1.4)
+  }
+  if (state.killStreakTimer > 0) {
+    state.killStreakTimer -= dt
+    if (state.killStreakTimer <= 0) {
+      state.killStreak = 0
+      state.comboMul = 1
+    }
+  }
+  if (state.lives <= 5) {
+    state.lowLivesPulse = (state.lowLivesPulse + dt * 3) % (Math.PI * 2)
+  } else {
+    state.lowLivesPulse = 0
+  }
+  const extra = Math.max(0, state.routeTileCount - state.baselineRouteTiles)
+  if (extra > state.maxExtraRoute) state.maxExtraRoute = extra
   for (const f of state.floatTexts) {
     f.y += f.vy * dt
     f.vy *= Math.pow(0.92, dt * 60)

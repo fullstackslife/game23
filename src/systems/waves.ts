@@ -31,6 +31,7 @@ export function queueWave(state: GameState, mode: ModeConfig): boolean {
   state.spawnQueue.sort((a, b) => a.at - b.at)
   state.waveActive = true
   state.phase = 'playing'
+  state.placeUndoStack = []
   triggerWaveBanner(state, waveNum)
   if (!isAudioMuted()) sfxWaveStart()
   return true
@@ -147,6 +148,17 @@ export function createInitialState(
     tutorialDismissed: tutorialDone || modeId !== 'classic',
     leakFlash: 0,
     tutorialRouteSeen: 0,
+    maxExtraRoute: 0,
+    leakedThisRun: false,
+    killStreak: 0,
+    killStreakTimer: 0,
+    comboMul: 1,
+    maxKillStreak: 0,
+    maxComboMul: 1,
+    placeUndoStack: [],
+    lowLivesPulse: 0,
+    settingsOpen: false,
+    bossFlash: 0,
   }
   if (map) initRoute(state, map)
   state.tutorialRouteSeen = state.routeTileCount

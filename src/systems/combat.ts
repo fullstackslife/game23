@@ -378,6 +378,7 @@ function tickBossPhases(state: GameState, e: EnemyInstance): void {
     e.armor = Math.max(e.armor, e.maxArmor * 0.5 + 12)
     e.maxArmor = Math.max(e.maxArmor, e.armor)
     addScreenShake(state, 3.5)
+    state.bossFlash = 0.7
     showToast(state, 'Boss phase II — speeding up!', 'error', 2)
   } else if (e.bossPhase < 2 && ratio <= 0.33) {
     e.bossPhase = 2
@@ -386,25 +387,51 @@ function tickBossPhases(state: GameState, e: EnemyInstance): void {
     e.maxArmor = Math.max(e.maxArmor, e.armor)
     e.radius *= 1.08
     addScreenShake(state, 5)
+    state.bossFlash = 0.9
     showToast(state, 'Boss phase III — enraged!', 'error', 2.4)
   }
 }
 
 function rewardKill(state: GameState, e: EnemyInstance): void {
   const def = ENEMIES[e.type]
-  state.gold += e.gold
+  // Combo: kills within 1.2s stack; score/gold up to x2
+  if (state.killStreakTimer > 0) state.killStreak += 1
+  else state.killStreak = 1
+  state.killStreakTimer = 1.2
+  state.comboMul = Math.min(2, 1 + Math.floor((state.killStreak - 1) / 3) * 0.25)
+  state.maxKillStreak = Math.max(state.maxKillStreak, state.killStreak)
+  state.maxComboMul = Math.max(state.maxComboMul, state.comboMul)
+
+  const mul = state.comboMul
+  const goldGain = Math.floor(e.gold * mul)
+  state.gold += goldGain
   let bonusGold = 0
   if (def.isBoss && state.mode === 'bossRush' && state.routeTileCount > state.baselineRouteTiles) {
     bonusGold = BOSS_PATH_BONUS_CHUNK
     state.gold += bonusGold
     showToast(state, `Boss maze chunk +$${bonusGold}`, 'success', 1.4)
   }
-  const points = e.gold * 10 + (def.isBoss ? 500 : 0)
+  const points = Math.floor((e.gold * 10 + (def.isBoss ? 500 : 0)) * mul)
   state.score += points
   richDeathBurst(state, e.x, e.y, e.type)
-  spawnGoldFloater(state, e.x, e.y, e.gold + bonusGold)
+  spawnGoldFloater(state, e.x, e.y, goldGain + bonusGold)
   spawnScoreFloater(state, e.x, e.y, points)
-  if (def.isBoss) addScreenShake(state, 5.5)
+  if (mul > 1) {
+    state.floatTexts.push({
+      x: e.x + 8,
+      y: e.y - 22,
+      text: `x${mul % 1 === 0 ? mul.toFixed(0) : mul.toFixed(2)}`,
+      vy: -48,
+      life: 0.7,
+      maxLife: 0.7,
+      color: '#f39c12',
+      scale: 1.2,
+    })
+  }
+  if (def.isBoss) {
+    addScreenShake(state, 5.5)
+    state.bossFlash = 0.55
+  }
   if (!isAudioMuted()) sfxKill()
 }
 

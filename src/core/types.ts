@@ -277,6 +277,24 @@ export interface GameState {
   leakFlash: number
   /** Last known route length — used to tip when maze grows */
   tutorialRouteSeen: number
+  /** Max route tiles over baseline this run (achievements) */
+  maxExtraRoute: number
+  /** True if any enemy leaked this run */
+  leakedThisRun: boolean
+  /** Kill streak tracking */
+  killStreak: number
+  killStreakTimer: number
+  comboMul: number
+  maxKillStreak: number
+  maxComboMul: number
+  /** Undo stack of placed tower ids (BUILD) */
+  placeUndoStack: number[]
+  /** Low-lives warning pulse */
+  lowLivesPulse: number
+  /** Settings overlay open in-game */
+  settingsOpen: boolean
+  /** Boss telegraph flash */
+  bossFlash: number
 }
 
 export type SceneId = 'menu' | 'game' | 'results'
@@ -295,6 +313,7 @@ export interface SceneData {
   result?: 'won' | 'lost'
   score?: number
   wave?: number
+  achievements?: string[]
 }
 
 export interface Scene {

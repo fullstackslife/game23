@@ -5,6 +5,7 @@ import type { Scene, SceneContext, SceneData, SceneId } from './core/types'
 import { MAPS } from './content/maps'
 import { canvasHeight, canvasWidth } from './ui/hud'
 import { initAudio, primeAudio } from './systems/audio'
+import { loadSettings } from './ui/settings'
 import { MenuScene } from './scenes/MenuScene'
 import { GameScene } from './scenes/GameScene'
 import { ResultsScene } from './scenes/ResultsScene'
@@ -27,7 +28,22 @@ const canvas = document.createElement('canvas')
 canvas.width = WIDTH
 canvas.height = HEIGHT
 canvas.setAttribute('tabindex', '0')
+canvas.setAttribute('aria-label', 'Lane Defense game')
 app.appendChild(canvas)
+
+function fitCanvas(): void {
+  const pad = 24
+  const maxW = Math.max(280, window.innerWidth - pad)
+  const maxH = Math.max(280, window.innerHeight - pad)
+  const scale = Math.min(1, maxW / WIDTH, maxH / HEIGHT)
+  const cssW = Math.floor(WIDTH * scale)
+  const cssH = Math.floor(HEIGHT * scale)
+  canvas.style.width = `${cssW}px`
+  canvas.style.height = `${cssH}px`
+}
+
+fitCanvas()
+window.addEventListener('resize', fitCanvas)
 
 const ctx = canvas.getContext('2d')!
 const input = new Input(canvas)
@@ -63,6 +79,7 @@ function goto(sceneId: SceneId, data?: SceneData): void {
   canvas.focus()
 }
 
+loadSettings()
 initAudio()
 
 input.onKeyDown = (key) => active.onKeyDown?.(key)
