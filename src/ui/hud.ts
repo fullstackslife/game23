@@ -11,18 +11,19 @@ import { ctfCapturesLabel } from '../systems/ctf'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
+import { getHudLayout, hudHeight } from './layout'
 
+/** Desktop HUD height; prefer `hudHeight()` for layout-aware sizing. */
 export const HUD_HEIGHT = 108
-const VISIBLE_TOWER_SLOTS = 5
-const SLOT_W = 64
-const SLOT_GAP = 6
 
 export function mapPixelHeight(map: MapDef): number {
   return map.rows * map.tileSize
 }
 
 export function canvasHeight(map: MapDef): number {
-  return mapPixelHeight(map) + HUD_HEIGHT
+  const mapH = mapPixelHeight(map)
+  const mapW = canvasWidth(map)
+  return mapH + hudHeight(mapH, mapW)
 }
 
 export function canvasWidth(map: MapDef): number {
@@ -55,6 +56,7 @@ export interface HudHit {
     | 'cancelChoice'
     | 'mute'
     | 'settings'
+    | 'speed'
   towerType?: TowerId
   troopType?: import('../core/types').EnemyId
   path?: UpgradePath
@@ -63,6 +65,123 @@ export interface HudHit {
 const UPGRADE_BOX_W = 380
 const UPGRADE_BOX_H = 152
 
+interface HudMetrics {
+  layout: ReturnType<typeof getHudLayout>
+  muteX: number
+  settingsX: number
+  chipY: number
+  speedX: number
+  speedY: number
+  speedW: number
+  speedH: number
+  statsRight: number
+  tabX: number
+  tabY: number
+  tabW: number
+  tabH: number
+  tabGap: number
+  scrollBtnW: number
+  scrollBtnH: number
+  barTop: number
+  listStart: number
+  listW: number
+  scrollRightX: number
+  sendX: number
+  sendY: number
+  sendW: number
+  sendH: number
+  actionY: number
+  actionBtnH: number
+  upW: number
+  sellW: number
+  upgradeX: number
+  sellX: number
+}
+
+/** Shared geometry for both `drawHud` and `hitTestHud` so hit targets never drift. */
+function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics {
+  const layout = getHudLayout(top, w)
+  const { pad, slotW, slotH, slotGap, visibleSlots, chipW, chipH, pillH, hideHints } = layout
+
+  const chipY = top + (hideHints ? 8 : 5)
+  const chipGap = hideHints ? 8 : 6
+  const muteX = w - pad - chipW
+  const settingsX = muteX - chipGap - chipW
+  const statsRight = settingsX - (hideHints ? 12 : 10)
+
+  const speedX = settingsX
+  const speedY = chipY + chipH + 10
+  const speedW = chipW * 2 + chipGap
+  const speedH = Math.round(chipH * 0.72)
+
+  const tabX = hideHints ? pad : 8
+  const tabW = hideHints ? 164 : 66
+  const tabH = hideHints ? Math.max(54, Math.round(chipH * 0.62)) : 18
+  const tabGap = hideHints ? 12 : 4
+  const statsBottom = hideHints ? Math.max(chipY + 2 * (pillH + 8), speedY + speedH) : top + 28
+  const tabY = hideHints ? statsBottom + 10 : top + 4
+
+  const barTop = hideHints
+    ? versus
+      ? tabY + tabH + 14
+      : statsBottom + 16
+    : top + pad + 28
+
+  const scrollBtnW = hideHints ? 48 : 20
+  const scrollBtnH = hideHints ? Math.min(slotH - 8, 60) : 28
+  const scrollPad = hideHints ? 10 : 6
+  const listStart = pad + scrollBtnW + scrollPad
+  const listW = visibleSlots * slotW + (visibleSlots - 1) * slotGap
+  const scrollRightX = listStart + listW + (hideHints ? 10 : 4)
+
+  const actionBtnH = hideHints ? Math.max(60, Math.round(chipH * 0.68)) : 40
+  const actionY = hideHints ? barTop + slotH + 14 : barTop + 2
+
+  const sendX = hideHints ? pad : scrollRightX + scrollBtnW + 10
+  const sendY = hideHints ? actionY : barTop + 2
+  const sendW = hideHints ? 220 : 72
+  const sendH = hideHints ? actionBtnH : 40
+
+  const upW = hideHints ? 160 : 82
+  const sellW = hideHints ? 148 : 74
+  const btnGap = hideHints ? 12 : 12
+  const sellX = w - pad - sellW
+  const upgradeX = sellX - btnGap - upW
+
+  return {
+    layout,
+    muteX,
+    settingsX,
+    chipY,
+    speedX,
+    speedY,
+    speedW,
+    speedH,
+    statsRight,
+    tabX,
+    tabY,
+    tabW,
+    tabH,
+    tabGap,
+    scrollBtnW,
+    scrollBtnH,
+    barTop,
+    listStart,
+    listW,
+    scrollRightX,
+    sendX,
+    sendY,
+    sendW,
+    sendH,
+    actionY,
+    actionBtnH,
+    upW,
+    sellW,
+    upgradeX,
+    sellX,
+  }
+}
+
 export function hitTestHud(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
   const top = mapPixelHeight(map)
   const w = canvasWidth(map)
@@ -70,56 +189,71 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     return hitTestUpgradeModalAt(x, y, map, state)
   }
 
-  const pad = 10
-  const barTop = top + pad + 28
-  const slotH = 44
   const versus = isVersus(state)
+  const m = computeHudMetrics(top, w, versus)
+  const { pad, slotW, slotH, slotGap, visibleSlots, chipW, chipH, hideHints } = m.layout
   const troopOrder = troopOrderForMode(state.mode)
 
-  const muteX = w - 38
-  if (x >= muteX && x <= muteX + 28 && y >= top + 4 && y <= top + 22) {
+  if (x >= m.muteX && x <= m.muteX + chipW && y >= m.chipY && y <= m.chipY + chipH) {
     return { kind: 'mute' }
   }
-  const settingsX = w - 72
-  if (x >= settingsX && x <= settingsX + 28 && y >= top + 4 && y <= top + 22) {
+  if (x >= m.settingsX && x <= m.settingsX + chipW && y >= m.chipY && y <= m.chipY + chipH) {
     return { kind: 'settings' }
+  }
+  if (
+    hideHints &&
+    x >= m.speedX &&
+    x <= m.speedX + m.speedW &&
+    y >= m.speedY &&
+    y <= m.speedY + m.speedH
+  ) {
+    return { kind: 'speed' }
   }
 
   if (versus) {
-    const tabY = top + 4
-    if (y >= tabY && y <= tabY + 20) {
-      if (x >= 8 && x <= 78) return { kind: 'panelTowers' }
-      if (x >= 84 && x <= 154) return { kind: 'panelTroops' }
+    if (y >= m.tabY && y <= m.tabY + m.tabH) {
+      if (x >= m.tabX && x <= m.tabX + m.tabW) return { kind: 'panelTowers' }
+      const troopsTabX = m.tabX + m.tabW + m.tabGap
+      if (x >= troopsTabX && x <= troopsTabX + m.tabW) return { kind: 'panelTroops' }
     }
   }
 
-  if (y >= barTop && y <= barTop + slotH) {
-    if (x >= pad && x <= pad + 22) return { kind: 'scrollLeft' }
-    const listStart = pad + 26
-    const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
-    if (x >= listStart + listW + 4 && x <= listStart + listW + 26) return { kind: 'scrollRight' }
+  if (y >= m.barTop && y <= m.barTop + slotH) {
+    if (x >= pad && x <= pad + m.scrollBtnW) return { kind: 'scrollLeft' }
+    if (x >= m.scrollRightX && x <= m.scrollRightX + m.scrollBtnW) {
+      return { kind: 'scrollRight' }
+    }
 
     if (versus && state.hudPanel === 'troops') {
-      for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+      for (let i = 0; i < visibleSlots; i++) {
         const idx = state.hudTroopScroll + i
         if (idx >= troopOrder.length) break
-        const sx = listStart + i * (SLOT_W + SLOT_GAP)
-        if (x >= sx && x <= sx + SLOT_W) {
+        const sx = m.listStart + i * (slotW + slotGap)
+        if (x >= sx && x <= sx + slotW) {
           return { kind: 'troopType', troopType: troopOrder[idx] }
         }
       }
-      const sendX = listStart + listW + 34
-      if (x >= sendX && x <= sendX + 72) return { kind: 'dispatch' }
     } else {
-      for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+      for (let i = 0; i < visibleSlots; i++) {
         const idx = state.hudTowerScroll + i
         if (idx >= TOWER_ORDER.length) break
-        const sx = listStart + i * (SLOT_W + SLOT_GAP)
-        if (x >= sx && x <= sx + SLOT_W) {
+        const sx = m.listStart + i * (slotW + slotGap)
+        if (x >= sx && x <= sx + slotW) {
           return { kind: 'towerType', towerType: TOWER_ORDER[idx] }
         }
       }
     }
+  }
+
+  if (
+    versus &&
+    state.hudPanel === 'troops' &&
+    x >= m.sendX &&
+    x <= m.sendX + m.sendW &&
+    y >= m.sendY &&
+    y <= m.sendY + m.sendH
+  ) {
+    return { kind: 'dispatch' }
   }
 
   if (state.selectedTowerId == null) return null
@@ -127,14 +261,21 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
   if (!tower) return null
   const def = TOWERS[tower.type]
   const stats = towerStats(def, tower.level, tower.upgradePath)
-  const btnY = barTop + 2
-  const btnH = 40
-  const upgradeX = w - pad - 176
-  const sellX = w - pad - 86
-  if (tower.level < 3 && x >= upgradeX && x <= upgradeX + 82 && y >= btnY && y <= btnY + btnH) {
+  if (
+    tower.level < 3 &&
+    x >= m.upgradeX &&
+    x <= m.upgradeX + m.upW &&
+    y >= m.actionY &&
+    y <= m.actionY + m.actionBtnH
+  ) {
     if (state.gold >= stats.upgradeCost) return { kind: 'upgrade' }
   }
-  if (x >= sellX && x <= sellX + 74 && y >= btnY && y <= btnY + btnH) {
+  if (
+    x >= m.sellX &&
+    x <= m.sellX + m.sellW &&
+    y >= m.actionY &&
+    y <= m.actionY + m.actionBtnH
+  ) {
     return { kind: 'sell' }
   }
   return null
@@ -168,146 +309,234 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   const w = canvasWidth(map)
   const top = mapPixelHeight(map)
   const mode = MODES[state.mode]
+  const versus = isVersus(state)
+  const m = computeHudMetrics(top, w, versus)
+  const { pad, slotW, slotH, slotGap, visibleSlots, chipW, chipH, pillW, pillH, hideHints } = m.layout
+  const hudH = m.layout.height
 
-  const grad = ctx.createLinearGradient(0, top, 0, top + HUD_HEIGHT)
+  const grad = ctx.createLinearGradient(0, top, 0, top + hudH)
   grad.addColorStop(0, '#151820')
   grad.addColorStop(1, '#0e1016')
   ctx.fillStyle = grad
-  ctx.fillRect(0, top, w, HUD_HEIGHT)
+  ctx.fillRect(0, top, w, hudH)
   ctx.strokeStyle = '#2a3040'
   ctx.beginPath()
   ctx.moveTo(0, top)
   ctx.lineTo(w, top)
   ctx.stroke()
 
-  const versus = isVersus(state)
   if (versus) {
-    if (isCtf(state)) {
-      drawStatPill(ctx, 160, top + 4, 'Caps', ctfCapturesLabel(state, 'player'), '#5dade2', '#142028')
-      drawStatPill(ctx, 250, top + 4, 'AI', ctfCapturesLabel(state, 'ai'), '#e67e22', '#281810')
-    } else {
-      drawStatPill(ctx, 160, top + 4, 'You', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#5dade2', '#142028')
-      drawStatPill(ctx, 250, top + 4, 'AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810')
-    }
-    drawStatPill(ctx, 340, top + 4, 'Gold', String(state.gold), '#f1c40f', '#2a2410')
-    drawStatPill(ctx, 450, top + 4, 'AI$', String(state.aiGold), '#bdc3c7', '#1c1e28')
-    drawStatPill(ctx, 560, top + 4, 'Score', String(state.score), '#c5cad6', '#1c1e28')
-    drawPanelTab(ctx, 8, top + 4, 66, 18, 'Towers', state.hudPanel === 'towers')
-    drawPanelTab(ctx, 78, top + 4, 66, 18, 'Troops', state.hudPanel === 'troops')
+    drawPanelTab(ctx, m.tabX, m.tabY, m.tabW, m.tabH, 'Towers', state.hudPanel === 'towers')
+    drawPanelTab(
+      ctx,
+      m.tabX + m.tabW + m.tabGap,
+      m.tabY,
+      m.tabW,
+      m.tabH,
+      'Troops',
+      state.hudPanel === 'troops',
+    )
+    const versusPills: [string, string, string, string][] = isCtf(state)
+      ? [
+          ['Caps', ctfCapturesLabel(state, 'player'), '#5dade2', '#142028'],
+          ['AI', ctfCapturesLabel(state, 'ai'), '#e67e22', '#281810'],
+          ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
+          ['AI$', String(state.aiGold), '#bdc3c7', '#1c1e28'],
+          ['Score', String(state.score), '#c5cad6', '#1c1e28'],
+        ]
+      : [
+          ['You', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#5dade2', '#142028'],
+          ['AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810'],
+          ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
+          ['AI$', String(state.aiGold), '#bdc3c7', '#1c1e28'],
+          ['Score', String(state.score), '#c5cad6', '#1c1e28'],
+        ]
+    const vStartX = hideHints ? pad : 154
+    const vStartY = hideHints ? m.chipY : top + 4
+    const vPillW = hideHints ? pillW : 94
+    const vGap = hideHints ? slotGap : 6
+    drawPillRow(ctx, vStartX, vStartY, versusPills, vPillW, pillH, vGap, m.statsRight, hideHints)
   } else {
     const waveLabel = mode.endless
       ? `Wave ${state.wave + 1}`
       : `Wave ${Math.min(state.wave + 1, mode.waves.length)}/${mode.waves.length}`
-    drawStatPill(ctx, 8, top + 4, 'Gold', String(state.gold), '#f1c40f', '#2a2410')
-    drawStatPill(ctx, 118, top + 4, 'Lives', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#2ecc71', '#1a2820')
-    drawStatPill(ctx, 218, top + 4, 'Wave', waveLabel.replace('Wave ', ''), '#5dade2', '#142028')
-    drawStatPill(ctx, 328, top + 4, 'Score', String(state.score), '#c5cad6', '#1c1e28')
     const extra = extraPathTiles(state)
     const routeVal = extra > 0 ? `${state.routeTileCount} (+${extra})` : `${state.routeTileCount}`
-    drawStatPill(ctx, 438, top + 4, 'Route', routeVal, extra > 0 ? '#2ecc71' : '#8b93a8', '#172018')
     const diff = DIFFICULTIES[state.difficulty]
-    drawStatPill(ctx, 568, top + 4, 'Diff', diff.name, '#b8a0e8', '#221830')
+    const pvePills: [string, string, string, string][] = [
+      ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
+      ['Lives', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#2ecc71', '#1a2820'],
+      ['Wave', waveLabel.replace('Wave ', ''), '#5dade2', '#142028'],
+      ['Score', String(state.score), '#c5cad6', '#1c1e28'],
+      ['Route', routeVal, extra > 0 ? '#2ecc71' : '#8b93a8', '#172018'],
+      ['Diff', diff.name, '#b8a0e8', '#221830'],
+    ]
+    drawPillRow(
+      ctx,
+      hideHints ? pad : 8,
+      hideHints ? m.chipY : top + 4,
+      pvePills,
+      pillW,
+      pillH,
+      hideHints ? slotGap : 8,
+      m.statsRight,
+      hideHints,
+    )
   }
 
-  ctx.fillStyle = '#6a738a'
-  ctx.font = '11px system-ui, sans-serif'
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'top'
-  const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
-  const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
-  const hint = versus
-    ? isCtf(state)
-      ? `${phaseHint || 'CTF'} · T/R · 1–9`
-      : `${map.name}${phaseSuffix} · T/R · 1–9`
-    : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
-  ctx.fillText(hint, versus ? 670 : 678, top + 10)
-  ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
-  ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
+  if (!hideHints) {
+    ctx.fillStyle = '#6a738a'
+    ctx.font = '11px system-ui, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
+    const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
+    const hint = versus
+      ? isCtf(state)
+        ? `${phaseHint || 'CTF'} · T/R · 1–9`
+        : `${map.name}${phaseSuffix} · T/R · 1–9`
+      : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
+    ctx.fillText(hint, versus ? 656 : 670, top + 10, Math.max(40, w - 124 - (versus ? 656 : 670)))
+    ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
+    ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
+  } else {
+    drawBtn(
+      ctx,
+      m.speedX,
+      m.speedY,
+      m.speedW,
+      m.speedH,
+      `Speed ×${state.speed}`,
+      true,
+      state.speed === 2 ? '#3a3210' : undefined,
+    )
+  }
 
-  drawSettingsChip(ctx, w - 70, top + 5)
-  drawMuteChip(ctx, w - 36, top + 5, state.audioMuted)
+  drawSettingsChip(ctx, m.settingsX, m.chipY, chipW, chipH)
+  drawMuteChip(ctx, m.muteX, m.chipY, state.audioMuted, chipW, chipH)
   const comboShown = effectiveComboMul(state.comboMul, state.mode)
   if (comboShown > 1) {
     ctx.fillStyle = '#f39c12'
-    ctx.font = 'bold 11px system-ui, sans-serif'
+    ctx.font = hideHints ? 'bold 16px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif'
     ctx.textAlign = 'right'
-    ctx.fillText(`x${comboShown} streak ${state.killStreak}`, w - 80, top + 28)
+    ctx.textBaseline = 'top'
+    ctx.fillText(
+      `x${comboShown} streak ${state.killStreak}`,
+      hideHints ? w - pad : w - 80,
+      hideHints ? m.tabY + 8 : top + 28,
+    )
   }
 
-  const pad = 10
-  const barTop = top + pad + 28
-  const slotH = 44
-  const listStart = pad + 26
   const troopOrder = troopOrderForMode(state.mode)
   const troopRoster = troopsForMode(state.mode)
   const showingTroops = versus && state.hudPanel === 'troops'
   const scroll = showingTroops ? state.hudTroopScroll : state.hudTowerScroll
   const orderLen = showingTroops ? troopOrder.length : TOWER_ORDER.length
-  const maxScroll = Math.max(0, orderLen - VISIBLE_TOWER_SLOTS)
+  const maxScroll = Math.max(0, orderLen - visibleSlots)
 
-  drawBtn(ctx, pad, barTop + 8, 20, 28, '‹', scroll > 0)
-  drawBtn(ctx, listStart + VISIBLE_TOWER_SLOTS * (SLOT_W + SLOT_GAP) + 4, barTop + 8, 20, 28, '›', scroll < maxScroll)
+  drawBtn(
+    ctx,
+    pad,
+    m.barTop + (slotH - m.scrollBtnH) / 2,
+    m.scrollBtnW,
+    m.scrollBtnH,
+    '‹',
+    scroll > 0,
+  )
+  drawBtn(
+    ctx,
+    m.scrollRightX,
+    m.barTop + (slotH - m.scrollBtnH) / 2,
+    m.scrollBtnW,
+    m.scrollBtnH,
+    '›',
+    scroll < maxScroll,
+  )
 
   if (showingTroops) {
-    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+    for (let i = 0; i < visibleSlots; i++) {
       const idx = state.hudTroopScroll + i
       if (idx >= troopOrder.length) break
       const id = troopOrder[idx]!
       const troop = troopRoster.find((t) => t.id === id)!
       const cost = troopCost(id, state.mode)
-      const sx = listStart + i * (SLOT_W + SLOT_GAP)
+      const sx = m.listStart + i * (slotW + slotGap)
       const selected = state.selectedTroop === id
       const canAfford = state.gold >= cost && state.playerDispatchCd <= 0
       ctx.fillStyle = selected ? '#2d3a52' : '#1a1f2e'
       ctx.strokeStyle = selected ? ENEMIES[id].color : '#3a4256'
       ctx.lineWidth = selected ? 2 : 1
-      roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
+      roundRect(ctx, sx, m.barTop, slotW, slotH, 6)
       ctx.fill()
       ctx.stroke()
       ctx.fillStyle = ENEMIES[id].color
+      const dotR = hideHints ? Math.max(12, Math.round(slotH * 0.14)) : 7
       ctx.beginPath()
-      ctx.arc(sx + 14, barTop + slotH / 2, 7, 0, Math.PI * 2)
+      ctx.arc(sx + (hideHints ? dotR + 12 : 14), m.barTop + slotH / 2, dotR, 0, Math.PI * 2)
       ctx.fill()
+      const slotFont = hideHints ? Math.max(20, Math.round(slotH * 0.21)) : 10
       ctx.fillStyle = '#c5cad6'
-      ctx.font = '10px system-ui, sans-serif'
+      ctx.font = `${slotFont}px system-ui, sans-serif`
       ctx.textAlign = 'left'
-      ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
-      ctx.fillText(troop.name.slice(0, 6), sx + 26, barTop + 18)
+      ctx.textBaseline = 'top'
+      const textX = sx + (hideHints ? dotR * 2 + 22 : 26)
+      const textMaxW = Math.max(24, sx + slotW - textX - 6)
+      ctx.fillText(`${idx + 1}`, textX, m.barTop + Math.round(slotH * 0.12), textMaxW)
+      ctx.fillText(troop.name.slice(0, hideHints ? 10 : 6), textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
       ctx.fillStyle = canAfford ? '#9aa3b5' : '#e74c3c'
-      ctx.fillText(`$${cost}`, sx + 26, barTop + 30)
+      ctx.fillText(`$${cost}`, textX, m.barTop + Math.round(slotH * 0.67), textMaxW)
     }
-    const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
-    const sendX = listStart + listW + 34
     const canSend =
       !!state.selectedTroop &&
       state.gold >= troopCost(state.selectedTroop, state.mode) &&
       state.playerDispatchCd <= 0
-    drawBtn(ctx, sendX, barTop + 2, 72, 40, 'Send', canSend && state.phase === 'playing')
+    drawBtn(
+      ctx,
+      m.sendX,
+      m.sendY,
+      m.sendW,
+      m.sendH,
+      hideHints ? 'Send Troop' : 'Send',
+      canSend && state.phase === 'playing',
+    )
   } else {
-    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+    for (let i = 0; i < visibleSlots; i++) {
       const idx = state.hudTowerScroll + i
       if (idx >= TOWER_ORDER.length) break
       const id = TOWER_ORDER[idx]
       const def = TOWERS[id]
       const unlocked = isTowerUnlocked(state.unlockedTowers, id)
-      const sx = listStart + i * (SLOT_W + SLOT_GAP)
+      const sx = m.listStart + i * (slotW + slotGap)
       const selected = unlocked && state.selectedTower === id && state.selectedTowerId == null
       ctx.fillStyle = !unlocked ? '#12151c' : selected ? '#2d3a52' : '#1a1f2e'
       ctx.strokeStyle = !unlocked ? '#2a2e38' : selected ? def.color : '#3a4256'
       ctx.lineWidth = selected ? 2 : 1
-      roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
+      roundRect(ctx, sx, m.barTop, slotW, slotH, 6)
       ctx.fill()
       ctx.stroke()
       ctx.globalAlpha = unlocked ? 1 : 0.35
-      drawTowerIcon(ctx, id, sx + 14, barTop + slotH / 2, 18, def.color, def.accentColor)
+      const iconSize = hideHints ? Math.max(26, Math.round(slotH * 0.34)) : 18
+      drawTowerIcon(
+        ctx,
+        id,
+        sx + (hideHints ? Math.round(iconSize * 0.7) + 10 : 14),
+        m.barTop + slotH / 2,
+        iconSize,
+        def.color,
+        def.accentColor,
+      )
       ctx.globalAlpha = 1
+      const slotFont = hideHints ? Math.max(20, Math.round(slotH * 0.21)) : 10
       ctx.fillStyle = unlocked ? '#c5cad6' : '#5a6278'
-      ctx.font = '10px system-ui, sans-serif'
+      ctx.font = `${slotFont}px system-ui, sans-serif`
       ctx.textAlign = 'left'
-      ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
-      ctx.fillText(unlocked ? def.name.slice(0, 6) : 'Locked', sx + 26, barTop + 18)
+      ctx.textBaseline = 'top'
+      const textX = sx + (hideHints ? Math.round(iconSize * 1.4) + 18 : 26)
+      const textMaxW = Math.max(24, sx + slotW - textX - 6)
+      ctx.fillText(`${idx + 1}`, textX, m.barTop + Math.round(slotH * 0.12), textMaxW)
+      ctx.fillText(unlocked ? def.name.slice(0, hideHints ? 10 : 6) : 'Locked', textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
       ctx.fillStyle = !unlocked ? '#5a6278' : state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
-      ctx.fillText(unlocked ? `$${def.cost}` : '—', sx + 26, barTop + 30)
+      ctx.fillText(unlocked ? `$${def.cost}` : '—', textX, m.barTop + Math.round(slotH * 0.67), textMaxW)
     }
   }
 
@@ -316,19 +545,34 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
     if (tower) {
       const def = TOWERS[tower.type]
       const stats = towerStats(def, tower.level, tower.upgradePath)
-      const btnY = barTop + 2
-      const upgradeX = w - pad - 176
-      const sellX = w - pad - 86
-      const upLabel =
-        tower.level >= 3 ? 'MAX' : tower.level === 1 ? `Up $${stats.upgradeCost}` : `Up $${stats.upgradeCost}`
-      drawBtn(ctx, upgradeX, btnY, 82, 40, upLabel, tower.level < 3 && state.gold >= stats.upgradeCost)
+      const upLabel = tower.level >= 3 ? 'MAX' : `Up $${stats.upgradeCost}`
+      drawBtn(
+        ctx,
+        m.upgradeX,
+        m.actionY,
+        m.upW,
+        m.actionBtnH,
+        upLabel,
+        tower.level < 3 && state.gold >= stats.upgradeCost,
+      )
       const sellAmt = sellValueFor(state, tower.id)
       const sellLabel = isBuildPhase(state) ? `Sell $${sellAmt}*` : `Sell $${sellAmt}`
-      drawBtn(ctx, sellX, btnY, 74, 40, sellLabel, true)
-      ctx.fillStyle = '#9aa3b5'
-      ctx.font = '11px system-ui, sans-serif'
-      ctx.textAlign = 'center'
-      drawSelectedTowerPanel(ctx, w / 2 - 140, barTop + 48, 280, tower, def, stats.pathLabel)
+      drawBtn(ctx, m.sellX, m.actionY, m.sellW, m.actionBtnH, sellLabel, true)
+      if (!hideHints) {
+        drawSelectedTowerPanel(ctx, w / 2 - 140, m.barTop + 48, 280, 22, tower, def, stats.pathLabel)
+      } else {
+        const panelW = Math.max(180, m.upgradeX - pad - 12)
+        drawSelectedTowerPanel(
+          ctx,
+          pad,
+          m.actionY,
+          panelW,
+          m.actionBtnH,
+          tower,
+          def,
+          stats.pathLabel,
+        )
+      }
     }
   }
 
@@ -338,6 +582,29 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
   if (state.paused) drawPauseOverlay(ctx, w, top)
   else if (state.phase === 'betweenWaves') drawBetweenWaves(ctx, w, top, state)
+}
+
+function drawPillRow(
+  ctx: CanvasRenderingContext2D,
+  startX: number,
+  startY: number,
+  pills: [string, string, string, string][],
+  pillW: number,
+  pillH: number,
+  gap: number,
+  maxRight: number,
+  wrap: boolean,
+): void {
+  let x = startX
+  let y = startY
+  for (const [label, value, accent, bg] of pills) {
+    if (wrap && x + pillW > maxRight && x > startX) {
+      x = startX
+      y += pillH + 8
+    }
+    drawStatPill(ctx, x, y, label, value, accent, bg, pillW, pillH)
+    x += pillW + gap
+  }
 }
 
 function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
@@ -457,49 +724,64 @@ function drawStatPill(
   value: string,
   accent: string,
   bg: string,
+  pw = 102,
+  ph = 22,
 ): void {
-  const pw = 102
-  const ph = 22
   ctx.fillStyle = bg
   ctx.strokeStyle = accent + '55'
   roundRect(ctx, x, y, pw, ph, 6)
   ctx.fill()
   ctx.stroke()
+  const labelSize = ph >= 60 ? 15 : ph >= 30 ? 12 : ph >= 26 ? 10 : 9
+  const valueSize = ph >= 60 ? 22 : ph >= 30 ? 16 : ph >= 26 ? 13 : 12
   ctx.fillStyle = '#7f8c9a'
-  ctx.font = '9px system-ui, sans-serif'
+  ctx.font = `${labelSize}px system-ui, sans-serif`
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillText(label.toUpperCase(), x + 8, y + ph / 2)
   ctx.fillStyle = accent
-  ctx.font = 'bold 12px system-ui, sans-serif'
+  ctx.font = `bold ${valueSize}px system-ui, sans-serif`
   ctx.textAlign = 'right'
-  ctx.fillText(value, x + pw - 8, y + ph / 2)
+  ctx.fillText(value, x + pw - 8, y + ph / 2, Math.max(28, pw - 52))
 }
 
-function drawSettingsChip(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+function drawSettingsChip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w = 28,
+  h = 18,
+): void {
   ctx.fillStyle = '#1a2030'
   ctx.strokeStyle = '#3a4558'
-  roundRect(ctx, x, y, 28, 18, 5)
+  roundRect(ctx, x, y, w, h, 5)
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#9aa3b5'
-  ctx.font = '10px system-ui, sans-serif'
+  ctx.font = `${h >= 48 ? Math.round(h * 0.42) : h >= 28 ? 14 : 10}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('⚙', x + 14, y + 10)
+  ctx.fillText('⚙', x + w / 2, y + h / 2 + 1)
 }
 
-function drawMuteChip(ctx: CanvasRenderingContext2D, x: number, y: number, muted: boolean): void {
+function drawMuteChip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  muted: boolean,
+  w = 28,
+  h = 18,
+): void {
   ctx.fillStyle = muted ? '#2a1e1e' : '#1a2428'
   ctx.strokeStyle = muted ? '#6a4040' : '#3a5560'
-  roundRect(ctx, x, y, 28, 18, 5)
+  roundRect(ctx, x, y, w, h, 5)
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = muted ? '#a07070' : '#5dade2'
-  ctx.font = '10px system-ui, sans-serif'
+  ctx.font = `${h >= 48 ? Math.round(h * 0.34) : h >= 28 ? 13 : 10}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(muted ? 'M*' : 'M', x + 14, y + 10)
+  ctx.fillText(muted ? 'M*' : 'M', x + w / 2, y + h / 2 + 1)
 }
 
 function drawSelectedTowerPanel(
@@ -507,17 +789,17 @@ function drawSelectedTowerPanel(
   x: number,
   y: number,
   w: number,
+  h: number,
   tower: GameState['towers'][number],
   def: (typeof TOWERS)[TowerId],
   pathLabel: string | null | undefined,
 ): void {
-  const h = 22
   ctx.fillStyle = '#1a2030'
   ctx.strokeStyle = def.color + '66'
   roundRect(ctx, x, y, w, h, 6)
   ctx.fill()
   ctx.stroke()
-  ctx.font = '11px system-ui, sans-serif'
+  ctx.font = `${h >= 48 ? 18 : 11}px system-ui, sans-serif`
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#e8eaef'
@@ -528,6 +810,7 @@ function drawSelectedTowerPanel(
     `${def.name}  Lv${tower.level} · ${def.damageType}${targetTxt}${pathTxt}${hpTxt}`,
     x + 10,
     y + h / 2,
+    Math.max(40, w - 20),
   )
 }
 
@@ -547,10 +830,10 @@ function drawBtn(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = enabled ? '#e8eaef' : '#666'
-  ctx.font = '11px system-ui, sans-serif'
+  ctx.font = `${Math.max(11, Math.round(h * 0.34))}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(label, x + w / 2, y + h / 2)
+  ctx.fillText(label, x + w / 2, y + h / 2, Math.max(16, w - 8))
 }
 
 function drawPanelTab(
@@ -569,7 +852,7 @@ function drawPanelTab(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = active ? '#e8eaef' : '#8b93a8'
-  ctx.font = 'bold 10px system-ui, sans-serif'
+  ctx.font = `bold ${Math.max(10, Math.round(h * 0.36))}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(label, x + w / 2, y + h / 2)

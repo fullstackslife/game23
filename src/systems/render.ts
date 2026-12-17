@@ -21,6 +21,12 @@ import {
   drawTowerIcon,
 } from './silhouettes'
 import { drawHud } from '../ui/hud'
+import {
+  getMenuCardLayout,
+  hudHeight,
+  isCompactLayout,
+  menuDifficultyY,
+} from '../ui/layout'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
 import { effectiveComboMul } from '../content/duel'
@@ -281,7 +287,7 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   const h = map.rows * map.tileSize
   const s = getSettings()
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
-  ctx.fillRect(0, 0, w, h + 108)
+  ctx.fillRect(0, 0, w, h + hudHeight(h, w))
   const boxW = 320
   const boxH = 260
   const bx = (w - boxW) / 2
@@ -850,14 +856,11 @@ function drawParticles(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.globalAlpha = 1
 }
 
-const MENU_CARD_W = 188
-const MENU_CARD_H = 148
-const MENU_CARD_GAP = 12
-const MENU_CARD_Y = 152
-const DIFF_CHIP_Y = 318
 const DIFF_CHIP_H = 36
 const DIFF_CHIP_W = 120
 const DIFF_CHIP_GAP = 12
+const DIFF_CHIP_H_COMPACT = 52
+const DIFF_CHIP_W_COMPACT = 112
 
 const MODE_ACCENTS: Record<string, string> = {
   classic: '#5b8def',
@@ -1003,66 +1006,84 @@ export function drawMenu(
   hoverDiff = -1,
 ): void {
   drawMenuBackdrop(ctx, width, height)
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 11px system-ui, sans-serif'
+  const compact = isCompactLayout()
   ctx.textAlign = 'center'
   ctx.fillStyle = '#5dade2'
-  ctx.fillText('MAZE TOWER DEFENSE', width / 2, 42)
+  ctx.font = compact ? 'bold 12px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif'
+  ctx.fillText('MAZE TOWER DEFENSE', width / 2, compact ? 32 : 42)
   ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 40px system-ui, sans-serif'
-  ctx.fillText('Lane Defense', width / 2, 82)
+  ctx.font = compact ? 'bold 34px system-ui, sans-serif' : 'bold 40px system-ui, sans-serif'
+  ctx.fillText('Lane Defense', width / 2, compact ? 68 : 82)
 
-  ctx.font = '15px system-ui, sans-serif'
+  ctx.font = compact ? '14px system-ui, sans-serif' : '15px system-ui, sans-serif'
   ctx.fillStyle = '#8b93a8'
-  ctx.fillText('Choose difficulty, then a mode — build the maze, bend the route', width / 2, 112)
+  ctx.fillText(
+    compact ? 'Pick difficulty, then a mode' : 'Choose difficulty, then a mode — build the maze, bend the route',
+    width / 2,
+    compact ? 94 : 112,
+  )
 
   const n = MODE_ORDER.length
-  const cardGap = n > 4 ? 8 : MENU_CARD_GAP
-  const cardW = Math.min(MENU_CARD_W, Math.floor((width - 24 - (n - 1) * cardGap) / n))
-  const total = n * cardW + (n - 1) * cardGap
-  let x = (width - total) / 2
-  const y = MENU_CARD_Y
+  const cards = getMenuCardLayout(width, n)
 
   MODE_ORDER.forEach((modeId, i) => {
     const mode = MODES[modeId]
     const accent = MODE_ACCENTS[modeId] ?? '#5b8def'
     const map = MAPS[MAP_FOR_MODE[modeId]]
     const hot = hover === i
+    const { x, y } = cards.cardAt(i)
+    const { cardW, cardH } = cards
     ctx.fillStyle = hot ? 'rgba(30, 38, 56, 0.98)' : 'rgba(18, 22, 34, 0.96)'
     ctx.strokeStyle = hot ? accent : '#333a4d'
     ctx.lineWidth = hot ? 2 : 1
-    roundRect(ctx, x, y, cardW, MENU_CARD_H, 12)
+    roundRect(ctx, x, y, cardW, cardH, 12)
     ctx.fill()
     ctx.stroke()
     if (hot) {
       ctx.fillStyle = accent + '18'
-      roundRect(ctx, x + 1, y + 1, cardW - 2, MENU_CARD_H - 2, 11)
+      roundRect(ctx, x + 1, y + 1, cardW - 2, cardH - 2, 11)
       ctx.fill()
     }
-    const schemaW = Math.min(84, cardW * 0.42)
-    const showSchema = !!map && cardW > 140
-    if (showSchema) drawMapSchematic(ctx, map, x + cardW - schemaW - 10, y + 14, schemaW, 56)
-    const textMaxW = showSchema ? cardW - schemaW - 26 : cardW - 24
+    const showSchematic = !!map && (!compact ? cardW > 140 : cardW >= 280)
+    const schemW = showSchematic ? Math.min(84, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
+    const schemH = Math.min(56, cardH - 28)
+    if (map && showSchematic) {
+      drawMapSchematic(ctx, map, x + cardW - schemW - 10, y + 14, schemW, schemH)
+    }
+    const padX = cardW < 170 ? 12 : 16
+    const textMaxW = showSchematic ? cardW - schemW - padX - 16 : cardW - padX * 2
     ctx.fillStyle = accent
-    ctx.font = `bold ${cardW < 170 ? 15 : 20}px system-ui, sans-serif`
+    const titlePx = compact ? (cardH < 110 ? 15 : 17) : cardW < 170 ? 15 : 20
+    ctx.font = `bold ${titlePx}px system-ui, sans-serif`
     ctx.textAlign = 'left'
-    ctx.fillText(mode.name, x + 12, y + 32, textMaxW)
+    ctx.fillText(mode.name, x + padX, y + (compact ? 26 : 32), textMaxW)
     ctx.fillStyle = '#6a738a'
     ctx.font = '10px system-ui, sans-serif'
-    ctx.fillText(map?.name ?? '', x + 12, y + 48, textMaxW)
+    ctx.fillText(map?.name ?? '', x + padX, y + (compact ? 42 : 48), textMaxW)
     ctx.fillStyle = '#9aa3b5'
-    ctx.font = '12px system-ui, sans-serif'
-    const maxDesc = cardW < 170 ? 28 : 42
-    const desc = mode.description.length > maxDesc ? `${mode.description.slice(0, maxDesc - 2)}…` : mode.description
-    wrapText(ctx, desc, x + 12, y + 72, cardW - (cardW > 140 ? schemaW + 24 : 24), 14)
+    ctx.font = compact ? '11px system-ui, sans-serif' : '12px system-ui, sans-serif'
+    const descMax = showSchematic ? Math.max(60, cardW - schemW - padX - 16) : cardW - padX * 2
+    const descLimit = compact ? (cardH < 110 ? 34 : 52) : cardW < 170 ? 28 : 42
+    const desc =
+      mode.description.length > descLimit
+        ? `${mode.description.slice(0, descLimit - 2)}…`
+        : mode.description
+    wrapText(ctx, desc, x + padX, y + (compact ? 58 : 72), descMax, compact ? 13 : 14)
     ctx.fillStyle = '#5a6278'
     ctx.font = '11px system-ui, sans-serif'
-    ctx.fillText(`Click or press ${i + 1}`, x + 12, y + MENU_CARD_H - 14)
-    x += cardW + cardGap
+    ctx.fillText(compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`, x + padX, y + cardH - 12)
   })
 
-  const dTotal = DIFFICULTY_ORDER.length * DIFF_CHIP_W + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
+  const chipW = compact
+    ? Math.min(
+        DIFF_CHIP_W_COMPACT,
+        Math.floor((width - 28 - (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP) / DIFFICULTY_ORDER.length),
+      )
+    : DIFF_CHIP_W
+  const chipH = compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H
+  const dTotal = DIFFICULTY_ORDER.length * chipW + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
   let dx = (width - dTotal) / 2
+  const diffY = menuDifficultyY(cards)
   DIFFICULTY_ORDER.forEach((id, i) => {
     const def = DIFFICULTIES[id]
     const selected = difficulty === id
@@ -1070,18 +1091,20 @@ export function drawMenu(
     ctx.fillStyle = selected ? 'rgba(40, 55, 78, 0.98)' : hot ? 'rgba(28, 34, 48, 0.95)' : 'rgba(16, 20, 30, 0.92)'
     ctx.strokeStyle = selected ? '#5dade2' : '#333a4d'
     ctx.lineWidth = selected ? 2 : 1
-    roundRect(ctx, dx, DIFF_CHIP_Y, DIFF_CHIP_W, DIFF_CHIP_H, 8)
+    roundRect(ctx, dx, diffY, chipW, chipH, 8)
     ctx.fill()
     ctx.stroke()
     ctx.fillStyle = selected ? '#e8eaef' : '#9aa3b5'
     ctx.font = 'bold 13px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(def.name, dx + DIFF_CHIP_W / 2, DIFF_CHIP_Y + 13)
+    ctx.fillText(def.name, dx + chipW / 2, diffY + (compact ? 16 : 13))
     ctx.fillStyle = '#6a738a'
-    ctx.font = '10px system-ui, sans-serif'
-    ctx.fillText(def.blurb.split('·')[0]!.trim(), dx + DIFF_CHIP_W / 2, DIFF_CHIP_Y + 26)
-    dx += DIFF_CHIP_W + DIFF_CHIP_GAP
+    ctx.font = compact ? '11px system-ui, sans-serif' : '10px system-ui, sans-serif'
+    const blurb = def.blurb.split('·')[0]!.trim()
+    const short = compact && blurb.length > 18 ? `${blurb.slice(0, 16)}…` : blurb
+    ctx.fillText(short, dx + chipW / 2, diffY + (compact ? 34 : 26))
+    dx += chipW + DIFF_CHIP_GAP
   })
 
   ctx.fillStyle = '#5a6278'
@@ -1089,7 +1112,9 @@ export function drawMenu(
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(
-    `E/N/H difficulty · 1–${MODE_ORDER.length} modes · U upgrade · M mute · Esc pause`,
+    compact
+      ? `Tap a mode · ${n} modes`
+      : `E/N/H difficulty · 1–${n} modes · U upgrade · M mute · Esc pause`,
     width / 2,
     height - 28,
   )
@@ -1114,24 +1139,30 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
 
 export function menuHitTest(x: number, y: number, width: number): number | null {
   const n = MODE_ORDER.length
-  const cardGap = n > 4 ? 8 : MENU_CARD_GAP
-  const cardW = Math.min(MENU_CARD_W, Math.floor((width - 24 - (n - 1) * cardGap) / n))
-  const total = n * cardW + (n - 1) * cardGap
-  let cx = (width - total) / 2
-  const cy = MENU_CARD_Y
+  const cards = getMenuCardLayout(width, n)
   for (let i = 0; i < n; i++) {
-    if (x >= cx && x <= cx + cardW && y >= cy && y <= cy + MENU_CARD_H) return i
-    cx += cardW + cardGap
+    const { x: cx, y: cy } = cards.cardAt(i)
+    if (x >= cx && x <= cx + cards.cardW && y >= cy && y <= cy + cards.cardH) return i
   }
   return null
 }
 
 export function menuDifficultyHitTest(x: number, y: number, width: number): number | null {
-  const dTotal = DIFFICULTY_ORDER.length * DIFF_CHIP_W + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
+  const compact = isCompactLayout()
+  const chipW = compact
+    ? Math.min(
+        DIFF_CHIP_W_COMPACT,
+        Math.floor((width - 28 - (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP) / DIFFICULTY_ORDER.length),
+      )
+    : DIFF_CHIP_W
+  const chipH = compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H
+  const cards = getMenuCardLayout(width, MODE_ORDER.length)
+  const diffY = menuDifficultyY(cards)
+  const dTotal = DIFFICULTY_ORDER.length * chipW + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
   let dx = (width - dTotal) / 2
   for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
-    if (x >= dx && x <= dx + DIFF_CHIP_W && y >= DIFF_CHIP_Y && y <= DIFF_CHIP_Y + DIFF_CHIP_H) return i
-    dx += DIFF_CHIP_W + DIFF_CHIP_GAP
+    if (x >= dx && x <= dx + chipW && y >= diffY && y <= diffY + chipH) return i
+    dx += chipW + DIFF_CHIP_GAP
   }
   return null
 }
@@ -1154,9 +1185,10 @@ export function drawResults(
 ): void {
   drawMenuBackdrop(ctx, width, height)
   const accent = opts.won ? '#2ecc71' : '#e74c3c'
+  const boxW = Math.min(400, width - 24)
   const boxH = 320
   ctx.fillStyle = accent + '33'
-  roundRect(ctx, width / 2 - 200, 48, 400, boxH, 16)
+  roundRect(ctx, (width - boxW) / 2, 48, boxW, boxH, 16)
   ctx.fill()
   ctx.strokeStyle = accent + '88'
   ctx.lineWidth = 2
@@ -1209,10 +1241,11 @@ export function drawResults(
     ctx.fillText(`Unlocked: ${opts.newAchievements.join(' · ')}`, width / 2, 300)
   }
 
-  const btnW = 220
-  const btnH = 48
+  const compact = isCompactLayout()
+  const btnW = compact ? 260 : 220
+  const btnH = compact ? 56 : 48
   const bx = (width - btnW) / 2
-  const by = height - 108
+  const by = height - (compact ? 88 : 72)
   ctx.fillStyle = '#1a2438'
   ctx.strokeStyle = '#5b8def'
   ctx.lineWidth = 2
@@ -1220,16 +1253,17 @@ export function drawResults(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#e8eaef'
-  ctx.font = '600 15px system-ui, sans-serif'
+  ctx.font = compact ? '600 17px system-ui, sans-serif' : '600 15px system-ui, sans-serif'
   ctx.textBaseline = 'middle'
   ctx.fillText('Back to Menu', width / 2, by + btnH / 2)
 }
 
 export function resultsMenuButtonHit(x: number, y: number, width: number, height: number): boolean {
-  const btnW = 200
-  const btnH = 48
+  const compact = isCompactLayout()
+  const btnW = compact ? 260 : 220
+  const btnH = compact ? 56 : 48
   const bx = (width - btnW) / 2
-  const by = height - 108
+  const by = height - (compact ? 88 : 72)
   return x >= bx && x <= bx + btnW && y >= by && y <= by + btnH
 }
 

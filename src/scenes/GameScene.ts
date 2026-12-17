@@ -49,6 +49,7 @@ import {
   evaluateEndRunAchievements,
 } from '../ui/achievements'
 import { hitTestHud, isInHud, screenToTile } from '../ui/hud'
+import { maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
 import { troopOrderForMode } from '../content/troops'
@@ -187,6 +188,10 @@ export class GameScene implements Scene {
         this.lastPaintKey = ''
         return
       }
+      if (hudHit.kind === 'speed') {
+        this.state.speed = this.state.speed === 1 ? 2 : 1
+        return
+      }
       if (hudHit.kind === 'panelTowers') {
         setHudPanel(this.state, 'towers')
       } else if (hudHit.kind === 'panelTroops') {
@@ -208,12 +213,12 @@ export class GameScene implements Scene {
         if (this.state.hudPanel === 'troops') {
           const troopLen = troopOrderForMode(this.state.mode).length
           this.state.hudTroopScroll = Math.min(
-            Math.max(0, troopLen - 5),
+            maxHudScroll(troopLen),
             this.state.hudTroopScroll + 1,
           )
         } else {
           this.state.hudTowerScroll = Math.min(
-            Math.max(0, TOWER_ORDER.length - 5),
+            maxHudScroll(TOWER_ORDER.length),
             this.state.hudTowerScroll + 1,
           )
         }
@@ -271,12 +276,12 @@ export class GameScene implements Scene {
       if (troops) {
         const troopLen = troopOrderForMode(this.state.mode).length
         this.state.hudTroopScroll = Math.min(
-          Math.max(0, troopLen - 5),
+          maxHudScroll(troopLen),
           this.state.hudTroopScroll + 1,
         )
       } else {
         this.state.hudTowerScroll = Math.min(
-          Math.max(0, TOWER_ORDER.length - 5),
+          maxHudScroll(TOWER_ORDER.length),
           this.state.hudTowerScroll + 1,
         )
       }

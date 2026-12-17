@@ -84,7 +84,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 4. **Particle pooling** + density setting (high/low/off) for dense mazes.
 5. **Boss telegraph flash** on phase changes.
 6. **Settings (⚙ / O)** — volume, particles, colorblind path, route heatmap.
-7. **Responsive canvas** — scales to the viewport; touch-friendly drag-paint walls.
+7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, and larger tower slots; touch-friendly drag-paint walls.
 8. **Drag-paint** — hold and drag to place multiple wall towers.
 9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, …).
 10. **Path heatmap** — red intensity along the forced route (toggle in Settings).
