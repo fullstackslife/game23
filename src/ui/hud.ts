@@ -1,11 +1,14 @@
 import { DIFFICULTIES } from '../content/difficulty'
 import { MODES } from '../content/modes'
+import { TROOP_ORDER, TROOPS, troopCost } from '../content/troops'
+import { ENEMIES } from '../content/enemies'
 import { isTowerUnlocked } from '../content/unlocks'
 import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
 import { sellValueFor } from '../systems/economy'
+import { isDuel } from '../systems/duel'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
-import { drawTowerIcon } from '../systems/silhouettes'
-import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
+import { drawEnemyShape, drawTowerIcon } from '../systems/silhouettes'
+import type { EnemyId, GameState, MapDef, TowerId, UpgradePath } from '../core/types'
 
 export const HUD_HEIGHT = 108
 const VISIBLE_TOWER_SLOTS = 5
@@ -37,6 +40,10 @@ export function screenToTile(map: MapDef, x: number, y: number): { col: number; 
 export interface HudHit {
   kind:
     | 'towerType'
+    | 'troopType'
+    | 'dispatch'
+    | 'panelTowers'
+    | 'panelTroops'
     | 'upgrade'
     | 'sell'
     | 'scrollLeft'
@@ -47,6 +54,7 @@ export interface HudHit {
     | 'mute'
     | 'settings'
   towerType?: TowerId
+  troopType?: import('../core/types').EnemyId
   path?: UpgradePath
 }
 
@@ -63,6 +71,7 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
   const pad = 10
   const barTop = top + pad + 28
   const slotH = 44
+  const duel = isDuel(state)
 
   const muteX = w - 38
   if (x >= muteX && x <= muteX + 28 && y >= top + 4 && y <= top + 22) {
@@ -73,17 +82,39 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     return { kind: 'settings' }
   }
 
+  if (duel) {
+    const tabY = top + 4
+    if (y >= tabY && y <= tabY + 20) {
+      if (x >= 8 && x <= 78) return { kind: 'panelTowers' }
+      if (x >= 84 && x <= 154) return { kind: 'panelTroops' }
+    }
+  }
+
   if (y >= barTop && y <= barTop + slotH) {
     if (x >= pad && x <= pad + 22) return { kind: 'scrollLeft' }
     const listStart = pad + 26
     const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
     if (x >= listStart + listW + 4 && x <= listStart + listW + 26) return { kind: 'scrollRight' }
-    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
-      const idx = state.hudTowerScroll + i
-      if (idx >= TOWER_ORDER.length) break
-      const sx = listStart + i * (SLOT_W + SLOT_GAP)
-      if (x >= sx && x <= sx + SLOT_W) {
-        return { kind: 'towerType', towerType: TOWER_ORDER[idx] }
+
+    if (duel && state.hudPanel === 'troops') {
+      for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+        const idx = state.hudTroopScroll + i
+        if (idx >= TROOP_ORDER.length) break
+        const sx = listStart + i * (SLOT_W + SLOT_GAP)
+        if (x >= sx && x <= sx + SLOT_W) {
+          return { kind: 'troopType', troopType: TROOP_ORDER[idx] }
+        }
+      }
+      const sendX = listStart + listW + 34
+      if (x >= sendX && x <= sendX + 72) return { kind: 'dispatch' }
+    } else {
+      for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+        const idx = state.hudTowerScroll + i
+        if (idx >= TOWER_ORDER.length) break
+        const sx = listStart + i * (SLOT_W + SLOT_GAP)
+        if (x >= sx && x <= sx + SLOT_W) {
+          return { kind: 'towerType', towerType: TOWER_ORDER[idx] }
+        }
       }
     }
   }

@@ -13,6 +13,7 @@ import {
 import { sfxPlace, sfxSell } from './audio'
 import { placementPop, sellPuff, showToast } from './juice'
 import { sellRefundMultiplier } from './mazing'
+import { canBuildOnSide, isDuel } from './duel'
 
 export function occupiedSet(state: GameState): Set<string> {
   return towerBlockSet(state)
@@ -25,6 +26,10 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
     showPlacementToast(state, 'Tower locked')
     return false
   }
+  if (isDuel(state) && !canBuildOnSide('player', col)) {
+    showPlacementToast(state, 'Build on your half')
+    return false
+  }
   const def = TOWERS[state.selectedTower]
   if (state.gold < def.cost) return false
   if (!canBuild(map, col, row, occupiedSet(state))) return false
@@ -34,7 +39,7 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
   }
   const beforeRoute = state.routeTileCount
   state.gold -= def.cost
-  const tower = createTower(state, state.selectedTower, col, row, map)
+  const tower = createTower(state, state.selectedTower, col, row, map, 'player')
   state.towers.push(tower)
   state.placeUndoStack.push(tower.id)
   if (state.placeUndoStack.length > 24) state.placeUndoStack.shift()
@@ -133,6 +138,10 @@ export function trySellTower(state: GameState, map: MapDef, towerId: number): bo
   const idx = state.towers.findIndex((t) => t.id === towerId)
   if (idx < 0) return false
   const tower = state.towers[idx]
+  if (isDuel(state) && tower.owner !== 'player') {
+    showToast(state, 'Cannot sell AI towers', 'error', 0.9)
+    return false
+  }
   const sellVal = sellValueFor(state, towerId)
   state.gold += sellVal
   sellPuff(state, tower.x, tower.y)
@@ -153,4 +162,8 @@ export function selectBuildTower(state: GameState, type: TowerId | null): void {
   state.selectedTower = type
   state.selectedTowerId = null
   state.upgradeChoiceTowerId = null
+  if (isDuel(state)) {
+    state.hudPanel = 'towers'
+    state.selectedTroop = null
+  }
 }

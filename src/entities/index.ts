@@ -11,6 +11,7 @@ import type {
   MapDef,
   Particle,
   ProjectileInstance,
+  SideId,
   TowerId,
   TowerInstance,
 } from '../core/types'
@@ -27,6 +28,7 @@ export function createTower(
   col: number,
   row: number,
   map: MapDef,
+  owner: SideId = 'player',
 ): TowerInstance {
   return {
     id: nextId(state),
@@ -40,6 +42,7 @@ export function createTower(
     cooldown: 0,
     laserTargetId: null,
     muzzleFlash: 0,
+    owner,
   }
 }
 
@@ -51,6 +54,7 @@ export function createEnemy(
   mode: GameState['mode'],
   endless: boolean,
   at?: { x: number; y: number },
+  owner: SideId = 'ai',
 ): EnemyInstance {
   const diff = DIFFICULTIES[state.difficulty]
   const def = scaledEnemy(ENEMIES[type], wave, mode, endless, {
@@ -60,6 +64,7 @@ export function createEnemy(
   })
   const path = state.routePath
   const armor = def.traits?.armor ?? 0
+  // PvE waves default to AI-owned attackers. Duel passes an explicit spawn + owner.
   const x = at?.x ?? path[0]?.x ?? 0
   const y = at?.y ?? path[0]?.y ?? 0
   const enemy: EnemyInstance = {
@@ -85,8 +90,9 @@ export function createEnemy(
     burnDps: 0,
     healCooldown: 0,
     bossPhase: 0,
+    owner,
   }
-  assignEnemyWaypoints(enemy, map, towerBlockSet(state))
+  assignEnemyWaypoints(enemy, map, towerBlockSet(state), state.mode === 'duel')
   return enemy
 }
 
@@ -138,6 +144,7 @@ export function createProjectile(
     sourceTower: from.type,
     color: def.color,
     alive: true,
+    owner: from.owner,
   }
 }
 

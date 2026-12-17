@@ -182,9 +182,18 @@ export const MODES: Record<ModeId, ModeConfig> = {
     waves: bossRushWaves,
     winOnClearWaves: true,
   },
+  duel: {
+    id: 'duel',
+    name: 'Duel',
+    description: 'Mirrored maze vs AI — build, dispatch ground & air, smash their base.',
+    mapId: MAP_FOR_MODE.duel,
+    startingGold: 280,
+    startingLives: 20,
+    waves: [],
+  },
 }
 
-export const MODE_ORDER: ModeId[] = ['classic', 'survival', 'bossRush']
+export const MODE_ORDER: ModeId[] = ['classic', 'survival', 'bossRush', 'duel']
 
 export function getWave(mode: ModeConfig, waveIndex: number): WaveDef | null {
   if (mode.endless) {

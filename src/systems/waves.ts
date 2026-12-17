@@ -3,6 +3,7 @@ import { waveCountScale } from '../content/enemies'
 import { getWave } from '../content/modes'
 import { MODES } from '../content/modes'
 import { MAP_FOR_MODE } from '../content/maps'
+import { TROOP_ORDER } from '../content/troops'
 import { loadTutorialDone } from '../content/tutorial'
 import { startingUnlockedTowers, towersUnlockedAtWave } from '../content/unlocks'
 import { TOWERS } from '../content/towers'
@@ -12,6 +13,7 @@ import { initRoute } from './pathfind'
 import { isAudioMuted, sfxWaveStart } from './audio'
 import { triggerWaveBanner, showToast, spawnGoldFloater } from './juice'
 import { waveClearPathBonus } from './mazing'
+import { duelPrepSeconds, isDuel } from './duel'
 
 export function queueWave(state: GameState, mode: ModeConfig): boolean {
   const waveDef = getWave(mode, state.wave)
@@ -40,6 +42,7 @@ export function queueWave(state: GameState, mode: ModeConfig): boolean {
 export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt: number): void {
   void dt
   if (state.phase === 'won' || state.phase === 'lost') return
+  if (isDuel(state)) return
 
   while (state.spawnQueue.length && state.spawnQueue[0].at <= state.elapsed) {
     const job = state.spawnQueue.shift()!
@@ -86,6 +89,7 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
 
 export function updateBetweenWaves(state: GameState, mode: ModeConfig, dt: number): void {
   if (state.phase !== 'betweenWaves') return
+  if (isDuel(state)) return
   state.waveTimer -= dt
   if (state.waveTimer > 0) return
   if (!queueWave(state, mode)) {
@@ -104,6 +108,7 @@ export function createInitialState(
   const start = applyDifficultyToStart(mode, difficulty)
   const tutorialDone = loadTutorialDone()
   const unlocked = startingUnlockedTowers(modeId)
+  const duel = modeId === 'duel'
   const state: GameState = {
     mode: modeId,
     difficulty,
@@ -124,7 +129,7 @@ export function createInitialState(
     projectiles: [],
     particles: [],
     nextEntityId: 1,
-    waveTimer: modeId === 'bossRush' ? 6 : modeId === 'survival' ? 3.2 : 4,
+    waveTimer: duel ? duelPrepSeconds() : modeId === 'bossRush' ? 6 : modeId === 'survival' ? 3.2 : 4,
     spawnQueue: [],
     waveActive: false,
     wavesCompleted: 0,
@@ -159,6 +164,14 @@ export function createInitialState(
     lowLivesPulse: 0,
     settingsOpen: false,
     bossFlash: 0,
+    aiGold: start.gold,
+    aiLives: start.lives,
+    hudPanel: 'towers',
+    selectedTroop: duel ? (TROOP_ORDER[0] ?? null) : null,
+    duelIncomeTimer: 0,
+    playerDispatchCd: 0,
+    aiThinkTimer: duel ? 2.2 : 0,
+    hudTroopScroll: 0,
   }
   if (map) initRoute(state, map)
   state.tutorialRouteSeen = state.routeTileCount

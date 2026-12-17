@@ -1,6 +1,8 @@
 /** Shared contracts — all agents must honor these shapes. */
 
-export type ModeId = 'classic' | 'survival' | 'bossRush'
+export type ModeId = 'classic' | 'survival' | 'bossRush' | 'duel'
+export type SideId = 'player' | 'ai'
+export type HudPanel = 'towers' | 'troops'
 export type DifficultyId = 'easy' | 'normal' | 'hard'
 export type DamageType = 'bullet' | 'explosive' | 'fire' | 'frost' | 'energy' | 'toxin' | 'flak'
 export type TowerId =
@@ -167,6 +169,8 @@ export interface TowerInstance {
   laserTargetId: number | null
   /** Brief muzzle flash after firing (seconds remaining). */
   muzzleFlash: number
+  /** Owning side — PvE modes always use `player`. */
+  owner: SideId
 }
 
 export interface EnemyInstance {
@@ -195,6 +199,8 @@ export interface EnemyInstance {
   healCooldown: number
   /** Boss enrage stages: 0 base, 1 mid, 2 final */
   bossPhase: 0 | 1 | 2
+  /** Who dispatched this unit. PvE waves are `ai` (attack the player). */
+  owner: SideId
 }
 
 export interface ProjectileInstance {
@@ -221,6 +227,8 @@ export interface ProjectileInstance {
   sourceTower: TowerId
   color: string
   alive: boolean
+  /** Side that fired — splash/pierce only harm the opposite side. */
+  owner: SideId
 }
 
 export interface Particle {
@@ -319,6 +327,22 @@ export interface GameState {
   settingsOpen: boolean
   /** Boss telegraph flash */
   bossFlash: number
+  /** Duel: AI bank (player uses `gold`). Unused in PvE. */
+  aiGold: number
+  /** Duel: AI base HP (player uses `lives`). Unused in PvE. */
+  aiLives: number
+  /** Duel HUD: towers vs dispatchable troops. */
+  hudPanel: HudPanel
+  /** Selected troop type to dispatch (duel). */
+  selectedTroop: EnemyId | null
+  /** Seconds until next passive income pulse (duel). */
+  duelIncomeTimer: number
+  /** Seconds until player may dispatch again. */
+  playerDispatchCd: number
+  /** Seconds until AI may act again. */
+  aiThinkTimer: number
+  /** Troop bar scroll offset (duel). */
+  hudTroopScroll: number
 }
 
 export type SceneId = 'menu' | 'game' | 'results'
