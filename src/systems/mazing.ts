@@ -29,14 +29,14 @@ export function extraPathTiles(state: GameState): number {
 }
 
 export function isDefendPhase(state: GameState): boolean {
-  if (state.mode === 'duel') return state.phase === 'playing'
+  if (state.mode === 'duel' || state.mode === 'ctf') return state.phase === 'playing'
   return state.waveActive && state.phase === 'playing'
 }
 
 export function isBuildPhase(state: GameState): boolean {
   if (state.phase === 'won' || state.phase === 'lost') return false
-  // Duel allows continuous building (maze while fighting).
-  if (state.mode === 'duel') return true
+  // Versus modes allow continuous building (maze while fighting).
+  if (state.mode === 'duel' || state.mode === 'ctf') return true
   return !state.waveActive
 }
 

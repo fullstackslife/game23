@@ -33,7 +33,7 @@ export const DUEL_TROOP_SCALE_INTERVAL = 26
 
 /** Combo multiplier used for payouts and HUD — capped in Duel. */
 export function effectiveComboMul(comboMul: number, mode: ModeId): number {
-  if (mode === 'duel') return Math.min(DUEL_COMBO_MUL_CAP, comboMul)
+  if (mode === 'duel' || mode === 'ctf') return Math.min(DUEL_COMBO_MUL_CAP, comboMul)
   return comboMul
 }
 

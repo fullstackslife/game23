@@ -191,9 +191,18 @@ export const MODES: Record<ModeId, ModeConfig> = {
     startingLives: 20,
     waves: [],
   },
+  ctf: {
+    id: 'ctf',
+    name: 'Capture the Flag',
+    description: 'Steal their flag with tougher troops and bring it home to win.',
+    mapId: MAP_FOR_MODE.ctf,
+    startingGold: 320,
+    startingLives: 1,
+    waves: [],
+  },
 }
 
-export const MODE_ORDER: ModeId[] = ['classic', 'survival', 'bossRush', 'duel']
+export const MODE_ORDER: ModeId[] = ['classic', 'survival', 'bossRush', 'duel', 'ctf']
 
 export function getWave(mode: ModeConfig, waveIndex: number): WaveDef | null {
   if (mode.endless) {

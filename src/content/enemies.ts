@@ -258,8 +258,9 @@ export function scaledEnemy(
     hpMul = 1 + t * 0.28
     goldMul = 1 + t * 0.1
   }
-  if (mode === 'duel') {
-    // Duel walls are denser than PvE lanes — give dispatched troops more bulk.
+  if (mode === 'duel' || mode === 'ctf') {
+    // Versus walls are denser than PvE lanes — give dispatched troops more bulk.
+    // CTF applies an extra HP mul in createEnemy for flag-run durability.
     hpMul = 1.35 + t * 0.22
     goldMul = 1 + t * 0.05
     speedMul = 1 + Math.min(0.28, t * 0.018)

@@ -82,6 +82,16 @@ function buildDuelArena(): TileType[] {
   return tiles
 }
 
+/**
+ * Flag Field — mirrored CTF arena with a mid pylon so lanes split north/south of the flag run.
+ */
+function buildFlagField(): TileType[] {
+  const tiles = blankField()
+  fillRect(tiles, 9, 5, 2, 4, 'blocked')
+  portals(tiles)
+  return tiles
+}
+
 /** Midline column — player builds left of this, AI builds on/at or right of this. */
 export const DUEL_MID_COL = Math.floor(COLS / 2)
 
@@ -118,6 +128,14 @@ export const MAPS: Record<string, MapDef> = {
     tileSize: TILE,
     tiles: buildDuelArena(),
   },
+  flagField: {
+    id: 'flagField',
+    name: 'Flag Field',
+    cols: COLS,
+    rows: ROWS,
+    tileSize: TILE,
+    tiles: buildFlagField(),
+  },
 }
 
 export const DEFAULT_MAP_ID = 'openYard'
@@ -127,6 +145,7 @@ export const MAP_FOR_MODE: Record<ModeId, string> = {
   survival: 'citadel',
   bossRush: 'gauntlet',
   duel: 'duelArena',
+  ctf: 'flagField',
 }
 
 export function tileAt(map: MapDef, col: number, row: number): TileType | null {

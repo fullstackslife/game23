@@ -1,6 +1,6 @@
 # Lane Defense
 
-Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Four modes: Classic, Survival, Boss Rush, and **Duel** (mirrored maze vs AI). High scores persist in `localStorage`.
+Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Five modes: Classic, Survival, Boss Rush, **Duel** (mirrored maze vs AI), and **Capture the Flag**. High scores persist in `localStorage`.
 
 **Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
 
@@ -52,9 +52,10 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | Input | Action |
 |-------|--------|
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
-| Click mode card or `1`–`4` | Start that mode (4 = Duel vs AI) |
-| `T` / `R` (Duel) | Towers / Troops HUD panel |
-| `1`–`9` then click Send / `Enter` (Duel) | Dispatch selected troop |
+| Click mode card or `1`–`5` | Start that mode (4 = Duel, 5 = Capture the Flag) |
+| `T` / `R` (Duel / CTF) | Towers / Troops HUD panel |
+| `1`–`9` (Duel / CTF Troops panel) | Select and immediately dispatch that troop |
+| Send / `Enter` / `D` (Duel / CTF) | Dispatch the currently selected troop again |
 | Click build tile | Place selected tower |
 | Click tower | Select for upgrade/sell |
 | `1`–`9` (+HUD scroll) | Tower type (locked slots unlock over Classic waves) |
@@ -116,9 +117,13 @@ You **cannot place a tower** that would fully seal spawn from exit (placement sh
 
 Mirrored blank arena: **you build on the left half**, the AI on the right. Both sides place towers and **dispatch ground/flying troops** from their base. Units march toward the opposite base; leaks damage that base’s HP. First base to **0** loses. Passive income ticks during the bout; switch HUD with **T** (towers) / **R** (troops).
 
-**Siege (towers as targets):** In Duel, towers have **structural HP**. Ground troops chip adjacent enemy towers while pushing (Breachers / Tanks demolish fastest; flyers still ignore structures). Friendly towers **trade fire with enemy towers** in range — urgent deep troops still get priority, otherwise mid-lane structures duel each other. Destroyed towers drop a gold bounty, reopen the maze route, and force both sides to adapt. Troop HP scales with bout length; kill gold from troops is tempered so wall-spam cannot print infinite defense.
+**Siege (towers as targets):** In Duel (and CTF), towers have **structural HP**. Ground troops chip adjacent enemy towers while pushing (Breachers / Tanks demolish fastest; flyers still ignore structures). Friendly towers **trade fire with enemy towers** in range — urgent deep troops still get priority, otherwise mid-lane structures duel each other. Destroyed towers drop a gold bounty, reopen the maze route, and force both sides to adapt. Troop HP scales with bout length; kill gold from troops is tempered so wall-spam cannot print infinite defense.
 
 **Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison, Flame, Bomb, Flak) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend (**+10%** during **BUILD** phases) so you can reshuffle between waves.
+
+## Capture the Flag (vs AI)
+
+Same mirrored build/dispatch loop as Duel on **Flag Field**, but the win condition is the flag: send a troop to grab the enemy banner, then **bring it back to your base**. First successful return wins. Troops are **bulkier** (CTF roster: Courier, Raider, Skyjack, Shield, Medic, Regen, Juggernaut, Breaker) so escorts and interception matter. Dropped flags can be returned by friendlies or auto-snap home after a short timer. Reaching the far portal without the flag does not damage the base.
 
 ### Maze-focused systems
 
@@ -137,6 +142,8 @@ Mirrored blank arena: **you build on the left half**, the AI on the right. Both 
 | Classic | Open Yard — wide open arena |
 | Survival | Citadel — central rock, longer detours |
 | Boss Rush | Gauntlet — pillar corners, choke plays |
+| Duel | Duel Arena — blank mirrored halves |
+| Capture the Flag | Flag Field — mid pylon, mirrored flag run |
 
 ## Structure
 
