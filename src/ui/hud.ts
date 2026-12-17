@@ -11,7 +11,7 @@ import { ctfCapturesLabel } from '../systems/ctf'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
-import { getHudLayout, hudHeight, touchCanvasPx } from './layout'
+import { compactViewportFill, getHudLayout, hudHeight, touchCanvasPx } from './layout'
 
 /** Desktop HUD height; prefer `hudHeight()` for layout-aware sizing. */
 export const HUD_HEIGHT = 108
@@ -23,7 +23,14 @@ export function mapPixelHeight(map: MapDef): number {
 export function canvasHeight(map: MapDef): number {
   const mapH = mapPixelHeight(map)
   const mapW = canvasWidth(map)
-  return mapH + hudHeight(mapH, mapW)
+  const hudH = hudHeight(mapH, mapW)
+  const fill = compactViewportFill(mapH, mapW)
+  if (!getHudLayout(mapH, mapW).hideHints || fill >= hudH) return mapH + hudH
+  // Short (landscape) phones: trim the HUD to its tallest (versus) control stack
+  // instead of a fixed minimum, so the height-limited map is not shrunk further.
+  const m = computeHudMetrics(mapH, mapW, true)
+  const contentH = m.actionY + m.actionBtnH + m.layout.pad - mapH
+  return mapH + Math.min(hudH, Math.max(fill, contentH))
 }
 
 export function canvasWidth(map: MapDef): number {
@@ -604,7 +611,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       m.sendY,
       sendW,
       m.sendH,
-      hideHints ? 'Send Troop' : 'Send',
+      hideHints && state.selectedTroop
+        ? `Send ${troopRoster.find((t) => t.id === state.selectedTroop)?.name ?? 'Troop'}`
+        : 'Send',
       canSend && state.phase === 'playing',
     )
     if (canStartTroops) {
@@ -722,7 +731,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
     drawUpgradeChoiceModal(ctx, map, state)
   }
 
-  if (state.paused) drawPauseOverlay(ctx, w, top)
+  if (state.paused) drawPauseOverlay(ctx, map)
   else if (state.phase === 'betweenWaves') drawBetweenWaves(ctx, w, top, state)
 }
 
@@ -822,20 +831,55 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   ctx.textBaseline = 'alphabetic'
 }
 
-function drawPauseOverlay(ctx: CanvasRenderingContext2D, w: number, top: number): void {
+interface PauseMenuLayout {
+  btnW: number
+  btnH: number
+  btnY: number
+  resumeX: number
+  menuX: number
+  titleY: number
+  titleSize: number
+}
+
+function pauseMenuLayout(map: MapDef): PauseMenuLayout {
+  const w = canvasWidth(map)
+  const mapH = mapPixelHeight(map)
+  const compact = getHudLayout(mapH, w).hideHints
+  const btnW = compact ? Math.min(300, Math.floor((w - 72) / 2)) : 160
+  const btnH = compact ? Math.max(64, touchCanvasPx(48, w)) : 44
+  const gap = compact ? 32 : 20
+  const titleSize = compact ? Math.max(42, Math.round(btnH * 0.6)) : 36
+  const blockH = titleSize + 28 + btnH
+  const titleY = mapH / 2 - blockH / 2 + titleSize / 2
+  const btnY = titleY + titleSize / 2 + 28
+  const resumeX = w / 2 - gap / 2 - btnW
+  const menuX = w / 2 + gap / 2
+  return { btnW, btnH, btnY, resumeX, menuX, titleY, titleSize }
+}
+
+/** Pause overlay buttons (drawn over the map while paused). */
+export function hitTestPauseMenu(x: number, y: number, map: MapDef): 'resume' | 'menu' | null {
+  const p = pauseMenuLayout(map)
+  if (y < p.btnY || y > p.btnY + p.btnH) return null
+  if (x >= p.resumeX && x <= p.resumeX + p.btnW) return 'resume'
+  if (x >= p.menuX && x <= p.menuX + p.btnW) return 'menu'
+  return null
+}
+
+function drawPauseOverlay(ctx: CanvasRenderingContext2D, map: MapDef): void {
+  const w = canvasWidth(map)
+  const top = mapPixelHeight(map)
   const compact = getHudLayout(top, w).hideHints
-  ctx.fillStyle = 'rgba(0,0,0,0.55)'
+  const p = pauseMenuLayout(map)
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'
   ctx.fillRect(0, 0, w, top)
   ctx.fillStyle = '#fff'
-  ctx.font = compact ? 'bold 42px system-ui, sans-serif' : 'bold 36px system-ui, sans-serif'
+  ctx.font = `bold ${p.titleSize}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('PAUSED', w / 2, top / 2 - (compact ? 16 : 0))
-  if (compact) {
-    ctx.fillStyle = '#9aa3b5'
-    ctx.font = '16px system-ui, sans-serif'
-    ctx.fillText('Tap map or Pause to resume', w / 2, top / 2 + 28)
-  }
+  ctx.fillText('PAUSED', w / 2, p.titleY)
+  drawBtn(ctx, p.resumeX, p.btnY, p.btnW, p.btnH, compact ? 'Resume' : 'Resume (Esc)', true, '#1f3a2c')
+  drawBtn(ctx, p.menuX, p.btnY, p.btnW, p.btnH, compact ? 'Menu' : 'Menu (Q)', true, '#3a1f24')
 }
 
 function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number, state: GameState): void {

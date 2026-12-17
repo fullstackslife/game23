@@ -297,6 +297,8 @@ export interface GameState {
   selectedTowerId: number | null
   hoverCol: number
   hoverRow: number
+  /** Brief tile highlight after a build tap (green = placed, red = rejected). */
+  tileFlash: { col: number; row: number; ok: boolean; life: number } | null
   towers: TowerInstance[]
   enemies: EnemyInstance[]
   projectiles: ProjectileInstance[]
@@ -404,9 +406,9 @@ export interface Scene {
   exit(): void
   update(dt: number): void
   draw(): void
-  onPointerDown?(x: number, y: number, button: number): void
+  onPointerDown?(x: number, y: number, button: number, pointerType?: string): void
   onPointerMove?(x: number, y: number): void
-  onPointerUp?(x: number, y: number, button: number): void
+  onPointerUp?(x: number, y: number, button: number, pointerType?: string): void
   onPointerCancel?(x: number, y: number, button: number): void
   onKeyDown?(key: string): void
   onWheel?(deltaY: number, x: number, y: number): void

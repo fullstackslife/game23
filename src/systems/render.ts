@@ -158,6 +158,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.translate(shake.x, shake.y)
   }
   drawMap(ctx, map, state)
+  drawTileFlash(ctx, map, state)
   drawPlacementGhost(ctx, map, state)
   drawSupportAuras(ctx, state)
   drawTowers(ctx, map, state)
@@ -636,6 +637,24 @@ function drawPlacementToast(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   ctx.restore()
 }
 
+export const TILE_FLASH_SECONDS = 0.35
+
+function drawTileFlash(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  const f = state.tileFlash
+  if (!f || f.life <= 0) return
+  const ts = map.tileSize
+  const t = f.life / TILE_FLASH_SECONDS
+  const grow = (1 - t) * ts * 0.18
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, t * 1.4)
+  ctx.fillStyle = f.ok ? 'rgba(46, 204, 113, 0.28)' : 'rgba(231, 76, 60, 0.32)'
+  ctx.fillRect(f.col * ts, f.row * ts, ts, ts)
+  ctx.strokeStyle = f.ok ? '#2ecc71' : '#e74c3c'
+  ctx.lineWidth = 3
+  ctx.strokeRect(f.col * ts - grow, f.row * ts - grow, ts + grow * 2, ts + grow * 2)
+  ctx.restore()
+}
+
 function drawPlacementGhost(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
   if (state.selectedTowerId != null || !state.selectedTower) return
   if (state.hoverCol < 0 || state.hoverRow < 0) return
@@ -646,6 +665,15 @@ function drawPlacementGhost(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const onBuild = canBuild(map, state.hoverCol, state.hoverRow, occupiedSet(state))
   const routeOk = onBuild && canPlaceWithoutBlocking(map, state, state.hoverCol, state.hoverRow)
   const ok = state.gold >= def.cost && routeOk
+
+  const ts = map.tileSize
+  ctx.save()
+  ctx.fillStyle = ok ? 'rgba(46, 204, 113, 0.16)' : 'rgba(231, 76, 60, 0.14)'
+  ctx.fillRect(state.hoverCol * ts, state.hoverRow * ts, ts, ts)
+  ctx.strokeStyle = ok ? 'rgba(46, 204, 113, 0.85)' : 'rgba(231, 76, 60, 0.8)'
+  ctx.lineWidth = 2
+  ctx.strokeRect(state.hoverCol * ts + 1, state.hoverRow * ts + 1, ts - 2, ts - 2)
+  ctx.restore()
 
   drawTowerIcon(ctx, state.selectedTower, x, y, 28, def.color, def.accentColor, ok ? 0.85 : 0.45, {
     level: 1,

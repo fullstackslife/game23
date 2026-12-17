@@ -115,12 +115,12 @@ loadSettings()
 initAudio()
 
 input.onKeyDown = (key) => active.onKeyDown?.(key)
-input.onPointerDown = (x, y, b) => {
+input.onPointerDown = (x, y, b, type) => {
   primeAudio()
-  active.onPointerDown?.(x, y, b)
+  active.onPointerDown?.(x, y, b, type)
 }
 input.onPointerMove = (x, y) => active.onPointerMove?.(x, y)
-input.onPointerUp = (x, y, b) => active.onPointerUp?.(x, y, b)
+input.onPointerUp = (x, y, b, type) => active.onPointerUp?.(x, y, b, type)
 input.onPointerCancel = (x, y, b) => active.onPointerCancel?.(x, y, b)
 input.onWheel = (dy, x, y) => active.onWheel?.(dy, x, y)
 

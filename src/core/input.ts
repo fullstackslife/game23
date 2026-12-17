@@ -13,9 +13,9 @@ export class Input {
   }
 
   onKeyDown: ((key: string) => void) | null = null
-  onPointerDown: ((x: number, y: number, button: number) => void) | null = null
+  onPointerDown: ((x: number, y: number, button: number, pointerType: string) => void) | null = null
   onPointerMove: ((x: number, y: number) => void) | null = null
-  onPointerUp: ((x: number, y: number, button: number) => void) | null = null
+  onPointerUp: ((x: number, y: number, button: number, pointerType: string) => void) | null = null
   onPointerCancel: ((x: number, y: number, button: number) => void) | null = null
   onWheel: ((deltaY: number, x: number, y: number) => void) | null = null
 
@@ -45,7 +45,7 @@ export class Input {
         this.mouse.y = p.y
         this.mouse.down = true
         this.mouse.button = e.button
-        this.onPointerDown?.(p.x, p.y, e.button)
+        this.onPointerDown?.(p.x, p.y, e.button, e.pointerType)
       },
       pointermove: (e) => {
         if (this.activePointerId != null && e.pointerId !== this.activePointerId) return
@@ -60,7 +60,7 @@ export class Input {
         this.releasePointer(e.pointerId)
         const p = this.toLocal(e)
         this.mouse.down = false
-        this.onPointerUp?.(p.x, p.y, e.button)
+        this.onPointerUp?.(p.x, p.y, e.button, e.pointerType)
       },
       pointercancel: (e) => {
         if (this.activePointerId != null && e.pointerId !== this.activePointerId) return
