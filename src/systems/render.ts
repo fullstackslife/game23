@@ -1357,29 +1357,48 @@ export function drawResults(
   }
 
   const compact = isCompactLayout()
-  const btnW = compact ? 260 : 220
-  const btnH = compact ? 56 : 48
-  const bx = (width - btnW) / 2
-  const by = height - (compact ? 88 : 72)
-  ctx.fillStyle = '#1a2438'
-  ctx.strokeStyle = '#5b8def'
-  ctx.lineWidth = 2
-  roundRect(ctx, bx, by, btnW, btnH, 10)
-  ctx.fill()
-  ctx.stroke()
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? '600 17px system-ui, sans-serif' : '600 15px system-ui, sans-serif'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('Back to Menu', width / 2, by + btnH / 2)
+  const b = resultsButtonLayout(width, height)
+  const buttons: [number, string, string, string][] = [
+    [b.replayX, compact ? 'Replay' : 'Replay (R)', '#1f3a2c', '#2ecc71'],
+    [b.menuX, compact ? 'Menu' : 'Menu (Esc)', '#1a2438', '#5b8def'],
+  ]
+  for (const [bx, label, fill, stroke] of buttons) {
+    ctx.fillStyle = fill
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = 2
+    roundRect(ctx, bx, b.y, b.btnW, b.btnH, 10)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#e8eaef'
+    ctx.font = compact ? '600 17px system-ui, sans-serif' : '600 15px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, bx + b.btnW / 2, b.y + b.btnH / 2, b.btnW - 12)
+  }
 }
 
-export function resultsMenuButtonHit(x: number, y: number, width: number, height: number): boolean {
+function resultsButtonLayout(width: number, height: number) {
   const compact = isCompactLayout()
-  const btnW = compact ? 260 : 220
+  const gap = 12
+  const btnW = Math.min(compact ? 180 : 170, Math.floor((width - 48 - gap) / 2))
   const btnH = compact ? 56 : 48
-  const bx = (width - btnW) / 2
-  const by = height - (compact ? 88 : 72)
-  return x >= bx && x <= bx + btnW && y >= by && y <= by + btnH
+  const y = height - (compact ? 88 : 72)
+  const replayX = width / 2 - gap / 2 - btnW
+  const menuX = width / 2 + gap / 2
+  return { btnW, btnH, y, replayX, menuX }
+}
+
+export function resultsButtonHit(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): 'replay' | 'menu' | null {
+  const b = resultsButtonLayout(width, height)
+  if (y < b.y || y > b.y + b.btnH) return null
+  if (x >= b.replayX && x <= b.replayX + b.btnW) return 'replay'
+  if (x >= b.menuX && x <= b.menuX + b.btnW) return 'menu'
+  return null
 }
 
 function roundRect(
