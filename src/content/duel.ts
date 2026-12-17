@@ -51,6 +51,70 @@ export function duelAiAggressiveness(difficulty: DifficultyId): number {
   return 1
 }
 
+/**
+ * Versus AI behavior knobs per difficulty.
+ * - `spam`: random cheap walls anywhere on its half.
+ * - `choke`: scores cells next to the live route by coverage + detour length.
+ */
+export interface DuelAiProfile {
+  build: 'spam' | 'choke'
+  /** Duel: bank gold and launch grouped siege pushes instead of trickling units. */
+  siegePacks: boolean
+  /** Cycle a mixed composition (vs. random cheap spam). */
+  mixedTroops: boolean
+  /** Hard: favor long-range towers that can trade with the player's mid-lane wall. */
+  siegeTowers: boolean
+  /** CTF: opening seconds spent walling before the first flag rush. */
+  ctfWarmupSeconds: number
+  /** CTF: keep a tower cluster around the AI flag stand. */
+  ctfGuardStand: boolean
+  /** CTF: drop slow/DPS towers ahead of a player carrier's route home. */
+  ctfInterceptTowers: boolean
+  /** CTF: send grouped flag squads (shield + medic + courier) and escorts. */
+  ctfSquads: boolean
+  /** Number of route-adjacent cells sampled per choke placement. */
+  chokeSamples: number
+}
+
+export const DUEL_AI_PROFILES: Record<DifficultyId, DuelAiProfile> = {
+  easy: {
+    build: 'spam',
+    siegePacks: false,
+    mixedTroops: false,
+    siegeTowers: false,
+    ctfWarmupSeconds: 6,
+    ctfGuardStand: false,
+    ctfInterceptTowers: false,
+    ctfSquads: false,
+    chokeSamples: 0,
+  },
+  normal: {
+    build: 'choke',
+    siegePacks: false,
+    mixedTroops: true,
+    siegeTowers: false,
+    ctfWarmupSeconds: 14,
+    ctfGuardStand: false,
+    ctfInterceptTowers: false,
+    ctfSquads: false,
+    chokeSamples: 18,
+  },
+  hard: {
+    build: 'choke',
+    siegePacks: true,
+    mixedTroops: true,
+    siegeTowers: true,
+    ctfWarmupSeconds: 12,
+    ctfGuardStand: true,
+    ctfInterceptTowers: true,
+    ctfSquads: true,
+    chokeSamples: 34,
+  },
+}
+
+/** Seconds between units of a queued AI pack (keeps the group tight but not stacked). */
+export const DUEL_AI_PACK_SPACING = 0.38
+
 /** Effective wave index for duel troop HP (keeps pace with growing tower density). */
 export function duelTroopWave(elapsed: number): number {
   return Math.max(1, 1 + Math.floor(elapsed / DUEL_TROOP_SCALE_INTERVAL))
