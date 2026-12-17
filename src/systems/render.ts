@@ -32,7 +32,16 @@ import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
 import { effectiveComboMul } from '../content/duel'
 import { isCtf, isVersus } from './duel'
-import type { DifficultyId, FlagState, GameState, MapDef } from '../core/types'
+import { ACHIEVEMENTS, achievementProgress, type AchievementId } from '../ui/achievements'
+import type { DifficultyId, FlagState, GameState, MapDef, ModeId } from '../core/types'
+
+export interface MenuMeta {
+  /** Personal best per mode for the selected difficulty. */
+  bests: Partial<Record<ModeId, number>>
+  unlocked: ReadonlySet<AchievementId>
+  galleryOpen: boolean
+  hoverStrip: boolean
+}
 
 export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.fillStyle = '#0d0f14'
@@ -1119,6 +1128,7 @@ export function drawMenu(
   hover: number,
   difficulty: DifficultyId = 'normal',
   hoverDiff = -1,
+  meta?: MenuMeta,
 ): void {
   drawMenuBackdrop(ctx, width, height)
   const compact = isCompactLayout()
@@ -1186,7 +1196,18 @@ export function drawMenu(
     wrapText(ctx, desc, x + padX, y + (compact ? 58 : 72), descMax, compact ? 13 : 14)
     ctx.fillStyle = '#5a6278'
     ctx.font = '11px system-ui, sans-serif'
-    ctx.fillText(compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`, x + padX, y + cardH - 12)
+    const hint = compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`
+    ctx.fillText(hint, x + padX, y + cardH - 12)
+    const best = meta?.bests[modeId] ?? 0
+    if (best > 0) {
+      const label = `Best ${best}`
+      ctx.font = 'bold 11px system-ui, sans-serif'
+      const sameLine = ctx.measureText(hint).width + ctx.measureText(label).width + 12 <= cardW - padX * 2
+      ctx.fillStyle = '#c9a227'
+      ctx.textAlign = 'right'
+      ctx.fillText(label, x + cardW - padX, y + cardH - (sameLine ? 12 : 27))
+      ctx.textAlign = 'left'
+    }
   })
 
   const chipW = compact
@@ -1222,17 +1243,190 @@ export function drawMenu(
     dx += chipW + DIFF_CHIP_GAP
   })
 
-  ctx.fillStyle = '#5a6278'
+  ctx.textBaseline = 'alphabetic'
+  const unlocked = meta?.unlocked ?? new Set<AchievementId>()
+  drawAchievementStrip(ctx, width, height, unlocked, !!meta?.hoverStrip)
+
+  // Compact menus give the footer's space to the achievement strip.
+  if (!compact) {
+    ctx.fillStyle = '#5a6278'
+    ctx.font = '12px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(
+      `E/N/H difficulty · 1–${n} modes · A achievements · U upgrade · M mute · Esc pause`,
+      width / 2,
+      height - 28,
+    )
+  }
+
+  if (meta?.galleryOpen) drawAchievementGallery(ctx, width, height, unlocked)
+}
+
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+function menuAchievementStripRect(width: number): Rect {
+  const compact = isCompactLayout()
+  const cards = getMenuCardLayout(width, MODE_ORDER.length)
+  const diffBottom = menuDifficultyY(cards) + (compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H)
+  const w = Math.min(compact ? width - 28 : 440, width - 28)
+  return { x: (width - w) / 2, y: diffBottom + (compact ? 10 : 18), w, h: compact ? 46 : 44 }
+}
+
+function stripVisible(r: Rect, height: number): boolean {
+  return r.y + r.h <= height - 2
+}
+
+export function menuAchievementStripHit(x: number, y: number, width: number, height: number): boolean {
+  const r = menuAchievementStripRect(width)
+  return stripVisible(r, height) && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+}
+
+function drawAchievementStrip(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  unlocked: ReadonlySet<AchievementId>,
+  hot: boolean,
+): void {
+  const r = menuAchievementStripRect(width)
+  if (!stripVisible(r, height)) return
+  const compact = isCompactLayout()
+  ctx.fillStyle = hot ? 'rgba(34, 40, 58, 0.98)' : 'rgba(16, 20, 30, 0.92)'
+  ctx.strokeStyle = hot ? '#f1c40f' : '#333a4d'
+  ctx.lineWidth = hot ? 2 : 1
+  roundRect(ctx, r.x, r.y, r.w, r.h, 10)
+  ctx.fill()
+  ctx.stroke()
+
+  const count = ACHIEVEMENTS.filter((a) => unlocked.has(a.id)).length
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#f1c40f'
+  ctx.font = 'bold 12px system-ui, sans-serif'
+  ctx.fillText(`★ Achievements ${count}/${ACHIEVEMENTS.length}`, r.x + 12, r.y + 15)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = hot ? '#e8eaef' : '#8b93a8'
   ctx.font = '12px system-ui, sans-serif'
+  ctx.fillText(compact ? 'View ›' : 'View all (A) ›', r.x + r.w - 12, r.y + 15)
+
+  const pipGap = Math.min(14, (r.w - 24) / ACHIEVEMENTS.length)
+  const pipR = Math.min(4.5, pipGap * 0.36)
+  const rowW = pipGap * (ACHIEVEMENTS.length - 1)
+  let px = r.x + (r.w - rowW) / 2
+  const py = r.y + r.h - 13
+  for (const a of ACHIEVEMENTS) {
+    const on = unlocked.has(a.id)
+    ctx.beginPath()
+    ctx.arc(px, py, pipR, 0, Math.PI * 2)
+    ctx.fillStyle = on ? '#f1c40f' : '#232a3a'
+    ctx.fill()
+    if (!on) {
+      ctx.strokeStyle = '#3a4256'
+      ctx.lineWidth = 1
+      ctx.stroke()
+    }
+    px += pipGap
+  }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillText(
-    compact
-      ? `Tap a mode · ${n} modes`
-      : `E/N/H difficulty · 1–${n} modes · U upgrade · M mute · Esc pause`,
-    width / 2,
-    height - 28,
-  )
+}
+
+function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text
+  let s = text
+  while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1)
+  return `${s.trimEnd()}…`
+}
+
+function drawAchievementGallery(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  unlocked: ReadonlySet<AchievementId>,
+): void {
+  const compact = isCompactLayout()
+  ctx.fillStyle = 'rgba(6, 8, 12, 0.82)'
+  ctx.fillRect(0, 0, width, height)
+
+  const cols = compact ? 1 : 2
+  const rows = Math.ceil(ACHIEVEMENTS.length / cols)
+  const headerH = 60
+  const footerH = 30
+  const maxRowH = compact ? 44 : 52
+  const pw = compact ? width - 20 : Math.min(720, width - 48)
+  const availH = (compact ? height - 24 : height - 48) - headerH - footerH
+  const rowH = Math.max(26, Math.min(maxRowH, Math.floor(availH / rows)))
+  const ph = headerH + rows * rowH + footerH
+  const px = (width - pw) / 2
+  const py = Math.max(12, (height - ph) / 2)
+
+  ctx.fillStyle = 'rgba(16, 20, 30, 0.98)'
+  ctx.strokeStyle = '#f1c40f88'
+  ctx.lineWidth = 2
+  roundRect(ctx, px, py, pw, ph, 14)
+  ctx.fill()
+  ctx.stroke()
+
+  const count = ACHIEVEMENTS.filter((a) => unlocked.has(a.id)).length
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = '#e8eaef'
+  ctx.font = 'bold 20px system-ui, sans-serif'
+  ctx.fillText('Achievements', px + 18, py + 34)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = '#f1c40f'
+  ctx.font = 'bold 14px system-ui, sans-serif'
+  ctx.fillText(`${count}/${ACHIEVEMENTS.length} unlocked`, px + pw - 18, py + 34)
+
+  const gridX = px + 14
+  const gridY = py + headerH - 6
+  const colW = (pw - 28) / cols
+  const tight = rowH < 36
+  const badgeR = Math.min(12, rowH * 0.32)
+  ACHIEVEMENTS.forEach((a, i) => {
+    const col = i % cols
+    const row = Math.floor(i / cols)
+    const cx = gridX + col * colW
+    const cy = gridY + row * rowH
+    const on = unlocked.has(a.id)
+    const mid = cy + rowH / 2
+
+    ctx.beginPath()
+    ctx.arc(cx + badgeR + 4, mid, badgeR, 0, Math.PI * 2)
+    ctx.fillStyle = on ? '#f1c40f' : '#232a3a'
+    ctx.fill()
+    ctx.strokeStyle = on ? '#f8e08e' : '#3a4256'
+    ctx.lineWidth = 1
+    ctx.stroke()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = on ? '#1a1406' : '#5a6278'
+    ctx.font = `bold ${Math.round(badgeR * 1.1)}px system-ui, sans-serif`
+    ctx.fillText(on ? '★' : '?', cx + badgeR + 4, mid + 1)
+
+    const tx = cx + badgeR * 2 + 14
+    const textW = colW - (tx - cx) - 10
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = on ? '#e8eaef' : '#7a8296'
+    ctx.font = `bold ${tight ? 12 : 13}px system-ui, sans-serif`
+    ctx.fillText(ellipsize(ctx, a.name, textW), tx, mid - (tight ? 1 : 2))
+    const progress = on ? null : achievementProgress(a.id)
+    const desc = progress ? `${a.description} (${progress})` : a.description
+    ctx.fillStyle = on ? '#9aa3b5' : '#565e72'
+    ctx.font = `${tight ? 10 : 11}px system-ui, sans-serif`
+    ctx.fillText(ellipsize(ctx, desc, textW), tx, mid + (tight ? 11 : 14))
+  })
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#5a6278'
+  ctx.font = '12px system-ui, sans-serif'
+  ctx.fillText(compact ? 'Tap anywhere to close' : 'Click, Esc or A to close', width / 2, py + ph - 12)
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): void {
@@ -1353,7 +1547,7 @@ export function drawResults(
   if (opts.newAchievements && opts.newAchievements.length) {
     ctx.fillStyle = '#f1c40f'
     ctx.font = 'bold 13px system-ui, sans-serif'
-    ctx.fillText(`Unlocked: ${opts.newAchievements.join(' · ')}`, width / 2, 300)
+    wrapText(ctx, `Unlocked: ${opts.newAchievements.join(' · ')}`, width / 2, 300, boxW - 24, 18)
   }
 
   const compact = isCompactLayout()

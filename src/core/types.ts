@@ -339,6 +339,8 @@ export interface GameState {
   maxExtraRoute: number
   /** True if any enemy leaked this run */
   leakedThisRun: boolean
+  /** Waves cleared before the first leak this run (achievements) */
+  cleanWaves: number
   /** Kill streak tracking */
   killStreak: number
   killStreakTimer: number

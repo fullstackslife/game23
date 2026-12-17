@@ -79,6 +79,7 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
 
   state.waveActive = false
   state.wavesCompleted += 1
+  if (!state.leakedThisRun) state.cleanWaves = state.wavesCompleted
   const bonus = waveClearPathBonus(state, mode.id, state.wavesCompleted)
   if (bonus > 0) {
     state.gold += bonus
@@ -183,6 +184,7 @@ export function createInitialState(
     tutorialRouteSeen: 0,
     maxExtraRoute: 0,
     leakedThisRun: false,
+    cleanWaves: 0,
     killStreak: 0,
     killStreakTimer: 0,
     comboMul: 1,
