@@ -258,6 +258,12 @@ export function scaledEnemy(
     hpMul = 1 + t * 0.28
     goldMul = 1 + t * 0.1
   }
+  if (mode === 'duel') {
+    // Duel walls are denser than PvE lanes — give dispatched troops more bulk.
+    hpMul = 1.35 + t * 0.22
+    goldMul = 1 + t * 0.05
+    speedMul = 1 + Math.min(0.28, t * 0.018)
+  }
 
   void countHint
   return {

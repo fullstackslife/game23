@@ -4,6 +4,7 @@ import {
   DUEL_PLAYER_DISPATCH_CD,
   DUEL_PREP_SECONDS,
   duelIncomeAmount,
+  duelTroopWave,
 } from '../content/duel'
 import { TROOP_ORDER, troopCost } from '../content/troops'
 import { createEnemy } from '../entities'
@@ -80,7 +81,8 @@ export function tryDispatchTroop(
   if (!at) return false
 
   addSideGold(state, side, -cost)
-  const enemy = createEnemy(state, troop, map, Math.max(1, state.wavesCompleted + 1), state.mode, false, at, side)
+  const wave = duelTroopWave(state.elapsed)
+  const enemy = createEnemy(state, troop, map, wave, state.mode, false, at, side)
   state.enemies.push(enemy)
   if (side === 'player') {
     state.playerDispatchCd = DUEL_PLAYER_DISPATCH_CD

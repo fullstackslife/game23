@@ -3,6 +3,7 @@ import {
   DUEL_SIEGE_SPEED_MUL,
   DUEL_TOWER_KILL_BOUNTY_MUL,
   DUEL_TOWER_VS_TOWER_MUL,
+  DUEL_URGENT_TROOP_FRAC,
 } from '../content/duel'
 import { ENEMIES } from '../content/enemies'
 import { TOWERS, towerMaxHp } from '../content/towers'
@@ -60,7 +61,7 @@ export function nearestTowerInRange(
   return best
 }
 
-/** Pick enemy towers for fire when no troops are available (prefer closer). */
+/** Pick enemy towers in range (prefer low HP, then closer). */
 export function pickTowerTargets(
   state: GameState,
   tower: TowerInstance,
@@ -69,12 +70,62 @@ export function pickTowerTargets(
 ): TowerInstance[] {
   if (!isDuel(state) || count <= 0) return []
   const inRange = towersInRange(hostileTowers(state, tower.owner), tower.x, tower.y, range)
-  inRange.sort(
-    (a, b) =>
+  inRange.sort((a, b) => {
+    const aFrac = a.maxHp > 0 ? a.hp / a.maxHp : 1
+    const bFrac = b.maxHp > 0 ? b.hp / b.maxHp : 1
+    return (
+      aFrac - bFrac ||
       Math.hypot(a.x - tower.x, a.y - tower.y) - Math.hypot(b.x - tower.x, b.y - tower.y) ||
-      a.id - b.id,
-  )
+      a.id - b.id
+    )
+  })
   return inRange.slice(0, count)
+}
+
+/** 0..1 along the unit's current waypoints (0 = just spawned). */
+export function troopPathFrac(e: EnemyInstance): number {
+  if (e.waypoints.length < 2) return 0
+  return Math.min(1, e.pathIndex / (e.waypoints.length - 1))
+}
+
+/**
+ * Allocate duel shots between troops and structures.
+ * Urgent (deep) troops still win priority; otherwise mid-lane towers trade fire
+ * even while distant swarms exist — so walls do not brick the bout.
+ */
+export function allocateDuelShots(
+  troops: EnemyInstance[],
+  structures: TowerInstance[],
+  shots: number,
+): { troops: EnemyInstance[]; structures: TowerInstance[] } {
+  if (shots <= 0) return { troops: [], structures: [] }
+  if (structures.length === 0) return { troops: troops.slice(0, shots), structures: [] }
+  if (troops.length === 0) return { troops: [], structures: structures.slice(0, shots) }
+
+  const urgent = troops.filter((e) => troopPathFrac(e) >= DUEL_URGENT_TROOP_FRAC)
+  const outTroops: EnemyInstance[] = []
+  const outStructs: TowerInstance[] = []
+  const taken = new Set<number>()
+  let left = shots
+
+  for (const e of urgent) {
+    if (left <= 0) break
+    outTroops.push(e)
+    taken.add(e.id)
+    left -= 1
+  }
+  for (const t of structures) {
+    if (left <= 0) break
+    outStructs.push(t)
+    left -= 1
+  }
+  for (const e of troops) {
+    if (left <= 0) break
+    if (taken.has(e.id)) continue
+    outTroops.push(e)
+    left -= 1
+  }
+  return { troops: outTroops, structures: outStructs }
 }
 
 export function towerVsTowerDamage(raw: number): number {
