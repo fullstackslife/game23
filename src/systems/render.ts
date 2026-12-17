@@ -33,7 +33,8 @@ import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
 import { effectiveComboMul } from '../content/duel'
 import { isCtf, isVersus } from './duel'
 import { ACHIEVEMENTS, achievementProgress, type AchievementId } from '../ui/achievements'
-import type { DifficultyId, FlagState, GameState, MapDef, ModeId } from '../core/types'
+import { waveMatchupHints, type MatchupHintKind } from './damage'
+import type { DifficultyId, EnemyId, FlagState, GameState, MapDef, ModeId } from '../core/types'
 
 export interface MenuMeta {
   /** Personal best per mode for the selected difficulty. */
@@ -207,6 +208,7 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   const boxW = Math.min(w - 24, 28 + entries.length * 52)
   const bx = 12
   const by = map.rows * map.tileSize - 44
+  drawMatchupChips(ctx, state, counts, bx, by - 6, w - 12)
   ctx.save()
   ctx.fillStyle = 'rgba(10, 14, 22, 0.82)'
   ctx.strokeStyle = 'rgba(93, 173, 226, 0.35)'
@@ -229,6 +231,51 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.font = '11px system-ui, sans-serif'
     ctx.fillText(`×${n}`, x + 10, by + 24)
     x += 52
+  }
+  ctx.restore()
+}
+
+const MATCHUP_CHIP_BG: Record<MatchupHintKind, string> = {
+  use: 'rgba(39, 174, 96, 0.9)',
+  air: 'rgba(52, 152, 219, 0.9)',
+  resist: 'rgba(192, 57, 43, 0.88)',
+}
+
+/** Weak/resist teaching chips sitting on top of the NEXT strip; `bottom` is the chip row's baseline edge. */
+function drawMatchupChips(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  counts: Map<string, number>,
+  left: number,
+  bottom: number,
+  right: number,
+): void {
+  const compact = isCompactLayout()
+  const spawns = [...counts.entries()].map(([enemy, count]) => ({ enemy: enemy as EnemyId, count }))
+  const hints = waveMatchupHints(spawns, state.unlockedTowers, compact ? 2 : 3)
+  if (!hints.length) return
+  ctx.save()
+  const chipH = compact ? 26 : 18
+  const padX = compact ? 10 : 7
+  const gap = 6
+  ctx.font = compact ? 'bold 15px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const y = bottom - chipH
+  let x = left
+  for (const hint of hints) {
+    const label = compact ? hint.short : hint.text
+    const cw = ctx.measureText(label).width + padX * 2
+    if (x + cw > right) break
+    ctx.fillStyle = MATCHUP_CHIP_BG[hint.kind]
+    roundRect(ctx, x, y, cw, chipH, chipH / 2)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'
+    ctx.lineWidth = 1
+    ctx.stroke()
+    ctx.fillStyle = '#fff'
+    ctx.fillText(label, x + padX, y + chipH / 2 + 0.5)
+    x += cw + gap
   }
   ctx.restore()
 }
