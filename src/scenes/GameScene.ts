@@ -148,6 +148,10 @@ export class GameScene implements Scene {
       score: this.state.score,
       wave: this.state.wavesCompleted,
       achievements: unlocked.map(achievementName),
+      captures:
+        this.state.mode === 'ctf'
+          ? { player: this.state.playerCaptures, ai: this.state.aiCaptures }
+          : undefined,
     })
   }
 

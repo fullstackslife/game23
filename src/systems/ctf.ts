@@ -155,11 +155,16 @@ function tryScoreCapture(state: GameState, map: MapDef, flag: FlagState): void {
     state.score += CTF_CAPTURE_SCORE
     spawnGoldFloater(state, carrier.x, carrier.y, CTF_CAPTURE_SCORE)
   }
+  const tally = `${state.playerCaptures}–${state.aiCaptures}`
+  const scorerCaps = scorer === 'player' ? state.playerCaptures : state.aiCaptures
+  const matchPoint = scorerCaps === state.capturesToWin - 1 ? ' · Match point' : ''
   showToast(
     state,
-    scorer === 'player' ? 'FLAG CAPTURED!' : 'AI captured your flag!',
+    scorer === 'player'
+      ? `FLAG CAPTURED! ${tally}${matchPoint}`
+      : `AI captured your flag! ${tally}${matchPoint}`,
     scorer === 'player' ? 'success' : 'error',
-    2.2,
+    2.4,
   )
   if (scorer === 'player' && !isAudioMuted()) sfxAchievement()
 
