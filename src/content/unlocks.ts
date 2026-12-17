@@ -7,14 +7,17 @@ const CLASSIC_UNLOCK_AT: Partial<Record<TowerId, number>> = {
   slow: 0,
   splash: 0,
   sniper: 1,
+  flame: 2,
   poison: 3,
+  flak: 3,
   multishot: 4,
   support: 5,
+  bomb: 6,
   laser: 7,
 }
 
-const SURVIVAL_START: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'poison']
-const BOSS_START: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'support', 'poison']
+const SURVIVAL_START: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'poison', 'flame']
+const BOSS_START: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'support', 'poison', 'flame', 'flak']
 
 export function startingUnlockedTowers(mode: ModeId): TowerId[] {
   if (mode === 'survival') return [...SURVIVAL_START]

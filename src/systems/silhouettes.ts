@@ -16,6 +16,7 @@ export interface TowerDrawOpts {
 export interface EnemyDrawOpts {
   slowed?: boolean
   poisoned?: boolean
+  burning?: boolean
   flying?: boolean
 }
 
@@ -72,6 +73,15 @@ export function drawTowerIcon(
         break
       case 'multishot':
         drawVolleyRack(ctx, s, fill, accent, hi, lo)
+        break
+      case 'flame':
+        drawFlameThrower(ctx, s, fill, accent, hi, lo)
+        break
+      case 'bomb':
+        drawBombLauncher(ctx, s, fill, accent, hi, lo)
+        break
+      case 'flak':
+        drawFlakCannon(ctx, s, fill, accent, hi, lo)
         break
       default:
         drawBasicTurret(ctx, s, fill, accent, hi, lo)
@@ -168,6 +178,18 @@ export function drawEnemyShape(
     case 'breacher':
       drawTankTread(ctx, r * 1.05, color, hi, lo, outline)
       break
+    case 'wagon':
+      drawWagonCart(ctx, r, color, hi, lo, outline)
+      break
+    case 'hauler':
+      drawHaulerCart(ctx, r, color, hi, lo, outline)
+      break
+    case 'drone':
+      drawDroneDisc(ctx, r, color, hi, lo, outline)
+      break
+    case 'skimmer':
+      drawSkimmerWing(ctx, r, color, hi, lo, outline)
+      break
     default:
       ctx.fillStyle = color
       ctx.beginPath()
@@ -190,6 +212,18 @@ export function drawEnemyShape(
     ctx.beginPath()
     ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2)
     ctx.fill()
+  }
+  if (opts.burning) {
+    ctx.fillStyle = 'rgba(231, 76, 60, 0.4)'
+    ctx.beginPath()
+    ctx.arc(0, -r * 0.15, r * 0.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(241, 196, 15, 0.7)'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(-r * 0.25, -r * 0.5)
+    ctx.quadraticCurveTo(0, -r * 1.1, r * 0.25, -r * 0.5)
+    ctx.stroke()
   }
 
   ctx.restore()
@@ -314,6 +348,43 @@ export function drawProjectileShape(
       ctx.arc(0, 0, 3, 0, Math.PI * 2)
       ctx.fill()
       break
+    case 'flame': {
+      ctx.fillStyle = fill
+      ctx.beginPath()
+      ctx.moveTo(9, 0)
+      ctx.quadraticCurveTo(4, 5, -2, 3)
+      ctx.quadraticCurveTo(1, 0, -2, -3)
+      ctx.quadraticCurveTo(4, -5, 9, 0)
+      ctx.fill()
+      ctx.fillStyle = lighten(fill, 0.35)
+      ctx.beginPath()
+      ctx.arc(2, 0, 2.2, 0, Math.PI * 2)
+      ctx.fill()
+      break
+    }
+    case 'bomb': {
+      ctx.beginPath()
+      ctx.arc(1, 0, 5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = accent
+      ctx.fillRect(-1, -7, 3, 4)
+      break
+    }
+    case 'flak': {
+      ctx.fillStyle = fill
+      for (const off of [-2.5, 0, 2.5]) {
+        ctx.beginPath()
+        ctx.arc(4, off, 2.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.strokeStyle = accent
+      ctx.beginPath()
+      ctx.moveTo(-4, 0)
+      ctx.lineTo(2, 0)
+      ctx.stroke()
+      break
+    }
     default: {
       const len = 7
       ctx.beginPath()
@@ -1079,6 +1150,224 @@ function starPath(ctx: CanvasRenderingContext2D, rad: number): void {
     else ctx.lineTo(px, py)
   }
   ctx.closePath()
+}
+
+function drawFlameThrower(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  fill: string,
+  accent: string,
+  hi: string,
+  lo: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  roundRectPath(ctx, -s * 0.22, -s * 0.16, s * 0.4, s * 0.32, s * 0.06)
+  ctx.fill()
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  roundRectPath(ctx, -s * 0.08, -s * 0.1, s * 0.55, s * 0.2, s * 0.05)
+  ctx.fill()
+  ctx.fillStyle = accent
+  ctx.beginPath()
+  ctx.moveTo(s * 0.42, 0)
+  ctx.quadraticCurveTo(s * 0.55, s * 0.12, s * 0.7, s * 0.04)
+  ctx.quadraticCurveTo(s * 0.55, 0, s * 0.7, -s * 0.04)
+  ctx.quadraticCurveTo(s * 0.55, -s * 0.12, s * 0.42, 0)
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  ctx.arc(s * 0.05, -s * 0.02, s * 0.06, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawBombLauncher(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  fill: string,
+  accent: string,
+  hi: string,
+  lo: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  ctx.arc(0, s * 0.05, s * 0.28, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  ctx.arc(-s * 0.05, 0, s * 0.22, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = accent
+  ctx.beginPath()
+  roundRectPath(ctx, s * 0.02, -s * 0.12, s * 0.38, s * 0.24, s * 0.08)
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  ctx.arc(s * 0.28, 0, s * 0.08, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawFlakCannon(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  fill: string,
+  accent: string,
+  hi: string,
+  lo: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  roundRectPath(ctx, -s * 0.2, -s * 0.18, s * 0.36, s * 0.36, s * 0.05)
+  ctx.fill()
+  ctx.fillStyle = fill
+  for (const oy of [-s * 0.1, s * 0.1]) {
+    ctx.beginPath()
+    roundRectPath(ctx, -s * 0.05, oy - s * 0.05, s * 0.5, s * 0.1, s * 0.03)
+    ctx.fill()
+  }
+  ctx.fillStyle = accent
+  ctx.beginPath()
+  ctx.arc(-s * 0.02, 0, s * 0.1, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  ctx.arc(s * 0.4, -s * 0.1, s * 0.045, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(s * 0.4, s * 0.1, s * 0.045, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawWagonCart(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  color: string,
+  hi: string,
+  lo: string,
+  outline: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  roundRectPath(ctx, -r * 0.95, -r * 0.45, r * 1.9, r * 0.95, r * 0.12)
+  ctx.fill()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  roundRectPath(ctx, -r * 0.85, -r * 0.55, r * 1.7, r * 0.75, r * 0.1)
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  roundRectPath(ctx, -r * 0.7, -r * 0.45, r * 1.4, r * 0.22, r * 0.06)
+  ctx.fill()
+  ctx.fillStyle = darken(color, 0.25)
+  ctx.beginPath()
+  ctx.arc(-r * 0.55, r * 0.55, r * 0.28, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(r * 0.55, r * 0.55, r * 0.28, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.arc(r * 0.55, r * 0.55, r * 0.28, 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+function drawHaulerCart(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  color: string,
+  hi: string,
+  lo: string,
+  outline: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  roundRectPath(ctx, -r * 0.7, -r * 0.25, r * 1.5, r * 0.7, r * 0.1)
+  ctx.fill()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  roundRectPath(ctx, -r * 0.55, -r * 0.55, r * 0.9, r * 0.55, r * 0.08)
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  roundRectPath(ctx, -r * 0.4, -r * 0.45, r * 0.55, r * 0.25, r * 0.05)
+  ctx.fill()
+  ctx.fillStyle = darken(color, 0.2)
+  for (const ox of [-r * 0.35, r * 0.15, r * 0.65]) {
+    ctx.beginPath()
+    ctx.arc(ox, r * 0.45, r * 0.22, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.arc(-r * 0.35, r * 0.45, r * 0.22, 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+function drawDroneDisc(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  color: string,
+  hi: string,
+  lo: string,
+  outline: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  ctx.ellipse(0, 0, r * 1.05, r * 0.55, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.ellipse(0, -r * 0.05, r * 0.85, r * 0.4, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  ctx.arc(0, -r * 0.08, r * 0.22, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(-r * 1.1, 0)
+  ctx.lineTo(r * 1.1, 0)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(0, -r * 0.08, r * 0.22, 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+function drawSkimmerWing(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  color: string,
+  hi: string,
+  lo: string,
+  outline: string,
+): void {
+  ctx.fillStyle = lo
+  ctx.beginPath()
+  ctx.moveTo(-r * 1.2, r * 0.15)
+  ctx.lineTo(0, -r * 0.85)
+  ctx.lineTo(r * 1.2, r * 0.15)
+  ctx.lineTo(r * 0.35, r * 0.45)
+  ctx.lineTo(-r * 0.35, r * 0.45)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(-r * 0.9, r * 0.05)
+  ctx.lineTo(0, -r * 0.6)
+  ctx.lineTo(r * 0.9, r * 0.05)
+  ctx.lineTo(0, r * 0.25)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = hi
+  ctx.beginPath()
+  ctx.arc(0, -r * 0.1, r * 0.18, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1.5
+  ctx.stroke()
 }
 
 function roundRectPath(

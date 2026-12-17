@@ -664,25 +664,33 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
     const flash = e.hitFlash > 0
     const slowed = state.elapsed < e.slowUntil && e.slowFactor < 0.95
     const poisoned = e.poisonUntil > state.elapsed && e.poisonDps > 0
+    const burning = e.burnUntil > state.elapsed && e.burnDps > 0
     drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, def.color, flash, e.armor, e.maxArmor, {
       slowed,
       poisoned,
+      burning,
       flying: !!def.traits?.flying,
     })
 
     const barW = e.radius * 2.6
     const barH = 4
     const bx = e.x - barW / 2
-    const by = e.y - e.radius - (def.isBoss ? 16 : 12)
+    const by = e.y - e.radius - (def.isBoss ? 16 : 12) - (def.traits?.flying ? 4 : 0)
     const hpFrac = Math.max(0, e.hp / e.maxHp)
     drawHealthBar(ctx, bx, by, barW, barH, hpFrac, '#2ecc71', '#1a1a1a')
 
     if (e.maxArmor > 0) {
       drawHealthBar(ctx, bx, by - 6, barW, 3, Math.max(0, e.armor / e.maxArmor), '#5dade2', '#1a2530')
     }
+    let statusY = by - (e.maxArmor > 0 ? 11 : 6)
     if (poisoned) {
       const pFrac = Math.min(1, (e.poisonUntil - state.elapsed) / 3)
-      drawHealthBar(ctx, bx, by - (e.maxArmor > 0 ? 11 : 6), barW, 2, pFrac, '#9b59b6', '#2a1a30')
+      drawHealthBar(ctx, bx, statusY, barW, 2, pFrac, '#9b59b6', '#2a1a30')
+      statusY -= 5
+    }
+    if (burning) {
+      const bFrac = Math.min(1, (e.burnUntil - state.elapsed) / 3)
+      drawHealthBar(ctx, bx, statusY, barW, 2, bFrac, '#e74c3c', '#2a1510')
     }
   }
 }

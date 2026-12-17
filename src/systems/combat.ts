@@ -3,6 +3,7 @@ import { TOWERS, towerStats } from '../content/towers'
 import { ENEMIES } from '../content/enemies'
 import { burstParticles, createEnemy, createProjectile } from '../entities'
 import { isAudioMuted, sfxKill, sfxShoot } from './audio'
+import { canTargetEnemy, resolveDamage } from './damage'
 import {
   addScreenShake,
   richDeathBurst,
@@ -14,7 +15,7 @@ import {
 import { enemyGlobalProgress } from './pathfind'
 import { BOSS_PATH_BONUS_CHUNK, chokePressure } from './mazing'
 import { enemiesInRange, nearestEnemyInRange } from './pathing'
-import type { EnemyInstance, GameState, MapDef, TowerInstance } from '../core/types'
+import type { DamageType, EnemyInstance, GameState, MapDef, TowerInstance } from '../core/types'
 
 export function updateCombat(state: GameState, map: MapDef, dt: number): void {
   tickPoisonAndDeaths(state, map, dt)
@@ -37,6 +38,7 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     if (stats.isAuraSlow && tower.level >= 2) {
       for (const e of state.enemies) {
         if (e.hp <= 0) continue
+        if (!canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying)) continue
         if (Math.hypot(e.x - tower.x, e.y - tower.y) <= stats.range) {
           e.slowFactor = Math.min(e.slowFactor, stats.slowFactor)
           e.slowUntil = Math.max(e.slowUntil, state.elapsed + 0.25)
@@ -71,6 +73,8 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
           {
             poisonDps: stats.poisonDps,
             poisonDuration: stats.poisonDuration,
+            burnDps: stats.burnDps,
+            burnDuration: stats.burnDuration,
             pierce: stats.pierce,
             clusterRadius: stats.clusterRadius,
             critChance: stats.critChance,
@@ -92,7 +96,16 @@ export function tickPoisonAndDeaths(state: GameState, map: MapDef, dt: number): 
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
     if (state.elapsed < e.poisonUntil && e.poisonDps > 0) {
-      e.hp -= e.poisonDps * dt
+      const dmg = resolveDamage(e.poisonDps * dt, e.type, 'toxin')
+      e.hp -= dmg
+      if (e.hp <= 0) {
+        handleEnemyDeath(state, map, e)
+        continue
+      }
+    }
+    if (state.elapsed < e.burnUntil && e.burnDps > 0) {
+      const dmg = resolveDamage(e.burnDps * dt, e.type, 'fire')
+      e.hp -= dmg
       if (e.hp <= 0) handleEnemyDeath(state, map, e)
     }
   }
@@ -133,7 +146,10 @@ function pickTargets(
   range: number,
   count: number,
 ): EnemyInstance[] {
-  const inRange = enemiesInRange(enemies, tower.x, tower.y, range)
+  const def = TOWERS[tower.type]
+  const inRange = enemiesInRange(enemies, tower.x, tower.y, range).filter((e) =>
+    canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
+  )
   inRange.sort(
     (a, b) =>
       enemyGlobalProgress(state, map, b) - enemyGlobalProgress(state, map, a) || a.id - b.id,
@@ -155,7 +171,9 @@ function fireLaser(
   const width = stats.beamWidth || 5
   const dmg = stats.damage * (buff?.damageMul ?? 1) * dt * fireRate
 
-  const inCone = enemiesInRange(state.enemies, tower.x, tower.y, range)
+  const inCone = enemiesInRange(state.enemies, tower.x, tower.y, range).filter((e) =>
+    canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
+  )
   if (inCone.length === 0) {
     tower.laserTargetId = null
     return
@@ -173,7 +191,7 @@ function fireLaser(
     const d = Math.hypot(e.x - tower.x, e.y - tower.y)
     const lineDist = perpendicularDist(e, tower.x, tower.y, primary.x, primary.y)
     if (d <= range && lineDist <= width + e.radius) {
-      dealDamage(state, map, e, dmg, def.color, 0, 1, 0, 0, 0, 2)
+      dealDamage(state, map, e, dmg, def.damageType, def.color, 0, 1, 0, 0, 0, 2, 0, 0)
     }
   }
 }
@@ -199,7 +217,11 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
         if (p.pierce && !p.piercedIds.includes(target.id)) {
           p.piercedIds.push(target.id)
           const next = nearestEnemyInRange(
-            state.enemies.filter((e) => !p.piercedIds.includes(e.id) && e.hp > 0),
+            state.enemies.filter((e) => {
+              if (p.piercedIds.includes(e.id) || e.hp <= 0) return false
+              const flying = !!ENEMIES[e.type].traits?.flying
+              return canTargetEnemy(TOWERS[p.sourceTower].targeting, flying)
+            }),
             p.x,
             p.y,
             220,
@@ -224,6 +246,8 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
       for (const e of state.enemies) {
         if (e.hp <= 0) continue
         if (p.pierce && p.piercedIds.includes(e.id)) continue
+        const flying = !!ENEMIES[e.type].traits?.flying
+        if (!canTargetEnemy(TOWERS[p.sourceTower].targeting, flying)) continue
         if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + 4) {
           resolveProjectileHit(state, map, p, e.x, e.y)
           if (p.pierce && !p.piercedIds.includes(e.id)) {
@@ -248,10 +272,14 @@ function resolveProjectileHit(
     slowDuration: number
     poisonDps: number
     poisonDuration: number
+    burnDps: number
+    burnDuration: number
     color: string
     clusterRadius: number
     critChance: number
     critMul: number
+    damageType: DamageType
+    sourceTower: import('../core/types').TowerId
   },
   hx: number,
   hy: number,
@@ -260,9 +288,26 @@ function resolveProjectileHit(
   if (p.clusterRadius > 0) {
     for (const e of state.enemies) {
       if (e.hp <= 0) continue
+      const flying = !!ENEMIES[e.type].traits?.flying
+      if (!canTargetEnemy(TOWERS[p.sourceTower].targeting, flying)) continue
       const d = Math.hypot(e.x - hx, e.y - hy)
       if (d > p.clusterRadius || d < 4) continue
-      dealDamage(state, map, e, p.damage * 0.45, p.color, 0, p.slowFactor, p.slowDuration, 0, p.critChance, p.critMul)
+      dealDamage(
+        state,
+        map,
+        e,
+        p.damage * 0.45,
+        p.damageType,
+        p.color,
+        0,
+        p.slowFactor,
+        p.slowDuration,
+        0,
+        p.critChance,
+        p.critMul,
+        0,
+        0,
+      )
     }
     burstParticles(state, hx, hy, p.color, 4)
   }
@@ -278,16 +323,23 @@ function applyHitAt(
     slowDuration: number
     poisonDps: number
     poisonDuration: number
+    burnDps: number
+    burnDuration: number
     color: string
     critChance: number
     critMul: number
+    damageType: DamageType
+    sourceTower: import('../core/types').TowerId
   },
   hx: number,
   hy: number,
 ): void {
   const radius = p.splashRadius > 0 ? p.splashRadius : 0
+  const targeting = TOWERS[p.sourceTower].targeting
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
+    const flying = !!ENEMIES[e.type].traits?.flying
+    if (!canTargetEnemy(targeting, flying)) continue
     const d = Math.hypot(e.x - hx, e.y - hy)
     const hitR = radius > 0 ? radius : e.radius + 6
     if (d > hitR) continue
@@ -297,6 +349,7 @@ function applyHitAt(
       map,
       e,
       p.damage * falloff,
+      p.damageType,
       p.color,
       p.poisonDps,
       p.slowFactor,
@@ -304,6 +357,8 @@ function applyHitAt(
       p.poisonDuration,
       p.critChance,
       p.critMul,
+      p.burnDps,
+      p.burnDuration,
     )
   }
   if (radius > 0) burstParticles(state, hx, hy, p.color, 6)
@@ -327,6 +382,7 @@ function dealDamage(
   map: MapDef,
   e: EnemyInstance,
   rawDamage: number,
+  damageType: DamageType,
   _color: string,
   poisonDps: number,
   slowFactor: number,
@@ -334,10 +390,12 @@ function dealDamage(
   poisonDuration: number,
   critChance: number,
   critMul: number,
+  burnDps: number,
+  burnDuration: number,
 ): void {
   void _color
   if (e.hp <= 0) return
-  let damage = rawDamage
+  let damage = resolveDamage(rawDamage, e.type, damageType)
   let crit = false
   if (critChance > 0 && Math.random() < critChance) {
     damage *= critMul
@@ -363,6 +421,10 @@ function dealDamage(
   if (poisonDps > 0 && poisonDuration > 0) {
     e.poisonDps = Math.max(e.poisonDps, poisonDps)
     e.poisonUntil = Math.max(e.poisonUntil, state.elapsed + poisonDuration)
+  }
+  if (burnDps > 0 && burnDuration > 0) {
+    e.burnDps = Math.max(e.burnDps, burnDps)
+    e.burnUntil = Math.max(e.burnUntil, state.elapsed + burnDuration)
   }
 
   if (e.hp <= 0) handleEnemyDeath(state, map, e)

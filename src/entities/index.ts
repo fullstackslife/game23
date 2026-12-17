@@ -81,6 +81,8 @@ export function createEnemy(
     maxArmor: armor,
     poisonUntil: 0,
     poisonDps: 0,
+    burnUntil: 0,
+    burnDps: 0,
     healCooldown: 0,
     bossPhase: 0,
   }
@@ -100,6 +102,8 @@ export function createProjectile(
   extras?: {
     poisonDps?: number
     poisonDuration?: number
+    burnDps?: number
+    burnDuration?: number
     pierce?: boolean
     clusterRadius?: number
     critChance?: number
@@ -122,11 +126,14 @@ export function createProjectile(
     slowDuration,
     poisonDps: extras?.poisonDps ?? 0,
     poisonDuration: extras?.poisonDuration ?? 0,
+    burnDps: extras?.burnDps ?? 0,
+    burnDuration: extras?.burnDuration ?? 0,
     pierce: extras?.pierce ?? false,
     piercedIds: [],
     clusterRadius: extras?.clusterRadius ?? 0,
     critChance: extras?.critChance ?? 0,
     critMul: extras?.critMul ?? 2,
+    damageType: def.damageType,
     targetId: target.id,
     sourceTower: from.type,
     color: def.color,
