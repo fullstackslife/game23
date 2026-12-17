@@ -48,6 +48,7 @@ import {
   evaluateEndRunAchievements,
 } from '../ui/achievements'
 import { hitTestHud, isInHud, screenToTile } from '../ui/hud'
+import { maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
 import { TROOP_ORDER } from '../content/troops'
@@ -205,12 +206,12 @@ export class GameScene implements Scene {
       } else if (hudHit.kind === 'scrollRight') {
         if (this.state.hudPanel === 'troops') {
           this.state.hudTroopScroll = Math.min(
-            Math.max(0, TROOP_ORDER.length - 5),
+            maxHudScroll(TROOP_ORDER.length),
             this.state.hudTroopScroll + 1,
           )
         } else {
           this.state.hudTowerScroll = Math.min(
-            Math.max(0, TOWER_ORDER.length - 5),
+            maxHudScroll(TOWER_ORDER.length),
             this.state.hudTowerScroll + 1,
           )
         }
@@ -267,12 +268,12 @@ export class GameScene implements Scene {
     if (deltaY > 0) {
       if (troops) {
         this.state.hudTroopScroll = Math.min(
-          Math.max(0, TROOP_ORDER.length - 5),
+          maxHudScroll(TROOP_ORDER.length),
           this.state.hudTroopScroll + 1,
         )
       } else {
         this.state.hudTowerScroll = Math.min(
-          Math.max(0, TOWER_ORDER.length - 5),
+          maxHudScroll(TOWER_ORDER.length),
           this.state.hudTowerScroll + 1,
         )
       }

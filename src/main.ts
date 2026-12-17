@@ -4,13 +4,14 @@ import { Input } from './core/input'
 import type { Scene, SceneContext, SceneData, SceneId } from './core/types'
 import { MAPS } from './content/maps'
 import { canvasHeight, canvasWidth } from './ui/hud'
+import { compactOverlaySize, isCompactLayout } from './ui/layout'
 import { initAudio, primeAudio } from './systems/audio'
 import { loadSettings } from './ui/settings'
 import { MenuScene } from './scenes/MenuScene'
 import { GameScene } from './scenes/GameScene'
 import { ResultsScene } from './scenes/ResultsScene'
 
-function maxCanvasSize(): { width: number; height: number } {
+function gameCanvasSize(): { width: number; height: number } {
   let width = 0
   let height = 0
   for (const map of Object.values(MAPS)) {
@@ -20,32 +21,66 @@ function maxCanvasSize(): { width: number; height: number } {
   return { width, height }
 }
 
-const { width: WIDTH, height: HEIGHT } = maxCanvasSize()
+function canvasSizeFor(sceneId: SceneId): { width: number; height: number } {
+  if (isCompactLayout() && (sceneId === 'menu' || sceneId === 'results')) {
+    return compactOverlaySize()
+  }
+  return gameCanvasSize()
+}
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = ''
 const canvas = document.createElement('canvas')
-canvas.width = WIDTH
-canvas.height = HEIGHT
+const initial = canvasSizeFor('menu')
+canvas.width = initial.width
+canvas.height = initial.height
 canvas.setAttribute('tabindex', '0')
 canvas.setAttribute('aria-label', 'Lane Defense game')
 app.appendChild(canvas)
 
-function fitCanvas(): void {
-  const pad = 24
-  const maxW = Math.max(280, window.innerWidth - pad)
-  const maxH = Math.max(280, window.innerHeight - pad)
-  const scale = Math.min(1, maxW / WIDTH, maxH / HEIGHT)
-  const cssW = Math.floor(WIDTH * scale)
-  const cssH = Math.floor(HEIGHT * scale)
-  canvas.style.width = `${cssW}px`
-  canvas.style.height = `${cssH}px`
+const sceneCtx: SceneContext = {
+  canvas,
+  ctx: canvas.getContext('2d')!,
+  width: initial.width,
+  height: initial.height,
+  goto: () => {},
 }
 
-fitCanvas()
-window.addEventListener('resize', fitCanvas)
+let activeSceneId: SceneId = 'menu'
 
-const ctx = canvas.getContext('2d')!
+function fitCanvas(): void {
+  const vv = window.visualViewport
+  const viewW = vv?.width ?? window.innerWidth
+  const viewH = vv?.height ?? window.innerHeight
+  const compact = isCompactLayout()
+  const padX = compact ? 0 : 24
+  const padY = compact ? 0 : 24
+  const maxW = Math.max(240, viewW - padX)
+  const maxH = Math.max(240, viewH - padY)
+  const scale = Math.min(1, maxW / sceneCtx.width, maxH / sceneCtx.height)
+  const cssW = Math.floor(sceneCtx.width * scale)
+  const cssH = Math.floor(sceneCtx.height * scale)
+  canvas.style.width = `${cssW}px`
+  canvas.style.height = `${cssH}px`
+  app.classList.toggle('compact', compact)
+}
+
+function syncCanvasBuffer(sceneId: SceneId = activeSceneId): void {
+  const { width, height } = canvasSizeFor(sceneId)
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width
+    canvas.height = height
+    sceneCtx.width = width
+    sceneCtx.height = height
+  }
+  fitCanvas()
+}
+
+syncCanvasBuffer('menu')
+window.addEventListener('resize', () => syncCanvasBuffer())
+window.visualViewport?.addEventListener('resize', () => syncCanvasBuffer())
+window.visualViewport?.addEventListener('scroll', fitCanvas)
+
 const input = new Input(canvas)
 
 const menuScene = new MenuScene()
@@ -66,18 +101,15 @@ let active: BoundScene = menuScene
 
 function goto(sceneId: SceneId, data?: SceneData): void {
   active.exit()
+  activeSceneId = sceneId
   active = scenes[sceneId]
-  const sceneCtx: SceneContext = {
-    canvas,
-    ctx,
-    width: WIDTH,
-    height: HEIGHT,
-    goto,
-  }
+  syncCanvasBuffer(sceneId)
   active.bind(sceneCtx)
   active.enter(data)
   canvas.focus()
 }
+
+sceneCtx.goto = goto
 
 loadSettings()
 initAudio()
