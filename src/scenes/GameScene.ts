@@ -294,6 +294,18 @@ export class GameScene implements Scene {
     if (this.pendingHudHit && !this.hudSwipeMoved) {
       this.applyHudHit(this.pendingHudHit)
     }
+    this.clearPointerGesture()
+  }
+
+  onPointerCancel(_x: number, _y: number, _button: number): void {
+    void _x
+    void _y
+    void _button
+    // Drop deferred HUD actions — do not apply on cancel.
+    this.clearPointerGesture()
+  }
+
+  private clearPointerGesture(): void {
     this.pendingHudHit = null
     this.paintDragging = false
     this.lastPaintKey = ''
@@ -409,11 +421,8 @@ export class GameScene implements Scene {
       if (undoLastPlacement(this.state, this.map) && !this.state.audioMuted) sfxUndo()
       return
     }
-    if (
-      (key === 'Enter' || key === 'Return') &&
-      this.state.phase === 'betweenWaves' &&
-      !(isVersus(this.state) && this.state.hudPanel === 'troops' && this.state.selectedTroop)
-    ) {
+    if ((key === 'Enter' || key === 'Return') && this.state.phase === 'betweenWaves') {
+      // Always end PREP/BUILD on Enter — even with Troops panel + selected troop.
       skipPrep(this.state)
       return
     }

@@ -265,21 +265,50 @@ function settingsBox(map: MapDef): {
   bx: number
   by: number
   rowH: number
+  gap: number
+  titleH: number
+  footerH: number
   compact: boolean
 } {
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
   const compact = isCompactLayout()
-  const rowH = compact ? Math.max(touchCanvasPx(48, w), 72) : 30
-  const boxW = compact ? Math.min(w - 24, 520) : 320
-  const boxH = compact ? Math.min(h - 24, rowH * 5 + 120) : 260
+  if (!compact) {
+    const boxW = 320
+    const boxH = 260
+    return {
+      boxW,
+      boxH,
+      bx: (w - boxW) / 2,
+      by: (h - boxH) / 2,
+      rowH: 30,
+      gap: 15,
+      titleH: 70,
+      footerH: 36,
+      compact: false,
+    }
+  }
+
+  const boxW = Math.min(w - 24, 520)
+  const maxBoxH = Math.max(280, h - 24)
+  const titleH = 56
+  const footerH = Math.max(touchCanvasPx(48, w), 56)
+  const gap = 8
+  const rowCount = 4
+  const chrome = titleH + footerH + 20 + gap * (rowCount - 1)
+  const idealRow = Math.max(touchCanvasPx(44, w), 64)
+  const rowH = Math.max(40, Math.min(idealRow, Math.floor((maxBoxH - chrome) / rowCount)))
+  const boxH = Math.min(maxBoxH, chrome + rowH * rowCount)
   return {
     boxW,
     boxH,
     bx: (w - boxW) / 2,
     by: Math.max(8, (h - boxH) / 2),
     rowH,
-    compact,
+    gap,
+    titleH,
+    footerH,
+    compact: true,
   }
 }
 
@@ -288,22 +317,26 @@ export function settingsHitTest(
   y: number,
   map: MapDef,
 ): 'volumeDown' | 'volumeUp' | 'particles' | 'path' | 'heatmap' | 'close' | null {
-  const { boxW, boxH, bx, by, rowH, compact } = settingsBox(map)
+  const { boxW, boxH, bx, by, rowH, gap, titleH, footerH } = settingsBox(map)
   if (x < bx || x > bx + boxW || y < by || y > by + boxH) return 'close'
-  const volTop = by + (compact ? 72 : 70)
+  const closeTop = by + boxH - footerH
+  if (y >= closeTop && y <= by + boxH) return 'close'
+
+  const volTop = by + titleH
   if (y >= volTop && y <= volTop + rowH) {
     if (x < bx + boxW / 2) return 'volumeDown'
     return 'volumeUp'
   }
   const rows: Array<{ kind: 'particles' | 'path' | 'heatmap'; top: number }> = [
-    { kind: 'particles', top: volTop + rowH + (compact ? 10 : 15) },
-    { kind: 'path', top: volTop + 2 * (rowH + (compact ? 10 : 15)) },
-    { kind: 'heatmap', top: volTop + 3 * (rowH + (compact ? 10 : 15)) },
+    { kind: 'particles', top: volTop + rowH + gap },
+    { kind: 'path', top: volTop + 2 * (rowH + gap) },
+    { kind: 'heatmap', top: volTop + 3 * (rowH + gap) },
   ]
   for (const row of rows) {
-    if (y >= row.top && y <= row.top + rowH) return row.kind
+    // Clamp hit area so it never reaches into the Close footer.
+    const rowBottom = Math.min(row.top + rowH, closeTop - 2)
+    if (y >= row.top && y <= rowBottom) return row.kind
   }
-  if (y >= by + boxH - (compact ? 52 : 36) && y <= by + boxH - 10) return 'close'
   return null
 }
 
@@ -312,7 +345,7 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
   const s = getSettings()
-  const { boxW, boxH, bx, by, rowH, compact } = settingsBox(map)
+  const { boxW, boxH, bx, by, rowH, gap, titleH, footerH, compact } = settingsBox(map)
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.fillRect(0, 0, w, h + hudHeight(h, w))
   ctx.fillStyle = 'rgba(16, 20, 30, 0.97)'
@@ -323,10 +356,9 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   ctx.fillStyle = '#e8eaef'
   ctx.font = compact ? 'bold 24px system-ui, sans-serif' : 'bold 18px system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('Settings', bx + boxW / 2, by + (compact ? 40 : 32))
+  ctx.fillText('Settings', bx + boxW / 2, by + (compact ? 36 : 32))
 
-  const volTop = by + (compact ? 72 : 70)
-  const gap = compact ? 10 : 15
+  const volTop = by + titleH
   const font = compact ? '16px system-ui, sans-serif' : '13px system-ui, sans-serif'
   const rows: { label: string; top: number }[] = [
     {
@@ -351,10 +383,18 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
     ctx.textBaseline = 'middle'
     ctx.fillText(row.label, bx + boxW / 2, row.top + rowH / 2)
   }
+
+  const closeTop = by + boxH - footerH
+  ctx.fillStyle = '#243044'
+  ctx.strokeStyle = '#5dade2'
+  roundRect(ctx, bx + 16, closeTop + 6, boxW - 32, footerH - 12, 8)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#e8eaef'
+  ctx.font = compact ? 'bold 16px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(compact ? 'Close' : 'Click rows to cycle · Close', bx + boxW / 2, closeTop + footerH / 2)
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = '#5dade2'
-  ctx.font = compact ? '15px system-ui, sans-serif' : '13px system-ui, sans-serif'
-  ctx.fillText(compact ? 'Tap a row · Close' : 'Click rows to cycle · Close', bx + boxW / 2, by + boxH - 20)
 }
 
 export function applySettingsHit(hit: ReturnType<typeof settingsHitTest>): void {

@@ -407,6 +407,7 @@ export interface Scene {
   onPointerDown?(x: number, y: number, button: number): void
   onPointerMove?(x: number, y: number): void
   onPointerUp?(x: number, y: number, button: number): void
+  onPointerCancel?(x: number, y: number, button: number): void
   onKeyDown?(key: string): void
   onWheel?(deltaY: number, x: number, y: number): void
 }
