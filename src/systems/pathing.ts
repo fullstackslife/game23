@@ -9,9 +9,11 @@ import {
 import { runnerSpeedMul } from './mazing'
 import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
 import { damageBase, isDuel, oppositeSide } from './duel'
+import { updateTroopSiege } from './siege'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
+  updateTroopSiege(state, map, dt)
   const blocked = towerBlockSet(state)
 
   for (const e of state.enemies) {

@@ -18,6 +18,7 @@ export const TROOPS: TroopDef[] = [
   { id: 'flyer', name: 'Flyer', cost: 68, blurb: 'Air scout', lane: 'flying' },
   { id: 'runner', name: 'Runner', cost: 60, blurb: 'Short-path sprint', lane: 'ground' },
   { id: 'armored', name: 'Armored', cost: 95, blurb: 'Absorbs hits', lane: 'ground' },
+  { id: 'breacher', name: 'Breacher', cost: 145, blurb: 'Siege demolisher', lane: 'ground' },
   { id: 'tank', name: 'Tank', cost: 130, blurb: 'Heavy push', lane: 'ground' },
   { id: 'healer', name: 'Healer', cost: 110, blurb: 'Mends allies', lane: 'ground' },
 ]

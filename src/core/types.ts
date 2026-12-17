@@ -167,8 +167,15 @@ export interface TowerInstance {
   upgradePath: UpgradePath | null
   cooldown: number
   laserTargetId: number | null
+  /** Duel: laser may lock an enemy tower when no troops are in range. */
+  laserTargetTowerId: number | null
   /** Brief muzzle flash after firing (seconds remaining). */
   muzzleFlash: number
+  /** Hit flash when damaged (duel siege / tower fire). */
+  hitFlash: number
+  /** Structural HP — only damaged in Duel. */
+  hp: number
+  maxHp: number
   /** Owning side — PvE modes always use `player`. */
   owner: SideId
 }
@@ -223,7 +230,10 @@ export interface ProjectileInstance {
   critChance: number
   critMul: number
   damageType: DamageType
+  /** Homing troop id, or null when seeking a tower / ballistic. */
   targetId: number | null
+  /** Duel: homing enemy tower id (mutually exclusive with a live targetId). */
+  targetTowerId: number | null
   sourceTower: TowerId
   color: string
   alive: boolean

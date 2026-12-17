@@ -501,7 +501,12 @@ function drawSelectedTowerPanel(
   ctx.fillStyle = '#e8eaef'
   const targetTxt = def.targeting === 'air' ? ' · AA' : def.targeting === 'ground' ? ' · ground' : ''
   const pathTxt = pathLabel ? ` · ${pathLabel}` : tower.level === 1 ? ` · paths: ${def.pathA.label} / ${def.pathB.label}` : ''
-  ctx.fillText(`${def.name}  Lv${tower.level} · ${def.damageType}${targetTxt}${pathTxt}`, x + 10, y + h / 2)
+  const hpTxt = tower.maxHp > 0 ? ` · ${Math.ceil(Math.max(0, tower.hp))}/${tower.maxHp} HP` : ''
+  ctx.fillText(
+    `${def.name}  Lv${tower.level} · ${def.damageType}${targetTxt}${pathTxt}${hpTxt}`,
+    x + 10,
+    y + h / 2,
+  )
 }
 
 function drawBtn(

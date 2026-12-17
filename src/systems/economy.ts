@@ -14,6 +14,7 @@ import { sfxPlace, sfxSell } from './audio'
 import { placementPop, sellPuff, showToast } from './juice'
 import { sellRefundMultiplier } from './mazing'
 import { canBuildOnSide, isDuel } from './duel'
+import { refreshTowerHpForLevel } from './siege'
 
 export function occupiedSet(state: GameState): Set<string> {
   return towerBlockSet(state)
@@ -98,6 +99,7 @@ export function beginUpgrade(state: GameState, towerId: number): boolean {
   if (tower.level === 2 && tower.upgradePath) {
     state.gold -= cost
     tower.level = 3
+    refreshTowerHpForLevel(tower)
     state.upgradeChoiceTowerId = null
     return true
   }
@@ -113,6 +115,7 @@ export function applyUpgradePath(state: GameState, towerId: number, path: Upgrad
   state.gold -= cost
   tower.level = 2
   tower.upgradePath = path
+  refreshTowerHpForLevel(tower)
   state.upgradeChoiceTowerId = null
   return true
 }

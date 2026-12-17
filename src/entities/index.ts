@@ -2,7 +2,7 @@ import { DIFFICULTIES } from '../content/difficulty'
 import { ENEMIES, scaledEnemy } from '../content/enemies'
 import { acquireParticle } from '../systems/particles'
 import { getSettings } from '../ui/settings'
-import { TOWERS } from '../content/towers'
+import { TOWERS, towerMaxHp } from '../content/towers'
 import { assignEnemyWaypoints, towerBlockSet } from '../systems/pathfind'
 import type {
   EnemyId,
@@ -30,6 +30,8 @@ export function createTower(
   map: MapDef,
   owner: SideId = 'player',
 ): TowerInstance {
+  const def = TOWERS[type]
+  const hp = towerMaxHp(def, 1)
   return {
     id: nextId(state),
     type,
@@ -41,7 +43,11 @@ export function createTower(
     upgradePath: null,
     cooldown: 0,
     laserTargetId: null,
+    laserTargetTowerId: null,
     muzzleFlash: 0,
+    hitFlash: 0,
+    hp,
+    maxHp: hp,
     owner,
   }
 }
@@ -99,7 +105,7 @@ export function createEnemy(
 export function createProjectile(
   state: GameState,
   from: TowerInstance,
-  target: EnemyInstance,
+  target: { id: number; x: number; y: number },
   damage: number,
   splashRadius: number,
   slowFactor: number,
@@ -114,12 +120,15 @@ export function createProjectile(
     clusterRadius?: number
     critChance?: number
     critMul?: number
+    /** When true, homes on an enemy tower instead of a troop. */
+    targetIsTower?: boolean
   },
 ): ProjectileInstance {
   const def = TOWERS[from.type]
   const dx = target.x - from.x
   const dy = target.y - from.y
   const len = Math.hypot(dx, dy) || 1
+  const toTower = !!extras?.targetIsTower
   return {
     id: nextId(state),
     x: from.x,
@@ -134,13 +143,14 @@ export function createProjectile(
     poisonDuration: extras?.poisonDuration ?? 0,
     burnDps: extras?.burnDps ?? 0,
     burnDuration: extras?.burnDuration ?? 0,
-    pierce: extras?.pierce ?? false,
+    pierce: toTower ? false : (extras?.pierce ?? false),
     piercedIds: [],
     clusterRadius: extras?.clusterRadius ?? 0,
     critChance: extras?.critChance ?? 0,
     critMul: extras?.critMul ?? 2,
     damageType: def.damageType,
-    targetId: target.id,
+    targetId: toTower ? null : target.id,
+    targetTowerId: toTower ? target.id : null,
     sourceTower: from.type,
     color: def.color,
     alive: true,

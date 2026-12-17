@@ -84,10 +84,13 @@ function tryAiDispatch(state: GameState, map: MapDef): boolean {
   const affordable = TROOPS.filter((t) => t.cost <= gold)
   if (affordable.length === 0) return false
 
-  // Bias toward stronger troops as the bout goes on.
+  // Bias toward stronger / siege troops as the bout goes on.
   const late = state.elapsed > 55
+  const playerTowers = state.towers.filter((t) => t.owner === 'player').length
   let pick: EnemyId
-  if (late && gold >= troopCost('tank') && Math.random() < 0.35) {
+  if (playerTowers >= 4 && gold >= troopCost('breacher') && Math.random() < 0.4) {
+    pick = 'breacher'
+  } else if (late && gold >= troopCost('tank') && Math.random() < 0.35) {
     pick = 'tank'
   } else if (gold >= troopCost('flyer') && Math.random() < 0.3) {
     pick = 'flyer'
