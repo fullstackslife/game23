@@ -1,6 +1,7 @@
 import { ENEMIES } from '../content/enemies'
 import type { EnemyId, FloatText, GameState } from '../core/types'
 import { burstParticles } from '../entities'
+import { getSettings } from '../ui/settings'
 
 export function updateJuice(state: GameState, dt: number): void {
   if (state.screenShake > 0) {
@@ -9,6 +10,23 @@ export function updateJuice(state: GameState, dt: number): void {
   if (state.leakFlash > 0) {
     state.leakFlash = Math.max(0, state.leakFlash - dt * 1.8)
   }
+  if (state.bossFlash > 0) {
+    state.bossFlash = Math.max(0, state.bossFlash - dt * 1.4)
+  }
+  if (state.killStreakTimer > 0) {
+    state.killStreakTimer -= dt
+    if (state.killStreakTimer <= 0) {
+      state.killStreak = 0
+      state.comboMul = 1
+    }
+  }
+  if (state.lives <= 5) {
+    state.lowLivesPulse = (state.lowLivesPulse + dt * 3) % (Math.PI * 2)
+  } else {
+    state.lowLivesPulse = 0
+  }
+  const extra = Math.max(0, state.routeTileCount - state.baselineRouteTiles)
+  if (extra > state.maxExtraRoute) state.maxExtraRoute = extra
   for (const f of state.floatTexts) {
     f.y += f.vy * dt
     f.vy *= Math.pow(0.92, dt * 60)
@@ -106,7 +124,10 @@ export function spawnLeakFloater(state: GameState, x: number, y: number, lives: 
 
 export function placementPop(state: GameState, x: number, y: number, color: string): void {
   burstParticles(state, x, y, color, 10, { speed: 55, kind: 'spark' })
-  for (let i = 0; i < 6; i++) {
+  const density = getSettings().particleDensity
+  if (density === 'off') return
+  const n = density === 'low' ? 3 : 6
+  for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2
     const sp = 15 + Math.random() * 25
     state.particles.push({
@@ -134,7 +155,10 @@ export function richDeathBurst(state: GameState, x: number, y: number, enemyType
   burstParticles(state, x, y, def.color, n, { speed: def.isBoss ? 95 : 70, kind: 'spark' })
   if (def.isBoss) {
     burstParticles(state, x, y, '#f1c40f', 14, { speed: 110, kind: 'spark' })
-    for (let i = 0; i < 8; i++) {
+    const density = getSettings().particleDensity
+    if (density === 'off') return
+    const n = density === 'low' ? 4 : 8
+    for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2
       state.particles.push({
         x,

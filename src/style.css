@@ -37,4 +37,15 @@ canvas {
   outline: none;
   touch-action: none;
   cursor: crosshair;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+@media (max-width: 900px) {
+  #app {
+    padding: 8px;
+  }
+  canvas {
+    border-radius: 4px;
+  }
 }

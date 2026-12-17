@@ -45,6 +45,7 @@ export interface HudHit {
     | 'pathB'
     | 'cancelChoice'
     | 'mute'
+    | 'settings'
   towerType?: TowerId
   path?: UpgradePath
 }
@@ -66,6 +67,10 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
   const muteX = w - 38
   if (x >= muteX && x <= muteX + 28 && y >= top + 4 && y <= top + 22) {
     return { kind: 'mute' }
+  }
+  const settingsX = w - 72
+  if (x >= settingsX && x <= settingsX + 28 && y >= top + 4 && y <= top + 22) {
+    return { kind: 'settings' }
   }
 
   if (y >= barTop && y <= barTop + slotH) {
@@ -164,7 +169,14 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
   ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
 
+  drawSettingsChip(ctx, w - 70, top + 5)
   drawMuteChip(ctx, w - 36, top + 5, state.audioMuted)
+  if (state.comboMul > 1) {
+    ctx.fillStyle = '#f39c12'
+    ctx.font = 'bold 11px system-ui, sans-serif'
+    ctx.textAlign = 'right'
+    ctx.fillText(`x${state.comboMul} streak ${state.killStreak}`, w - 80, top + 28)
+  }
 
   const pad = 10
   const barTop = top + pad + 28
@@ -350,6 +362,19 @@ function drawStatPill(
   ctx.font = 'bold 12px system-ui, sans-serif'
   ctx.textAlign = 'right'
   ctx.fillText(value, x + pw - 8, y + ph / 2)
+}
+
+function drawSettingsChip(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = '#1a2030'
+  ctx.strokeStyle = '#3a4558'
+  roundRect(ctx, x, y, 28, 18, 5)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#9aa3b5'
+  ctx.font = '10px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('⚙', x + 14, y + 10)
 }
 
 function drawMuteChip(ctx: CanvasRenderingContext2D, x: number, y: number, muted: boolean): void {

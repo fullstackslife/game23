@@ -1,5 +1,7 @@
 import { DIFFICULTIES } from '../content/difficulty'
 import { ENEMIES, scaledEnemy } from '../content/enemies'
+import { acquireParticle } from '../systems/particles'
+import { getSettings } from '../ui/settings'
 import { TOWERS } from '../content/towers'
 import { assignEnemyWaypoints, towerBlockSet } from '../systems/pathfind'
 import type {
@@ -140,27 +142,26 @@ export function burstParticles(
   count = 8,
   opts?: { speed?: number; kind?: Particle['kind'] },
 ): void {
+  const density = getSettings().particleDensity
+  if (density === 'off') return
+  const scale = density === 'low' ? 0.45 : 1
+  const n = Math.max(1, Math.round(count * scale))
   const baseSp = opts?.speed ?? 40 + Math.random() * 40
   const kind = opts?.kind ?? 'spark'
-  for (let i = 0; i < count; i++) {
-    const a = (Math.PI * 2 * i) / count + Math.random() * 0.5
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.5
     const sp = baseSp + Math.random() * (baseSp * 0.5)
-    const p: Particle = {
-      x,
-      y,
-      vx: Math.cos(a) * sp,
-      vy: Math.sin(a) * sp,
-      life: kind === 'smoke' ? 0.45 + Math.random() * 0.35 : 0.35 + Math.random() * 0.25,
-      maxLife: 0.6,
-      color: kind === 'smoke' && color.startsWith('rgba') ? color.replace(/[\d.]+\)$/, '0.55)') : color,
-      size: kind === 'smoke' ? 3 + Math.random() * 4 : 2 + Math.random() * 3,
-      kind,
-    }
+    const p = acquireParticle()
+    p.x = x
+    p.y = y
+    p.vx = Math.cos(a) * sp
+    p.vy = Math.sin(a) * sp
+    p.life = kind === 'smoke' ? 0.45 + Math.random() * 0.35 : 0.35 + Math.random() * 0.25
     p.maxLife = p.life
+    p.color =
+      kind === 'smoke' && color.startsWith('rgba') ? color.replace(/[\d.]+\)$/, '0.55)') : color
+    p.size = kind === 'smoke' ? 3 + Math.random() * 4 : 2 + Math.random() * 3
+    p.kind = kind
     state.particles.push(p)
-  }
-  const cap = 320
-  if (state.particles.length > cap) {
-    state.particles.splice(0, state.particles.length - cap)
   }
 }

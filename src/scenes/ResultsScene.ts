@@ -1,7 +1,9 @@
+import { DIFFICULTIES } from '../content/difficulty'
 import { MODES } from '../content/modes'
 import type { Scene, SceneContext, SceneData } from '../core/types'
 import { drawResults, resultsMenuButtonHit } from '../systems/render'
 import { getHighScore, saveHighScore } from '../ui/scores'
+import { ACHIEVEMENTS, loadUnlockedAchievements } from '../ui/achievements'
 
 export class ResultsScene implements Scene {
   id = 'results' as const
@@ -27,13 +29,17 @@ export class ResultsScene implements Scene {
   draw(): void {
     const mode = this.data.mode ?? 'classic'
     const modeName = MODES[mode].name
+    const diff = this.data.difficulty ? DIFFICULTIES[this.data.difficulty].name : ''
     drawResults(this.ctx.ctx, this.ctx.width, this.ctx.height, {
       won: this.data.result === 'won',
       score: this.data.score ?? 0,
       wave: this.data.wave ?? 0,
       highScore: this.highScore,
       isNewHigh: this.isNewHigh,
-      modeName,
+      modeName: diff ? `${modeName} · ${diff}` : modeName,
+      newAchievements: this.data.achievements ?? [],
+      unlockedCount: loadUnlockedAchievements().size,
+      totalAchievements: ACHIEVEMENTS.length,
     })
   }
 
@@ -42,6 +48,10 @@ export class ResultsScene implements Scene {
     if (resultsMenuButtonHit(x, y, this.ctx.width, this.ctx.height)) {
       this.ctx.goto('menu')
     }
+  }
+
+  onKeyDown(key: string): void {
+    if (key === 'Enter' || key === 'Escape' || key === ' ') this.ctx.goto('menu')
   }
 
   bind(context: SceneContext): void {

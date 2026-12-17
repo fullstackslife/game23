@@ -72,6 +72,19 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 - **Damage numbers** + **leak flash** when creeps reach OUT.
 - **Boss phases** — at ~66% / ~33% HP bosses speed up and harden (toasts + shake).
 
+### High-end systems
+
+1. **Undo (Z)** during BUILD — refunds last placements; stack clears when a wave starts.
+2. **Wave preview** — NEXT strip shows upcoming enemy types/counts while building.
+3. **Kill streak combo** — rapid kills raise score/gold up to **x2**; resets on leak/timeout.
+4. **Particle pooling** + density setting (high/low/off) for dense mazes.
+5. **Boss telegraph flash** on phase changes.
+6. **Settings (⚙ / O)** — volume, particles, colorblind path, route heatmap.
+7. **Responsive canvas** — scales to the viewport; touch-friendly drag-paint walls.
+8. **Drag-paint** — hold and drag to place multiple wall towers.
+9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, …).
+10. **Path heatmap** — red intensity along the forced route (toggle in Settings).
+
 ### Upgrade paths
 
 At **level 2**, every tower chooses **Path A** or **Path B** (e.g. Basic: Rapid vs Heavy, Sniper: Pierce vs Crit). **Level 3** is a final boost on that path.

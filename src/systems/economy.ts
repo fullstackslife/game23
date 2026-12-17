@@ -32,13 +32,18 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
     showPlacementToast(state, 'Blocks path')
     return false
   }
+  const beforeRoute = state.routeTileCount
   state.gold -= def.cost
   const tower = createTower(state, state.selectedTower, col, row, map)
   state.towers.push(tower)
+  state.placeUndoStack.push(tower.id)
+  if (state.placeUndoStack.length > 24) state.placeUndoStack.shift()
   recomputeRoute(state, map)
   placementPop(state, tower.x, tower.y, def.color)
   sfxPlace()
-  showToast(state, `${def.name} placed`, 'success', 0.9)
+  const gained = state.routeTileCount - beforeRoute
+  if (gained > 0) showToast(state, `${def.name} · Route +${gained}`, 'success', 1.1)
+  else showToast(state, `${def.name} placed`, 'success', 0.9)
   state.selectedTowerId = null
   state.upgradeChoiceTowerId = null
   advanceTutorial(state, 1)
@@ -47,6 +52,29 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
     advanceTutorial(state, 2)
   }
   return true
+}
+
+/** Undo last placement (BUILD preferred). Refunds gold and recomputes route. */
+export function undoLastPlacement(state: GameState, map: MapDef): boolean {
+  while (state.placeUndoStack.length) {
+    const id = state.placeUndoStack.pop()!
+    const idx = state.towers.findIndex((t) => t.id === id)
+    if (idx < 0) continue
+    const tower = state.towers[idx]!
+    const def = TOWERS[tower.type]
+    // Undo refunds the placement cost only — sell bonus applies to intentional sells.
+    const refund = def.cost
+    state.gold += refund
+    state.towers.splice(idx, 1)
+    if (state.selectedTowerId === id) state.selectedTowerId = null
+    if (state.upgradeChoiceTowerId === id) state.upgradeChoiceTowerId = null
+    recomputeRoute(state, map)
+    sellPuff(state, tower.x, tower.y)
+    showToast(state, `Undo +$${refund}`, 'info', 1.1)
+    return true
+  }
+  showToast(state, 'Nothing to undo', 'info', 0.9)
+  return false
 }
 
 export function beginUpgrade(state: GameState, towerId: number): boolean {
