@@ -224,7 +224,8 @@ export function enemyGlobalProgress(state: GameState, map: MapDef, e: EnemyInsta
 }
 
 /**
- * Rebuild each enemy's grid path from their current tile to exit.
+ * Rebuild each enemy's grid path from their current tile to their goal base.
+ * PvE: always spawn→exit. Duel: player units → AI base (exit); AI units → player base (spawn).
  * Flyers path with no tower blockers (above the maze). Ground units never snap onto
  * the global polyline through tower cells.
  */
@@ -232,6 +233,7 @@ export function assignEnemyWaypoints(
   e: EnemyInstance,
   map: MapDef,
   blocked: Set<string>,
+  duel = false,
 ): void {
   const ends = findSpawnExit(map)
   if (!ends) {
@@ -243,8 +245,9 @@ export function assignEnemyWaypoints(
   const flying = !!ENEMIES[e.type].traits?.flying
   const effectiveBlocked = flying ? emptyBlockSet() : blocked
 
+  const goal = duel && e.owner === 'ai' ? ends.spawn : ends.exit
   const start = worldToCell(map, e.x, e.y)
-  const cells = findPathFromCell(map, effectiveBlocked, start, ends.exit)
+  const cells = findPathFromCell(map, effectiveBlocked, start, goal)
   if (
     !cells ||
     cells.length < 2 ||
@@ -266,12 +269,19 @@ export function assignEnemyWaypoints(
   e.pathIndex = snapPathIndex(e.waypoints, e.x, e.y, map.tileSize)
 }
 
+/** Threat score for targeting — farther along personal path = higher priority. */
+export function enemyThreatProgress(e: EnemyInstance): number {
+  if (e.waypoints.length < 2) return e.pathIndex
+  return e.pathIndex + 0.01 * (e.id % 100)
+}
+
 export function retargetEnemiesOnPath(state: GameState, map: MapDef): void {
   if (state.routePath.length < 2) return
   const blocked = towerBlockSet(state)
+  const duel = state.mode === 'duel'
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
-    assignEnemyWaypoints(e, map, blocked)
+    assignEnemyWaypoints(e, map, blocked, duel)
   }
 }
 

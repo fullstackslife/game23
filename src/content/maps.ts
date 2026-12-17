@@ -72,6 +72,19 @@ function buildGauntlet(): TileType[] {
   return tiles
 }
 
+/**
+ * Duel Arena — blank mirrored field. Left = player base (IN), right = AI base (OUT).
+ * Players build mazes on their half and dispatch troops toward the opposite base.
+ */
+function buildDuelArena(): TileType[] {
+  const tiles = blankField()
+  portals(tiles)
+  return tiles
+}
+
+/** Midline column — player builds left of this, AI builds on/at or right of this. */
+export const DUEL_MID_COL = Math.floor(COLS / 2)
+
 export const MAPS: Record<string, MapDef> = {
   openYard: {
     id: 'openYard',
@@ -97,6 +110,14 @@ export const MAPS: Record<string, MapDef> = {
     tileSize: TILE,
     tiles: buildGauntlet(),
   },
+  duelArena: {
+    id: 'duelArena',
+    name: 'Duel Arena',
+    cols: COLS,
+    rows: ROWS,
+    tileSize: TILE,
+    tiles: buildDuelArena(),
+  },
 }
 
 export const DEFAULT_MAP_ID = 'openYard'
@@ -105,6 +126,7 @@ export const MAP_FOR_MODE: Record<ModeId, string> = {
   classic: 'openYard',
   survival: 'citadel',
   bossRush: 'gauntlet',
+  duel: 'duelArena',
 }
 
 export function tileAt(map: MapDef, col: number, row: number): TileType | null {

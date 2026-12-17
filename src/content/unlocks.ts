@@ -18,10 +18,24 @@ const CLASSIC_UNLOCK_AT: Partial<Record<TowerId, number>> = {
 
 const SURVIVAL_START: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'poison', 'flame']
 const BOSS_START: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'support', 'poison', 'flame', 'flak']
+const DUEL_START: TowerId[] = [
+  'basic',
+  'slow',
+  'splash',
+  'sniper',
+  'flame',
+  'poison',
+  'flak',
+  'multishot',
+  'support',
+  'bomb',
+  'laser',
+]
 
 export function startingUnlockedTowers(mode: ModeId): TowerId[] {
   if (mode === 'survival') return [...SURVIVAL_START]
   if (mode === 'bossRush') return [...BOSS_START]
+  if (mode === 'duel') return [...DUEL_START]
   return TOWER_ORDER.filter((id) => (CLASSIC_UNLOCK_AT[id] ?? 99) === 0)
 }
 

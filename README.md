@@ -1,6 +1,6 @@
 # Lane Defense
 
-Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Three modes: Classic, Survival, and Boss Rush. High scores persist in `localStorage`.
+Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Four modes: Classic, Survival, Boss Rush, and **Duel** (mirrored maze vs AI). High scores persist in `localStorage`.
 
 **Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
 
@@ -52,7 +52,9 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | Input | Action |
 |-------|--------|
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
-| Click mode card or `1`–`3` | Start that mode |
+| Click mode card or `1`–`4` | Start that mode (4 = Duel vs AI) |
+| `T` / `R` (Duel) | Towers / Troops HUD panel |
+| `1`–`9` then click Send / `Enter` (Duel) | Dispatch selected troop |
 | Click build tile | Place selected tower |
 | Click tower | Select for upgrade/sell |
 | `1`–`9` (+HUD scroll) | Tower type (locked slots unlock over Classic waves) |
@@ -109,6 +111,10 @@ Enemies follow the **shortest walkable route** from the green **IN** spawn to th
 You **cannot place a tower** that would fully seal spawn from exit (placement shows **Blocks path** and a red ghost). A **green path preview** appears on valid placements so you can see how the route will bend.
 
 **Flying units** (Flyer, Drone, Skimmer) path **above the maze** — they ignore tower blockers, take a more direct air route, and still get a speed bonus. Seal the ground path without Flak and they will sail over your walls.
+
+## Duel (vs AI)
+
+Mirrored blank arena: **you build on the left half**, the AI on the right. Both sides place towers and **dispatch ground/flying troops** from their base. Units march toward the opposite base; leaks damage that base’s HP. First base to **0** loses. Passive income ticks during the bout; switch HUD with **T** (towers) / **R** (troops).
 
 **Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison, Flame, Bomb, Flak) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend (**+10%** during **BUILD** phases) so you can reshuffle between waves.
 

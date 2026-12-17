@@ -28,6 +28,15 @@ import { updateJuice } from '../systems/juice'
 import { chokePressure, isBuildPhase } from '../systems/mazing'
 import { updateParticles } from '../systems/particles'
 import { updatePathing } from '../systems/pathing'
+import { updateAiOpponent } from '../systems/aiOpponent'
+import {
+  isDuel,
+  selectTroop,
+  setHudPanel,
+  tryDispatchTroop,
+  updateDuelEconomy,
+  updateDuelPrep,
+} from '../systems/duel'
 import {
   applySettingsHit,
   drawGame,
@@ -41,6 +50,7 @@ import {
 import { hitTestHud, isInHud, screenToTile } from '../ui/hud'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
+import { TROOP_ORDER } from '../content/troops'
 
 export class GameScene implements Scene {
   id = 'game' as const
@@ -74,8 +84,14 @@ export class GameScene implements Scene {
     if (this.state.phase !== 'won' && this.state.phase !== 'lost' && !this.state.paused) {
       const step = dt * this.state.speed
       this.state.elapsed += step
-      updateBetweenWaves(this.state, MODES[this.state.mode], step)
-      updateWaves(this.state, this.map, MODES[this.state.mode], step)
+      if (isDuel(this.state)) {
+        updateDuelPrep(this.state, step)
+        updateDuelEconomy(this.state, step)
+        updateAiOpponent(this.state, this.map, step)
+      } else {
+        updateBetweenWaves(this.state, MODES[this.state.mode], step)
+        updateWaves(this.state, this.map, MODES[this.state.mode], step)
+      }
       updatePathing(this.state, this.map, step)
       updateCombat(this.state, this.map, step)
       updateParticles(this.state, step)
@@ -169,15 +185,35 @@ export class GameScene implements Scene {
         this.lastPaintKey = ''
         return
       }
-      if (hudHit.kind === 'towerType' && hudHit.towerType) {
+      if (hudHit.kind === 'panelTowers') {
+        setHudPanel(this.state, 'towers')
+      } else if (hudHit.kind === 'panelTroops') {
+        setHudPanel(this.state, 'troops')
+      } else if (hudHit.kind === 'towerType' && hudHit.towerType) {
         selectBuildTower(this.state, hudHit.towerType)
+      } else if (hudHit.kind === 'troopType' && hudHit.troopType) {
+        selectTroop(this.state, hudHit.troopType)
+        tryDispatchTroop(this.state, this.map, 'player', hudHit.troopType)
+      } else if (hudHit.kind === 'dispatch' && this.state.selectedTroop) {
+        tryDispatchTroop(this.state, this.map, 'player', this.state.selectedTroop)
       } else if (hudHit.kind === 'scrollLeft') {
-        this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
+        if (this.state.hudPanel === 'troops') {
+          this.state.hudTroopScroll = Math.max(0, this.state.hudTroopScroll - 1)
+        } else {
+          this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
+        }
       } else if (hudHit.kind === 'scrollRight') {
-        this.state.hudTowerScroll = Math.min(
-          Math.max(0, TOWER_ORDER.length - 5),
-          this.state.hudTowerScroll + 1,
-        )
+        if (this.state.hudPanel === 'troops') {
+          this.state.hudTroopScroll = Math.min(
+            Math.max(0, TROOP_ORDER.length - 5),
+            this.state.hudTroopScroll + 1,
+          )
+        } else {
+          this.state.hudTowerScroll = Math.min(
+            Math.max(0, TOWER_ORDER.length - 5),
+            this.state.hudTowerScroll + 1,
+          )
+        }
       } else if (hudHit.kind === 'pathA' && hudHit.path && this.state.upgradeChoiceTowerId != null) {
         applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, hudHit.path)
       } else if (hudHit.kind === 'pathB' && hudHit.path && this.state.upgradeChoiceTowerId != null) {
@@ -197,13 +233,20 @@ export class GameScene implements Scene {
     const { col, row } = screenToTile(this.map, x, y)
     const tower = this.state.towers.find((t) => t.col === col && t.row === row)
     if (tower) {
+      if (isDuel(this.state) && tower.owner !== 'player') return
       this.state.selectedTowerId = tower.id
       this.state.selectedTower = null
+      this.state.selectedTroop = null
+      this.state.hudPanel = 'towers'
       this.paintDragging = false
       return
     }
 
-    if (this.state.selectedTower && canBuild(this.map, col, row, occupiedSet(this.state))) {
+    if (
+      this.state.hudPanel !== 'troops' &&
+      this.state.selectedTower &&
+      canBuild(this.map, col, row, occupiedSet(this.state))
+    ) {
       tryPlaceTower(this.state, this.map, col, row)
       this.paintDragging = true
       this.lastPaintKey = `${col},${row}`
@@ -220,13 +263,22 @@ export class GameScene implements Scene {
 
   onWheel(deltaY: number, _x: number, y: number): void {
     if (!isInHud(y, this.map)) return
+    const troops = isDuel(this.state) && this.state.hudPanel === 'troops'
     if (deltaY > 0) {
-      this.state.hudTowerScroll = Math.min(
-        Math.max(0, TOWER_ORDER.length - 5),
-        this.state.hudTowerScroll + 1,
-      )
+      if (troops) {
+        this.state.hudTroopScroll = Math.min(
+          Math.max(0, TROOP_ORDER.length - 5),
+          this.state.hudTroopScroll + 1,
+        )
+      } else {
+        this.state.hudTowerScroll = Math.min(
+          Math.max(0, TOWER_ORDER.length - 5),
+          this.state.hudTowerScroll + 1,
+        )
+      }
     } else if (deltaY < 0) {
-      this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
+      if (troops) this.state.hudTroopScroll = Math.max(0, this.state.hudTroopScroll - 1)
+      else this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
     }
   }
 
@@ -291,10 +343,34 @@ export class GameScene implements Scene {
       if (this.state.selectedTowerId != null) trySellTower(this.state, this.map, this.state.selectedTowerId)
       return
     }
+    if (isDuel(this.state)) {
+      if (key === 't' || key === 'T') {
+        setHudPanel(this.state, 'towers')
+        return
+      }
+      if (key === 'r' || key === 'R') {
+        setHudPanel(this.state, 'troops')
+        return
+      }
+      if ((key === 'Enter' || key === 'd' || key === 'D') && this.state.selectedTroop) {
+        tryDispatchTroop(this.state, this.map, 'player', this.state.selectedTroop)
+        return
+      }
+    }
     const num = parseInt(key, 10)
-    if (num >= 1 && num <= TOWER_ORDER.length) {
-      selectBuildTower(this.state, TOWER_ORDER[num - 1])
-      return
+    if (num >= 1 && num <= 9) {
+      if (isDuel(this.state) && this.state.hudPanel === 'troops') {
+        const troop = TROOP_ORDER[num - 1]
+        if (troop) {
+          selectTroop(this.state, troop)
+          tryDispatchTroop(this.state, this.map, 'player', troop)
+        }
+        return
+      }
+      if (num <= TOWER_ORDER.length) {
+        selectBuildTower(this.state, TOWER_ORDER[num - 1])
+        return
+      }
     }
     if (this.state.upgradeChoiceTowerId != null) {
       if (key === 'a' || key === 'A') applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, 'a')

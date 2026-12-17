@@ -1,8 +1,11 @@
 import { DIFFICULTIES } from '../content/difficulty'
 import { MODES } from '../content/modes'
+import { TROOP_ORDER, TROOPS, troopCost } from '../content/troops'
+import { ENEMIES } from '../content/enemies'
 import { isTowerUnlocked } from '../content/unlocks'
 import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
 import { sellValueFor } from '../systems/economy'
+import { isDuel } from '../systems/duel'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
@@ -37,6 +40,10 @@ export function screenToTile(map: MapDef, x: number, y: number): { col: number; 
 export interface HudHit {
   kind:
     | 'towerType'
+    | 'troopType'
+    | 'dispatch'
+    | 'panelTowers'
+    | 'panelTroops'
     | 'upgrade'
     | 'sell'
     | 'scrollLeft'
@@ -47,6 +54,7 @@ export interface HudHit {
     | 'mute'
     | 'settings'
   towerType?: TowerId
+  troopType?: import('../core/types').EnemyId
   path?: UpgradePath
 }
 
@@ -63,6 +71,7 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
   const pad = 10
   const barTop = top + pad + 28
   const slotH = 44
+  const duel = isDuel(state)
 
   const muteX = w - 38
   if (x >= muteX && x <= muteX + 28 && y >= top + 4 && y <= top + 22) {
@@ -73,17 +82,39 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     return { kind: 'settings' }
   }
 
+  if (duel) {
+    const tabY = top + 4
+    if (y >= tabY && y <= tabY + 20) {
+      if (x >= 8 && x <= 78) return { kind: 'panelTowers' }
+      if (x >= 84 && x <= 154) return { kind: 'panelTroops' }
+    }
+  }
+
   if (y >= barTop && y <= barTop + slotH) {
     if (x >= pad && x <= pad + 22) return { kind: 'scrollLeft' }
     const listStart = pad + 26
     const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
     if (x >= listStart + listW + 4 && x <= listStart + listW + 26) return { kind: 'scrollRight' }
-    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
-      const idx = state.hudTowerScroll + i
-      if (idx >= TOWER_ORDER.length) break
-      const sx = listStart + i * (SLOT_W + SLOT_GAP)
-      if (x >= sx && x <= sx + SLOT_W) {
-        return { kind: 'towerType', towerType: TOWER_ORDER[idx] }
+
+    if (duel && state.hudPanel === 'troops') {
+      for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+        const idx = state.hudTroopScroll + i
+        if (idx >= TROOP_ORDER.length) break
+        const sx = listStart + i * (SLOT_W + SLOT_GAP)
+        if (x >= sx && x <= sx + SLOT_W) {
+          return { kind: 'troopType', troopType: TROOP_ORDER[idx] }
+        }
+      }
+      const sendX = listStart + listW + 34
+      if (x >= sendX && x <= sendX + 72) return { kind: 'dispatch' }
+    } else {
+      for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+        const idx = state.hudTowerScroll + i
+        if (idx >= TOWER_ORDER.length) break
+        const sx = listStart + i * (SLOT_W + SLOT_GAP)
+        if (x >= sx && x <= sx + SLOT_W) {
+          return { kind: 'towerType', towerType: TOWER_ORDER[idx] }
+        }
       }
     }
   }
@@ -146,18 +177,29 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.lineTo(w, top)
   ctx.stroke()
 
-  const waveLabel = mode.endless
-    ? `Wave ${state.wave + 1}`
-    : `Wave ${Math.min(state.wave + 1, mode.waves.length)}/${mode.waves.length}`
-  drawStatPill(ctx, 8, top + 4, 'Gold', String(state.gold), '#f1c40f', '#2a2410')
-  drawStatPill(ctx, 118, top + 4, 'Lives', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#2ecc71', '#1a2820')
-  drawStatPill(ctx, 218, top + 4, 'Wave', waveLabel.replace('Wave ', ''), '#5dade2', '#142028')
-  drawStatPill(ctx, 328, top + 4, 'Score', String(state.score), '#c5cad6', '#1c1e28')
-  const extra = extraPathTiles(state)
-  const routeVal = extra > 0 ? `${state.routeTileCount} (+${extra})` : `${state.routeTileCount}`
-  drawStatPill(ctx, 438, top + 4, 'Route', routeVal, extra > 0 ? '#2ecc71' : '#8b93a8', '#172018')
-  const diff = DIFFICULTIES[state.difficulty]
-  drawStatPill(ctx, 568, top + 4, 'Diff', diff.name, '#b8a0e8', '#221830')
+  const duel = isDuel(state)
+  if (duel) {
+    drawStatPill(ctx, 160, top + 4, 'You', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#5dade2', '#142028')
+    drawStatPill(ctx, 250, top + 4, 'AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810')
+    drawStatPill(ctx, 340, top + 4, 'Gold', String(state.gold), '#f1c40f', '#2a2410')
+    drawStatPill(ctx, 450, top + 4, 'AI$', String(state.aiGold), '#bdc3c7', '#1c1e28')
+    drawStatPill(ctx, 560, top + 4, 'Score', String(state.score), '#c5cad6', '#1c1e28')
+    drawPanelTab(ctx, 8, top + 4, 66, 18, 'Towers', state.hudPanel === 'towers')
+    drawPanelTab(ctx, 78, top + 4, 66, 18, 'Troops', state.hudPanel === 'troops')
+  } else {
+    const waveLabel = mode.endless
+      ? `Wave ${state.wave + 1}`
+      : `Wave ${Math.min(state.wave + 1, mode.waves.length)}/${mode.waves.length}`
+    drawStatPill(ctx, 8, top + 4, 'Gold', String(state.gold), '#f1c40f', '#2a2410')
+    drawStatPill(ctx, 118, top + 4, 'Lives', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#2ecc71', '#1a2820')
+    drawStatPill(ctx, 218, top + 4, 'Wave', waveLabel.replace('Wave ', ''), '#5dade2', '#142028')
+    drawStatPill(ctx, 328, top + 4, 'Score', String(state.score), '#c5cad6', '#1c1e28')
+    const extra = extraPathTiles(state)
+    const routeVal = extra > 0 ? `${state.routeTileCount} (+${extra})` : `${state.routeTileCount}`
+    drawStatPill(ctx, 438, top + 4, 'Route', routeVal, extra > 0 ? '#2ecc71' : '#8b93a8', '#172018')
+    const diff = DIFFICULTIES[state.difficulty]
+    drawStatPill(ctx, 568, top + 4, 'Diff', diff.name, '#b8a0e8', '#221830')
+  }
 
   ctx.fillStyle = '#6a738a'
   ctx.font = '11px system-ui, sans-serif'
@@ -165,7 +207,10 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.textBaseline = 'top'
   const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
   const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
-  ctx.fillText(`${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`, 678, top + 10)
+  const hint = duel
+    ? `${map.name}${phaseSuffix} · T/R panels · 1–9`
+    : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
+  ctx.fillText(hint, duel ? 670 : 678, top + 10)
   ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
   ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
 
@@ -182,35 +227,72 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   const barTop = top + pad + 28
   const slotH = 44
   const listStart = pad + 26
+  const showingTroops = duel && state.hudPanel === 'troops'
+  const scroll = showingTroops ? state.hudTroopScroll : state.hudTowerScroll
+  const orderLen = showingTroops ? TROOP_ORDER.length : TOWER_ORDER.length
+  const maxScroll = Math.max(0, orderLen - VISIBLE_TOWER_SLOTS)
 
-  drawBtn(ctx, pad, barTop + 8, 20, 28, '‹', state.hudTowerScroll > 0)
-  const maxScroll = Math.max(0, TOWER_ORDER.length - VISIBLE_TOWER_SLOTS)
-  drawBtn(ctx, listStart + VISIBLE_TOWER_SLOTS * (SLOT_W + SLOT_GAP) + 4, barTop + 8, 20, 28, '›', state.hudTowerScroll < maxScroll)
+  drawBtn(ctx, pad, barTop + 8, 20, 28, '‹', scroll > 0)
+  drawBtn(ctx, listStart + VISIBLE_TOWER_SLOTS * (SLOT_W + SLOT_GAP) + 4, barTop + 8, 20, 28, '›', scroll < maxScroll)
 
-  for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
-    const idx = state.hudTowerScroll + i
-    if (idx >= TOWER_ORDER.length) break
-    const id = TOWER_ORDER[idx]
-    const def = TOWERS[id]
-    const unlocked = isTowerUnlocked(state.unlockedTowers, id)
-    const sx = listStart + i * (SLOT_W + SLOT_GAP)
-    const selected = unlocked && state.selectedTower === id && state.selectedTowerId == null
-    ctx.fillStyle = !unlocked ? '#12151c' : selected ? '#2d3a52' : '#1a1f2e'
-    ctx.strokeStyle = !unlocked ? '#2a2e38' : selected ? def.color : '#3a4256'
-    ctx.lineWidth = selected ? 2 : 1
-    roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
-    ctx.fill()
-    ctx.stroke()
-    ctx.globalAlpha = unlocked ? 1 : 0.35
-    drawTowerIcon(ctx, id, sx + 14, barTop + slotH / 2, 18, def.color, def.accentColor)
-    ctx.globalAlpha = 1
-    ctx.fillStyle = unlocked ? '#c5cad6' : '#5a6278'
-    ctx.font = '10px system-ui, sans-serif'
-    ctx.textAlign = 'left'
-    ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
-    ctx.fillText(unlocked ? def.name.slice(0, 6) : 'Locked', sx + 26, barTop + 18)
-    ctx.fillStyle = !unlocked ? '#5a6278' : state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
-    ctx.fillText(unlocked ? `$${def.cost}` : '—', sx + 26, barTop + 30)
+  if (showingTroops) {
+    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+      const idx = state.hudTroopScroll + i
+      if (idx >= TROOP_ORDER.length) break
+      const id = TROOP_ORDER[idx]!
+      const troop = TROOPS[idx] ?? TROOPS.find((t) => t.id === id)!
+      const cost = troopCost(id)
+      const sx = listStart + i * (SLOT_W + SLOT_GAP)
+      const selected = state.selectedTroop === id
+      const canAfford = state.gold >= cost && state.playerDispatchCd <= 0
+      ctx.fillStyle = selected ? '#2d3a52' : '#1a1f2e'
+      ctx.strokeStyle = selected ? ENEMIES[id].color : '#3a4256'
+      ctx.lineWidth = selected ? 2 : 1
+      roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = ENEMIES[id].color
+      ctx.beginPath()
+      ctx.arc(sx + 14, barTop + slotH / 2, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#c5cad6'
+      ctx.font = '10px system-ui, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
+      ctx.fillText(troop.name.slice(0, 6), sx + 26, barTop + 18)
+      ctx.fillStyle = canAfford ? '#9aa3b5' : '#e74c3c'
+      ctx.fillText(`$${cost}`, sx + 26, barTop + 30)
+    }
+    const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
+    const sendX = listStart + listW + 34
+    const canSend = !!state.selectedTroop && state.gold >= troopCost(state.selectedTroop) && state.playerDispatchCd <= 0
+    drawBtn(ctx, sendX, barTop + 2, 72, 40, 'Send', canSend && state.phase === 'playing')
+  } else {
+    for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
+      const idx = state.hudTowerScroll + i
+      if (idx >= TOWER_ORDER.length) break
+      const id = TOWER_ORDER[idx]
+      const def = TOWERS[id]
+      const unlocked = isTowerUnlocked(state.unlockedTowers, id)
+      const sx = listStart + i * (SLOT_W + SLOT_GAP)
+      const selected = unlocked && state.selectedTower === id && state.selectedTowerId == null
+      ctx.fillStyle = !unlocked ? '#12151c' : selected ? '#2d3a52' : '#1a1f2e'
+      ctx.strokeStyle = !unlocked ? '#2a2e38' : selected ? def.color : '#3a4256'
+      ctx.lineWidth = selected ? 2 : 1
+      roundRect(ctx, sx, barTop, SLOT_W, slotH, 6)
+      ctx.fill()
+      ctx.stroke()
+      ctx.globalAlpha = unlocked ? 1 : 0.35
+      drawTowerIcon(ctx, id, sx + 14, barTop + slotH / 2, 18, def.color, def.accentColor)
+      ctx.globalAlpha = 1
+      ctx.fillStyle = unlocked ? '#c5cad6' : '#5a6278'
+      ctx.font = '10px system-ui, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(`${idx + 1}`, sx + 26, barTop + 6)
+      ctx.fillText(unlocked ? def.name.slice(0, 6) : 'Locked', sx + 26, barTop + 18)
+      ctx.fillStyle = !unlocked ? '#5a6278' : state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
+      ctx.fillText(unlocked ? `$${def.cost}` : '—', sx + 26, barTop + 30)
+    }
   }
 
   if (state.selectedTowerId != null) {
@@ -300,12 +382,20 @@ function drawPauseOverlay(ctx: CanvasRenderingContext2D, w: number, top: number)
 function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number, state: GameState): void {
   ctx.fillStyle = 'rgba(0,0,0,0.4)'
   ctx.fillRect(0, 0, w, top)
-  ctx.fillStyle = '#5dade2'
-  ctx.font = 'bold 22px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#2ecc71'
   ctx.font = 'bold 28px system-ui, sans-serif'
+  if (isDuel(state)) {
+    ctx.fillText('PREP', w / 2, top / 2 - 22)
+    ctx.fillStyle = '#9b59b6'
+    ctx.font = 'bold 20px system-ui, sans-serif'
+    ctx.fillText(`Bout starts in ${state.waveTimer.toFixed(1)}s`, w / 2, top / 2 + 4)
+    ctx.fillStyle = '#9aa3b5'
+    ctx.font = '13px system-ui, sans-serif'
+    ctx.fillText('Build on your half (left) · switch to Troops to dispatch', w / 2, top / 2 + 28)
+    return
+  }
   ctx.fillText('BUILD', w / 2, top / 2 - 22)
   ctx.fillStyle = '#5dade2'
   ctx.font = 'bold 20px system-ui, sans-serif'
@@ -431,6 +521,28 @@ function drawBtn(
   ctx.stroke()
   ctx.fillStyle = enabled ? '#e8eaef' : '#666'
   ctx.font = '11px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, x + w / 2, y + h / 2)
+}
+
+function drawPanelTab(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  active: boolean,
+): void {
+  ctx.fillStyle = active ? '#2d3a52' : '#151a24'
+  ctx.strokeStyle = active ? '#5dade2' : '#333a4d'
+  ctx.lineWidth = active ? 2 : 1
+  roundRect(ctx, x, y, w, h, 5)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = active ? '#e8eaef' : '#8b93a8'
+  ctx.font = 'bold 10px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(label, x + w / 2, y + h / 2)

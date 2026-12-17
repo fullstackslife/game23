@@ -12,10 +12,23 @@ import {
   spawnScoreFloater,
   showToast,
 } from './juice'
-import { enemyGlobalProgress } from './pathfind'
+import { enemyGlobalProgress, enemyThreatProgress } from './pathfind'
 import { BOSS_PATH_BONUS_CHUNK, chokePressure } from './mazing'
 import { enemiesInRange, nearestEnemyInRange } from './pathing'
-import type { DamageType, EnemyInstance, GameState, MapDef, TowerInstance } from '../core/types'
+import type {
+  DamageType,
+  EnemyInstance,
+  GameState,
+  MapDef,
+  SideId,
+  TowerId,
+  TowerInstance,
+} from '../core/types'
+import { addSideGold, isDuel, oppositeSide } from './duel'
+
+function hostileEnemies(state: GameState, owner: SideId): EnemyInstance[] {
+  return state.enemies.filter((e) => e.hp > 0 && e.owner !== owner)
+}
 
 export function updateCombat(state: GameState, map: MapDef, dt: number): void {
   tickPoisonAndDeaths(state, map, dt)
@@ -36,8 +49,7 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     }
 
     if (stats.isAuraSlow && tower.level >= 2) {
-      for (const e of state.enemies) {
-        if (e.hp <= 0) continue
+      for (const e of hostileEnemies(state, tower.owner)) {
         if (!canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying)) continue
         if (Math.hypot(e.x - tower.x, e.y - tower.y) <= stats.range) {
           e.slowFactor = Math.min(e.slowFactor, stats.slowFactor)
@@ -56,7 +68,7 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
 
     const damage = stats.damage * buff.damageMul
     const fireRate = stats.fireRate * buff.fireRateMul
-    const targets = pickTargets(state, map, state.enemies, tower, stats.range, stats.shots)
+    const targets = pickTargets(state, map, hostileEnemies(state, tower.owner), tower, stats.range, stats.shots)
     if (targets.length === 0) continue
 
     for (const target of targets) {
@@ -127,6 +139,7 @@ function computeSupportBuffs(state: GameState): Map<number, { damageMul: number;
     const r = stats.buffRadius
     for (const other of state.towers) {
       if (other.id === tower.id) continue
+      if (other.owner !== tower.owner) continue
       if (TOWERS[other.type].kind === 'support') continue
       if (Math.hypot(other.x - tower.x, other.y - tower.y) > r) continue
       const cur = buffs.get(other.id) ?? { damageMul: 1, fireRateMul: 1 }
@@ -150,10 +163,14 @@ function pickTargets(
   const inRange = enemiesInRange(enemies, tower.x, tower.y, range).filter((e) =>
     canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
-  inRange.sort(
-    (a, b) =>
-      enemyGlobalProgress(state, map, b) - enemyGlobalProgress(state, map, a) || a.id - b.id,
-  )
+  if (isDuel(state)) {
+    inRange.sort((a, b) => enemyThreatProgress(b) - enemyThreatProgress(a) || a.id - b.id)
+  } else {
+    inRange.sort(
+      (a, b) =>
+        enemyGlobalProgress(state, map, b) - enemyGlobalProgress(state, map, a) || a.id - b.id,
+    )
+  }
   return inRange.slice(0, count)
 }
 
@@ -171,8 +188,8 @@ function fireLaser(
   const width = stats.beamWidth || 5
   const dmg = stats.damage * (buff?.damageMul ?? 1) * dt * fireRate
 
-  const inCone = enemiesInRange(state.enemies, tower.x, tower.y, range).filter((e) =>
-    canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
+  const inCone = enemiesInRange(hostileEnemies(state, tower.owner), tower.x, tower.y, range).filter(
+    (e) => canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
   if (inCone.length === 0) {
     tower.laserTargetId = null
@@ -180,9 +197,10 @@ function fireLaser(
   }
   let primary = inCone[0]
   for (const e of inCone) {
-    if (enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)) {
-      primary = e
-    }
+    const better = isDuel(state)
+      ? enemyThreatProgress(e) > enemyThreatProgress(primary)
+      : enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)
+    if (better) primary = e
   }
   tower.laserTargetId = primary.id
   if (dmg > 0.5) tower.muzzleFlash = 0.08
@@ -218,7 +236,7 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
           p.piercedIds.push(target.id)
           const next = nearestEnemyInRange(
             state.enemies.filter((e) => {
-              if (p.piercedIds.includes(e.id) || e.hp <= 0) return false
+              if (p.piercedIds.includes(e.id) || e.hp <= 0 || e.owner === p.owner) return false
               const flying = !!ENEMIES[e.type].traits?.flying
               return canTargetEnemy(TOWERS[p.sourceTower].targeting, flying)
             }),
@@ -245,6 +263,7 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
     if (p.alive && !target) {
       for (const e of state.enemies) {
         if (e.hp <= 0) continue
+        if (e.owner === p.owner) continue
         if (p.pierce && p.piercedIds.includes(e.id)) continue
         const flying = !!ENEMIES[e.type].traits?.flying
         if (!canTargetEnemy(TOWERS[p.sourceTower].targeting, flying)) continue
@@ -279,7 +298,8 @@ function resolveProjectileHit(
     critChance: number
     critMul: number
     damageType: DamageType
-    sourceTower: import('../core/types').TowerId
+    sourceTower: TowerId
+    owner: SideId
   },
   hx: number,
   hy: number,
@@ -287,7 +307,7 @@ function resolveProjectileHit(
   applyHitAt(state, map, p, hx, hy)
   if (p.clusterRadius > 0) {
     for (const e of state.enemies) {
-      if (e.hp <= 0) continue
+      if (e.hp <= 0 || e.owner === p.owner) continue
       const flying = !!ENEMIES[e.type].traits?.flying
       if (!canTargetEnemy(TOWERS[p.sourceTower].targeting, flying)) continue
       const d = Math.hypot(e.x - hx, e.y - hy)
@@ -329,7 +349,8 @@ function applyHitAt(
     critChance: number
     critMul: number
     damageType: DamageType
-    sourceTower: import('../core/types').TowerId
+    sourceTower: TowerId
+    owner: SideId
   },
   hx: number,
   hy: number,
@@ -337,7 +358,7 @@ function applyHitAt(
   const radius = p.splashRadius > 0 ? p.splashRadius : 0
   const targeting = TOWERS[p.sourceTower].targeting
   for (const e of state.enemies) {
-    if (e.hp <= 0) continue
+    if (e.hp <= 0 || e.owner === p.owner) continue
     const flying = !!ENEMIES[e.type].traits?.flying
     if (!canTargetEnemy(targeting, flying)) continue
     const d = Math.hypot(e.x - hx, e.y - hy)
@@ -365,7 +386,7 @@ function applyHitAt(
 
   if (p.poisonDps > 0 && radius <= 0 && def_id_poison_plague(p)) {
     for (const e of state.enemies) {
-      if (e.hp <= 0) continue
+      if (e.hp <= 0 || e.owner === p.owner) continue
       if (Math.hypot(e.x - hx, e.y - hy) > 28) continue
       e.poisonDps = Math.max(e.poisonDps, p.poisonDps * 0.6)
       e.poisonUntil = Math.max(e.poisonUntil, state.elapsed + p.poisonDuration * 0.8)
@@ -456,6 +477,15 @@ function tickBossPhases(state: GameState, e: EnemyInstance): void {
 
 function rewardKill(state: GameState, e: EnemyInstance): void {
   const def = ENEMIES[e.type]
+  const rewardSide = oppositeSide(e.owner)
+  if (rewardSide !== 'player') {
+    // AI towers killed a player troop (duel): bank gold only, no player combo/score.
+    addSideGold(state, rewardSide, e.gold)
+    richDeathBurst(state, e.x, e.y, e.type)
+    if (!isAudioMuted()) sfxKill()
+    return
+  }
+
   // Combo: kills within 1.2s stack; score/gold up to x2
   if (state.killStreakTimer > 0) state.killStreak += 1
   else state.killStreak = 1
@@ -466,11 +496,11 @@ function rewardKill(state: GameState, e: EnemyInstance): void {
 
   const mul = state.comboMul
   const goldGain = Math.floor(e.gold * mul)
-  state.gold += goldGain
+  addSideGold(state, rewardSide, goldGain)
   let bonusGold = 0
   if (def.isBoss && state.mode === 'bossRush' && state.routeTileCount > state.baselineRouteTiles) {
     bonusGold = BOSS_PATH_BONUS_CHUNK
-    state.gold += bonusGold
+    addSideGold(state, rewardSide, bonusGold)
     showToast(state, `Boss maze chunk +$${bonusGold}`, 'success', 1.4)
   }
   const points = Math.floor((e.gold * 10 + (def.isBoss ? 500 : 0)) * mul)
@@ -511,6 +541,7 @@ function spawnSplits(state: GameState, map: MapDef, e: EnemyInstance): void {
       state.mode,
       endless,
       { x: e.x + Math.cos(ang) * 8, y: e.y + Math.sin(ang) * 8 },
+      e.owner,
     )
     state.enemies.push(child)
   }

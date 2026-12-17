@@ -29,11 +29,14 @@ export function extraPathTiles(state: GameState): number {
 }
 
 export function isDefendPhase(state: GameState): boolean {
+  if (state.mode === 'duel') return state.phase === 'playing'
   return state.waveActive && state.phase === 'playing'
 }
 
 export function isBuildPhase(state: GameState): boolean {
   if (state.phase === 'won' || state.phase === 'lost') return false
+  // Duel allows continuous building (maze while fighting).
+  if (state.mode === 'duel') return true
   return !state.waveActive
 }
 
@@ -80,6 +83,7 @@ export function chokePressure(
   const r2 = range * range
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
+    if (e.owner === tower.owner) continue
     const dx = e.x - tower.x
     const dy = e.y - tower.y
     if (dx * dx + dy * dy > r2) continue

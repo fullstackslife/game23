@@ -8,6 +8,7 @@ import {
 } from './pathfind'
 import { runnerSpeedMul } from './mazing'
 import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
+import { damageBase, isDuel, oppositeSide } from './duel'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
@@ -37,7 +38,7 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       const nextCell = worldToCell(map, target.x, target.y)
       // Ground units repath if a tower blocks the next cell; flyers ignore towers.
       if (!flying && blocked.has(cellKey(nextCell.col, nextCell.row))) {
-        assignEnemyWaypoints(e, map, blocked)
+        assignEnemyWaypoints(e, map, blocked, isDuel(state))
         break
       }
       let dx = target.x - e.x
@@ -84,19 +85,30 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     if (e.pathIndex >= path.length - 1) {
       const leak =
         e.type === 'boss' ? 3 : e.type === 'breacher' || def.traits?.breacher ? 2 : 1
-      state.lives -= leak
-      state.leakedThisRun = true
-      state.killStreak = 0
-      state.comboMul = 1
-      state.killStreakTimer = 0
-      triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
-      spawnLeakFloater(state, e.x, e.y, leak)
-      showToast(state, `Leak −${leak} life`, 'error', 1.2)
-      e.hp = 0
-      if (state.lives <= 0) {
-        state.lives = 0
-        state.phase = 'lost'
+      const targetBase = isDuel(state) ? oppositeSide(e.owner) : 'player'
+      if (targetBase === 'player') {
+        state.leakedThisRun = true
+        state.killStreak = 0
+        state.comboMul = 1
+        state.killStreakTimer = 0
       }
+      if (isDuel(state)) {
+        damageBase(state, targetBase, leak)
+        triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
+        spawnLeakFloater(state, e.x, e.y, leak)
+        const label = targetBase === 'player' ? 'Your base' : 'AI base'
+        showToast(state, `${label} −${leak}`, targetBase === 'player' ? 'error' : 'success', 1.2)
+      } else {
+        state.lives -= leak
+        triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
+        spawnLeakFloater(state, e.x, e.y, leak)
+        showToast(state, `Leak −${leak} life`, 'error', 1.2)
+        if (state.lives <= 0) {
+          state.lives = 0
+          state.phase = 'lost'
+        }
+      }
+      e.hp = 0
     }
 
     if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt)
@@ -122,6 +134,7 @@ function updateEnemyBehaviors(state: GameState, dt: number): void {
         const amount = def.traits.healAmount ?? 5
         for (const ally of state.enemies) {
           if (ally.id === e.id || ally.hp <= 0) continue
+          if (ally.owner !== e.owner) continue
           if (Math.hypot(ally.x - e.x, ally.y - e.y) <= r) {
             ally.hp = Math.min(ally.maxHp, ally.hp + amount)
           }
