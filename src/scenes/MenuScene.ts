@@ -1,4 +1,5 @@
 import { DIFFICULTY_ORDER } from '../content/difficulty'
+import { CLASSIC_MAP_IDS } from '../content/maps'
 import { MODE_ORDER } from '../content/modes'
 import type { DifficultyId, ModeId, Scene, SceneContext, SceneData } from '../core/types'
 import {
@@ -6,10 +7,30 @@ import {
   menuAchievementStripHit,
   menuDifficultyHitTest,
   menuHitTest,
+  menuMapPickerHitTest,
   type MenuMeta,
 } from '../systems/render'
 import { loadUnlockedAchievements } from '../ui/achievements'
 import { getHighScore } from '../ui/scores'
+
+const CLASSIC_MAP_KEY = 'game23-classic-map-v1'
+
+function loadClassicMapIndex(): number {
+  try {
+    const idx = CLASSIC_MAP_IDS.indexOf(localStorage.getItem(CLASSIC_MAP_KEY) ?? '')
+    return idx >= 0 ? idx : 0
+  } catch {
+    return 0
+  }
+}
+
+function saveClassicMapIndex(idx: number): void {
+  try {
+    localStorage.setItem(CLASSIC_MAP_KEY, CLASSIC_MAP_IDS[idx]!)
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export class MenuScene implements Scene {
   id = 'menu' as const
@@ -18,6 +39,8 @@ export class MenuScene implements Scene {
   private difficulty: DifficultyId = 'normal'
   private hoverDiff = -1
   private meta: MenuMeta = { bests: {}, unlocked: new Set(), galleryOpen: false, hoverStrip: false }
+  private classicMapIdx = loadClassicMapIndex()
+  private hoverMapPicker = false
 
   enter(_data?: SceneData): void {
     void _data
@@ -34,7 +57,11 @@ export class MenuScene implements Scene {
 
   draw(): void {
     const { ctx, width, height } = this.ctx
-    drawMenu(ctx, width, height, this.hover, this.difficulty, this.hoverDiff, this.meta)
+    drawMenu(ctx, width, height, this.hover, this.difficulty, this.hoverDiff, {
+      ...this.meta,
+      classicMapId: CLASSIC_MAP_IDS[this.classicMapIdx]!,
+      hoverMapPicker: this.hoverMapPicker,
+    })
   }
 
   private refreshBests(): void {
@@ -54,6 +81,7 @@ export class MenuScene implements Scene {
     this.hover = menuHitTest(x, y, width) ?? -1
     this.hoverDiff = menuDifficultyHitTest(x, y, width) ?? -1
     this.meta.hoverStrip = menuAchievementStripHit(x, y, width, height)
+    this.hoverMapPicker = menuMapPickerHitTest(x, y, width) != null
   }
 
   onPointerDown(x: number, y: number, _button: number): void {
@@ -70,6 +98,11 @@ export class MenuScene implements Scene {
       this.hoverDiff = -1
       return
     }
+    const mapHit = menuMapPickerHitTest(x, y, width)
+    if (mapHit != null) {
+      this.cycleClassicMap(mapHit)
+      return
+    }
     const diffHit = menuDifficultyHitTest(x, y, width)
     if (diffHit != null) {
       this.setDifficulty(DIFFICULTY_ORDER[diffHit]!)
@@ -78,7 +111,7 @@ export class MenuScene implements Scene {
     const hit = menuHitTest(x, y, width)
     if (hit == null) return
     const mode = MODE_ORDER[hit]
-    if (mode) this.ctx.goto('game', { mode, difficulty: this.difficulty })
+    if (mode) this.start(mode)
   }
 
   onKeyDown(key: string): void {
@@ -104,11 +137,26 @@ export class MenuScene implements Scene {
       this.setDifficulty('hard')
       return
     }
+    if (key === '[' || key === ']') {
+      this.cycleClassicMap(key === '[' ? -1 : 1)
+      return
+    }
     const num = parseInt(key, 10)
     if (num >= 1 && num <= MODE_ORDER.length) {
       const mode = MODE_ORDER[num - 1]
-      if (mode) this.ctx.goto('game', { mode, difficulty: this.difficulty })
+      if (mode) this.start(mode)
     }
+  }
+
+  private cycleClassicMap(dir: -1 | 1): void {
+    const n = CLASSIC_MAP_IDS.length
+    this.classicMapIdx = (this.classicMapIdx + dir + n) % n
+    saveClassicMapIndex(this.classicMapIdx)
+  }
+
+  private start(mode: ModeId): void {
+    const mapId = mode === 'classic' ? CLASSIC_MAP_IDS[this.classicMapIdx] : undefined
+    this.ctx.goto('game', { mode, difficulty: this.difficulty, mapId })
   }
 
   bind(context: SceneContext): void {

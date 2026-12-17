@@ -54,6 +54,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
 | Click mode card or `1`–`5` | Start that mode (4 = Duel, 5 = Capture the Flag) |
 | `A` or achievement strip (menu) | Open / close the achievement gallery |
+| `[` / `]` or click the map pill on the Classic card (menu) | Cycle the Classic map (remembered between visits) |
 | `T` / `R` (Duel / CTF) | Towers / Troops HUD panel |
 | Tap troop slot / `1`–`9` (Duel / CTF Troops panel) | Select that troop (does **not** send it) |
 | **Send** button / `Enter` / `D` (Duel / CTF) | Dispatch the selected troop |
@@ -158,11 +159,15 @@ The Duel / CTF opponent is heuristic and scales with difficulty:
 
 | Mode | Map |
 |------|-----|
-| Classic | Open Yard — wide open arena |
+| Classic (default) | Training Ground — open field, central rock splits north/south lanes |
+| Classic (alt) | Crossroads — four corner blocks + centre pillar leave a plus-shaped cross; double chokes around the pillar |
+| Classic (alt) | Switchback — three staggered ridges pre-bend the route into an S; build inside each bend |
 | Survival | Citadel — central rock, longer detours |
 | Boss Rush | Gauntlet — pillar corners, choke plays |
 | Duel | Duel Arena — blank mirrored halves |
 | Capture the Flag | Flag Field — mid pylon, mirrored flag run |
+
+Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF always use their fixed map from `MAP_FOR_MODE`.
 
 ## Structure
 

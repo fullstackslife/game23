@@ -402,6 +402,8 @@ export interface SceneContext {
 export interface SceneData {
   mode?: ModeId
   difficulty?: DifficultyId
+  /** Classic-only map pick; other modes ignore it and use `MAP_FOR_MODE`. */
+  mapId?: string
   result?: 'won' | 'lost'
   score?: number
   wave?: number
