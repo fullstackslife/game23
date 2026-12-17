@@ -369,3 +369,9 @@ export function needsPathChoice(level: number): boolean {
 export function damageTypeLabel(id: TowerId): string {
   return TOWERS[id].damageType
 }
+
+/** Structural hit points for Duel siege / tower fire. Scales with cost and level. */
+export function towerMaxHp(def: TowerDef, level: number): number {
+  const upgradePad = (level - 1) * (def.upgradeCost * 0.55 + 28)
+  return Math.max(60, Math.round(def.cost * 2.6 + 48 + upgradePad))
+}

@@ -35,6 +35,7 @@ export function updateJuice(state: GameState, dt: number): void {
   state.floatTexts = state.floatTexts.filter((f) => f.life > 0)
   for (const t of state.towers) {
     if (t.muzzleFlash > 0) t.muzzleFlash = Math.max(0, t.muzzleFlash - dt)
+    if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt)
   }
 }
 

@@ -25,6 +25,14 @@ import type {
   TowerInstance,
 } from '../core/types'
 import { addSideGold, isDuel, oppositeSide } from './duel'
+import {
+  applySplashToTowers,
+  dealTowerDamage,
+  hostileTowers,
+  pickTowerTargets,
+  TOWER_HIT_RADIUS,
+  towerVsTowerDamage,
+} from './siege'
 
 function hostileEnemies(state: GameState, owner: SideId): EnemyInstance[] {
   return state.enemies.filter((e) => e.hp > 0 && e.owner !== owner)
@@ -68,10 +76,23 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
 
     const damage = stats.damage * buff.damageMul
     const fireRate = stats.fireRate * buff.fireRateMul
-    const targets = pickTargets(state, map, hostileEnemies(state, tower.owner), tower, stats.range, stats.shots)
-    if (targets.length === 0) continue
+    const troopTargets = pickTargets(
+      state,
+      map,
+      hostileEnemies(state, tower.owner),
+      tower,
+      stats.range,
+      stats.shots,
+    )
+    // Prefer troops; if the lane is clear, duel towers may suppress enemy structures.
+    const canSiegeStructures = isDuel(state) && canTargetEnemy(def.targeting, false)
+    const structureTargets =
+      troopTargets.length === 0 && canSiegeStructures
+        ? pickTowerTargets(state, tower, stats.range, stats.shots)
+        : []
+    if (troopTargets.length === 0 && structureTargets.length === 0) continue
 
-    for (const target of targets) {
+    for (const target of troopTargets) {
       state.projectiles.push(
         createProjectile(
           state,
@@ -91,6 +112,31 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
             clusterRadius: stats.clusterRadius,
             critChance: stats.critChance,
             critMul: stats.critMul,
+          },
+        ),
+      )
+    }
+    for (const target of structureTargets) {
+      state.projectiles.push(
+        createProjectile(
+          state,
+          tower,
+          target,
+          damage,
+          stats.splashRadius,
+          1,
+          0,
+          def.projectileSpeed,
+          {
+            poisonDps: 0,
+            poisonDuration: 0,
+            burnDps: 0,
+            burnDuration: 0,
+            pierce: false,
+            clusterRadius: stats.clusterRadius,
+            critChance: stats.critChance,
+            critMul: stats.critMul,
+            targetIsTower: true,
           },
         ),
       )
@@ -191,40 +237,78 @@ function fireLaser(
   const inCone = enemiesInRange(hostileEnemies(state, tower.owner), tower.x, tower.y, range).filter(
     (e) => canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
-  if (inCone.length === 0) {
-    tower.laserTargetId = null
+  if (inCone.length > 0) {
+    let primary = inCone[0]
+    for (const e of inCone) {
+      const better = isDuel(state)
+        ? enemyThreatProgress(e) > enemyThreatProgress(primary)
+        : enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)
+      if (better) primary = e
+    }
+    tower.laserTargetId = primary.id
+    tower.laserTargetTowerId = null
+    if (dmg > 0.5) tower.muzzleFlash = 0.08
+
+    for (const e of inCone) {
+      const d = Math.hypot(e.x - tower.x, e.y - tower.y)
+      const lineDist = perpendicularDist(e, tower.x, tower.y, primary.x, primary.y)
+      if (d <= range && lineDist <= width + e.radius) {
+        dealDamage(state, map, e, dmg, def.damageType, def.color, 0, 1, 0, 0, 0, 2, 0, 0)
+      }
+    }
     return
   }
-  let primary = inCone[0]
-  for (const e of inCone) {
-    const better = isDuel(state)
-      ? enemyThreatProgress(e) > enemyThreatProgress(primary)
-      : enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)
-    if (better) primary = e
-  }
-  tower.laserTargetId = primary.id
-  if (dmg > 0.5) tower.muzzleFlash = 0.08
 
-  for (const e of inCone) {
-    const d = Math.hypot(e.x - tower.x, e.y - tower.y)
-    const lineDist = perpendicularDist(e, tower.x, tower.y, primary.x, primary.y)
-    if (d <= range && lineDist <= width + e.radius) {
-      dealDamage(state, map, e, dmg, def.damageType, def.color, 0, 1, 0, 0, 0, 2, 0, 0)
+  // No troops — beam enemy towers in Duel (ground targets only).
+  tower.laserTargetId = null
+  if (!isDuel(state) || !canTargetEnemy(def.targeting, false)) {
+    tower.laserTargetTowerId = null
+    return
+  }
+  const structCone = hostileTowers(state, tower.owner).filter(
+    (t) => Math.hypot(t.x - tower.x, t.y - tower.y) <= range,
+  )
+  if (structCone.length === 0) {
+    tower.laserTargetTowerId = null
+    return
+  }
+  let primaryTower = structCone[0]!
+  for (const t of structCone) {
+    if (Math.hypot(t.x - tower.x, t.y - tower.y) < Math.hypot(primaryTower.x - tower.x, primaryTower.y - tower.y)) {
+      primaryTower = t
+    }
+  }
+  tower.laserTargetTowerId = primaryTower.id
+  if (dmg > 0.5) tower.muzzleFlash = 0.08
+  for (const t of structCone) {
+    const d = Math.hypot(t.x - tower.x, t.y - tower.y)
+    const lineDist = perpendicularDist(t, tower.x, tower.y, primaryTower.x, primaryTower.y)
+    if (d <= range && lineDist <= width + TOWER_HIT_RADIUS) {
+      dealTowerDamage(state, map, t, towerVsTowerDamage(dmg), def.color, tower.owner)
     }
   }
 }
 
-function perpendicularDist(e: EnemyInstance, x1: number, y1: number, x2: number, y2: number): number {
+function perpendicularDist(
+  point: { x: number; y: number },
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
   const dx = x2 - x1
   const dy = y2 - y1
   const len = Math.hypot(dx, dy) || 1
-  return Math.abs(dy * e.x - dx * e.y + x2 * y1 - y2 * x1) / len
+  return Math.abs(dy * point.x - dx * point.y + x2 * y1 - y2 * x1) / len
 }
 
 function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
   for (const p of state.projectiles) {
     if (!p.alive) continue
     const target = p.targetId != null ? state.enemies.find((e) => e.id === p.targetId) : null
+    const towerTarget =
+      p.targetTowerId != null ? state.towers.find((t) => t.id === p.targetTowerId) : null
+
     if (target && target.hp > 0) {
       const dx = target.x - p.x
       const dy = target.y - p.y
@@ -254,13 +338,27 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
       const spd = Math.hypot(p.vx, p.vy)
       p.vx = (dx / dist) * spd
       p.vy = (dy / dist) * spd
+    } else if (towerTarget && towerTarget.hp > 0) {
+      const dx = towerTarget.x - p.x
+      const dy = towerTarget.y - p.y
+      const dist = Math.hypot(dx, dy)
+      const step = Math.hypot(p.vx, p.vy) * dt
+      if (dist <= step + TOWER_HIT_RADIUS) {
+        resolveProjectileHit(state, map, p, towerTarget.x, towerTarget.y)
+        p.alive = false
+        continue
+      }
+      const spd = Math.hypot(p.vx, p.vy)
+      p.vx = (dx / dist) * spd
+      p.vy = (dy / dist) * spd
     }
+
     p.x += p.vx * dt
     p.y += p.vy * dt
 
     if (p.x < -40 || p.y < -40 || p.x > 2000 || p.y > 2000) p.alive = false
 
-    if (p.alive && !target) {
+    if (p.alive && !target && !towerTarget) {
       for (const e of state.enemies) {
         if (e.hp <= 0) continue
         if (e.owner === p.owner) continue
@@ -272,6 +370,15 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
           if (p.pierce && !p.piercedIds.includes(e.id)) {
             p.piercedIds.push(e.id)
           } else {
+            p.alive = false
+            break
+          }
+        }
+      }
+      if (p.alive && isDuel(state) && canTargetEnemy(TOWERS[p.sourceTower].targeting, false)) {
+        for (const t of hostileTowers(state, p.owner)) {
+          if (Math.hypot(t.x - p.x, t.y - p.y) <= TOWER_HIT_RADIUS + 4) {
+            resolveProjectileHit(state, map, p, t.x, t.y)
             p.alive = false
             break
           }
@@ -383,6 +490,20 @@ function applyHitAt(
     )
   }
   if (radius > 0) burstParticles(state, hx, hy, p.color, 6)
+
+  // Duel: splash / direct hits also crack enemy structures (ground-eligible only — no Flak).
+  if (canTargetEnemy(targeting, false)) {
+    applySplashToTowers(
+      state,
+      map,
+      p.owner,
+      hx,
+      hy,
+      p.damage,
+      radius,
+      p.color,
+    )
+  }
 
   if (p.poisonDps > 0 && radius <= 0 && def_id_poison_plague(p)) {
     for (const e of state.enemies) {

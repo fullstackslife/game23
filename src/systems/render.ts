@@ -599,12 +599,26 @@ function drawSupportAuras(ctx: CanvasRenderingContext2D, state: GameState): void
 
 function drawLaserBeams(ctx: CanvasRenderingContext2D, state: GameState): void {
   for (const tower of state.towers) {
-    if (TOWERS[tower.type].kind !== 'laser' || tower.laserTargetId == null) continue
-    const target = state.enemies.find((e) => e.id === tower.laserTargetId && e.hp > 0)
-    if (!target) continue
+    if (TOWERS[tower.type].kind !== 'laser') continue
+    let tx: number | null = null
+    let ty: number | null = null
+    if (tower.laserTargetId != null) {
+      const target = state.enemies.find((e) => e.id === tower.laserTargetId && e.hp > 0)
+      if (target) {
+        tx = target.x
+        ty = target.y
+      }
+    } else if (tower.laserTargetTowerId != null) {
+      const target = state.towers.find((t) => t.id === tower.laserTargetTowerId && t.hp > 0)
+      if (target) {
+        tx = target.x
+        ty = target.y
+      }
+    }
+    if (tx == null || ty == null) continue
     const def = TOWERS[tower.type]
     const stats = towerStats(def, tower.level, tower.upgradePath)
-    drawLaserBeam(ctx, tower.x, tower.y, target.x, target.y, def.color, def.accentColor, stats.beamWidth)
+    drawLaserBeam(ctx, tower.x, tower.y, tx, ty, def.color, def.accentColor, stats.beamWidth)
   }
 }
 
@@ -647,6 +661,12 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
       idleBob,
       muzzleFlash,
     })
+    if (tower.hitFlash > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.22)'
+      ctx.beginPath()
+      ctx.arc(tower.x, tower.y, size * 0.42, 0, Math.PI * 2)
+      ctx.fill()
+    }
 
     if (tower.level > 1 && tower.upgradePath == null) {
       ctx.fillStyle = '#0d0f14'
@@ -662,6 +682,17 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
       ctx.stroke()
       ctx.fillStyle = '#e8eaef'
       ctx.fillText(String(tower.level), tower.x, ly + 0.5)
+    }
+
+    // Duel: show structure HP once chipped (or always when selected).
+    if (state.mode === 'duel' && tower.maxHp > 0 && (tower.hp < tower.maxHp || selected)) {
+      const barW = size * 1.15
+      const barH = 3.5
+      const bx = tower.x - barW / 2
+      const by = tower.y - size * 0.62
+      const frac = Math.max(0, tower.hp / tower.maxHp)
+      const fill = tower.owner === 'player' ? '#5dade2' : '#e67e22'
+      drawHealthBar(ctx, bx, by, barW, barH, frac, fill, '#1a1a1a')
     }
 
     if (selected) {
@@ -750,16 +781,34 @@ function towerAimAngle(
       targetX = laserT.x
       targetY = laserT.y
     }
+  } else if (tower.laserTargetTowerId != null) {
+    const laserTower = state.towers.find((t) => t.id === tower.laserTargetTowerId && t.hp > 0)
+    if (laserTower) {
+      targetX = laserTower.x
+      targetY = laserTower.y
+    }
   }
   if (targetX == null) {
     let best = range * range
     for (const e of state.enemies) {
-      if (e.hp <= 0) continue
+      if (e.hp <= 0 || e.owner === tower.owner) continue
       const d2 = (e.x - tower.x) ** 2 + (e.y - tower.y) ** 2
       if (d2 <= best) {
         best = d2
         targetX = e.x
         targetY = e.y
+      }
+    }
+  }
+  if (targetX == null && state.mode === 'duel') {
+    let best = range * range
+    for (const t of state.towers) {
+      if (t.hp <= 0 || t.owner === tower.owner) continue
+      const d2 = (t.x - tower.x) ** 2 + (t.y - tower.y) ** 2
+      if (d2 <= best) {
+        best = d2
+        targetX = t.x
+        targetY = t.y
       }
     }
   }

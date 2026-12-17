@@ -9,9 +9,11 @@ import {
 import { runnerSpeedMul } from './mazing'
 import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
 import { damageBase, isDuel, oppositeSide } from './duel'
+import { siegeSpeedMul, updateTroopSiege } from './siege'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
+  updateTroopSiege(state, map, dt)
   const blocked = towerBlockSet(state)
 
   for (const e of state.enemies) {
@@ -30,7 +32,8 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     const runnerMul = def.traits?.runner
       ? runnerSpeedMul(e.waypoints.length, state.baselineRouteTiles)
       : 1
-    const speed = e.speed * slowMul * flyBoost * runnerMul
+    const siegeMul = siegeSpeedMul(e, state.elapsed)
+    const speed = e.speed * slowMul * flyBoost * runnerMul * siegeMul
     let remaining = speed * dt
 
     while (remaining > 0 && e.pathIndex < path.length - 1) {

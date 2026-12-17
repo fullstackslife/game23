@@ -247,6 +247,13 @@ export function assignEnemyWaypoints(
 
   const goal = duel && e.owner === 'ai' ? ends.spawn : ends.exit
   const start = worldToCell(map, e.x, e.y)
+  // Already on the goal tile (common after a siege repath mid-arrival) — mark arrived.
+  if (start.col === goal.col && start.row === goal.row) {
+    const c = tileCenter(map, goal.col, goal.row)
+    e.waypoints = [c, c]
+    e.pathIndex = 1
+    return
+  }
   const cells = findPathFromCell(map, effectiveBlocked, start, goal)
   if (
     !cells ||
