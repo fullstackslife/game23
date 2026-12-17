@@ -491,17 +491,19 @@ function applyHitAt(
   }
   if (radius > 0) burstParticles(state, hx, hy, p.color, 6)
 
-  // Duel: splash / direct hits also crack enemy structures.
-  applySplashToTowers(
-    state,
-    map,
-    p.owner,
-    hx,
-    hy,
-    p.damage,
-    radius,
-    p.color,
-  )
+  // Duel: splash / direct hits also crack enemy structures (ground-eligible only — no Flak).
+  if (canTargetEnemy(targeting, false)) {
+    applySplashToTowers(
+      state,
+      map,
+      p.owner,
+      hx,
+      hy,
+      p.damage,
+      radius,
+      p.color,
+    )
+  }
 
   if (p.poisonDps > 0 && radius <= 0 && def_id_poison_plague(p)) {
     for (const e of state.enemies) {

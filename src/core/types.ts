@@ -194,6 +194,8 @@ export interface EnemyInstance {
   waypoints: Vec2[]
   slowUntil: number
   slowFactor: number
+  /** Duel: linger while chewing on a tower (independent of frost slow). */
+  siegeUntil: number
   gold: number
   radius: number
   hitFlash: number

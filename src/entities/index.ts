@@ -85,6 +85,7 @@ export function createEnemy(
     waypoints: [],
     slowUntil: 0,
     slowFactor: 1,
+    siegeUntil: 0,
     gold: def.gold,
     radius: def.radius,
     hitFlash: 0,

@@ -14,7 +14,7 @@ import { sfxPlace, sfxSell } from './audio'
 import { placementPop, sellPuff, showToast } from './juice'
 import { sellRefundMultiplier } from './mazing'
 import { canBuildOnSide, isDuel } from './duel'
-import { refreshTowerHpForLevel } from './siege'
+import { cancelProjectilesTargetingTower, refreshTowerHpForLevel } from './siege'
 
 export function occupiedSet(state: GameState): Set<string> {
   return towerBlockSet(state)
@@ -74,6 +74,7 @@ export function undoLastPlacement(state: GameState, map: MapDef): boolean {
     state.towers.splice(idx, 1)
     if (state.selectedTowerId === id) state.selectedTowerId = null
     if (state.upgradeChoiceTowerId === id) state.upgradeChoiceTowerId = null
+    cancelProjectilesTargetingTower(state, id)
     recomputeRoute(state, map)
     sellPuff(state, tower.x, tower.y)
     showToast(state, `Undo +$${refund}`, 'info', 1.1)
@@ -153,6 +154,7 @@ export function trySellTower(state: GameState, map: MapDef, towerId: number): bo
   state.towers.splice(idx, 1)
   if (state.selectedTowerId === towerId) state.selectedTowerId = null
   if (state.upgradeChoiceTowerId === towerId) state.upgradeChoiceTowerId = null
+  cancelProjectilesTargetingTower(state, towerId)
   recomputeRoute(state, map)
   return true
 }
