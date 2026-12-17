@@ -1,6 +1,7 @@
 import { MODES } from '../content/modes'
 import { TOWERS, towerStats } from '../content/towers'
 import { ENEMIES } from '../content/enemies'
+import { BOSS_TUNING } from '../content/bosses'
 import { burstParticles, createEnemy, createProjectile } from '../entities'
 import { isAudioMuted, sfxKill, sfxShoot } from './audio'
 import { canTargetEnemy, resolveDamage } from './damage'
@@ -17,6 +18,7 @@ import { BOSS_PATH_BONUS_CHUNK, chokePressure } from './mazing'
 import { enemiesInRange, nearestEnemyInRange } from './pathing'
 import type {
   DamageType,
+  EnemyId,
   EnemyInstance,
   GameState,
   MapDef,
@@ -170,17 +172,19 @@ export function tickPoisonAndDeaths(state: GameState, map: MapDef, dt: number): 
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
     if (state.elapsed < e.poisonUntil && e.poisonDps > 0) {
-      const dmg = resolveDamage(e.poisonDps * dt, e.type, 'toxin')
+      const dmg = resolveDamage(e.poisonDps * dt, e.type, 'toxin') * shieldScale(state, e)
       e.hp -= dmg
       if (e.hp <= 0) {
         handleEnemyDeath(state, map, e)
         continue
       }
+      tickBossPhases(state, map, e)
     }
     if (state.elapsed < e.burnUntil && e.burnDps > 0) {
-      const dmg = resolveDamage(e.burnDps * dt, e.type, 'fire')
+      const dmg = resolveDamage(e.burnDps * dt, e.type, 'fire') * shieldScale(state, e)
       e.hp -= dmg
       if (e.hp <= 0) handleEnemyDeath(state, map, e)
+      else tickBossPhases(state, map, e)
     }
   }
 }
@@ -575,6 +579,7 @@ function dealDamage(
     damage *= critMul
     crit = true
   }
+  damage *= shieldScale(state, e)
 
   if (e.armor > 0) {
     const toArmor = Math.min(e.armor, damage * 0.65)
@@ -585,7 +590,7 @@ function dealDamage(
   e.hp -= damage
   e.hitFlash = 0.12
   spawnDamageFloater(state, e.x, e.y - e.radius, damage, crit)
-  tickBossPhases(state, e)
+  tickBossPhases(state, map, e)
   if (slowFactor < 1) {
     const resist = ENEMIES[e.type].traits?.slowResist ?? 0
     const applied = 1 - (1 - slowFactor) * (1 - resist)
@@ -604,28 +609,65 @@ function dealDamage(
   if (e.hp <= 0) handleEnemyDeath(state, map, e)
 }
 
-function tickBossPhases(state: GameState, e: EnemyInstance): void {
+/** Bulwark shield multiplier for incoming damage (1 when no shield is up). */
+function shieldScale(state: GameState, e: EnemyInstance): number {
+  return state.elapsed < e.shieldUntil ? e.shieldMul : 1
+}
+
+function tickBossPhases(state: GameState, map: MapDef, e: EnemyInstance): void {
   const def = ENEMIES[e.type]
   if (!def.isBoss || e.hp <= 0) return
+  const tuning = BOSS_TUNING[state.difficulty]
   const ratio = e.hp / e.maxHp
   if (e.bossPhase < 1 && ratio <= 0.66) {
     e.bossPhase = 1
-    e.speed *= 1.18
+    e.speed *= 1.12
     e.armor = Math.max(e.armor, e.maxArmor * 0.5 + 12)
     e.maxArmor = Math.max(e.maxArmor, e.armor)
+    spawnBossAdds(state, map, e, tuning.addType, tuning.addCount)
     addScreenShake(state, 3.5)
     state.bossFlash = 0.7
-    showToast(state, 'Boss phase II — speeding up!', 'error', 2)
+    showToast(state, `Boss phase II — Brood Call! +${tuning.addCount} adds`, 'error', 2)
   } else if (e.bossPhase < 2 && ratio <= 0.33) {
     e.bossPhase = 2
-    e.speed *= 1.22
+    e.speed *= 1.15
     e.armor = Math.max(e.armor, e.maxArmor * 0.75 + 20)
     e.maxArmor = Math.max(e.maxArmor, e.armor)
     e.radius *= 1.08
+    e.shieldMul = tuning.shieldMul
+    e.shieldUntil = state.elapsed + tuning.shieldDuration
+    e.mendTimer = tuning.shieldDuration + tuning.mendInterval * 0.5
+    e.mendPulsesLeft = tuning.mendPulses
+    burstParticles(state, e.x, e.y, '#85c1e9', 14, { speed: 70, kind: 'spark' })
     addScreenShake(state, 5)
     state.bossFlash = 0.9
-    showToast(state, 'Boss phase III — enraged!', 'error', 2.4)
+    showToast(state, 'Boss phase III — Bulwark shield, then Mend!', 'error', 2.4)
   }
+}
+
+function spawnBossAdds(
+  state: GameState,
+  map: MapDef,
+  boss: EnemyInstance,
+  type: EnemyId,
+  count: number,
+): void {
+  const endless = !!MODES[state.mode].endless
+  for (let i = 0; i < count; i++) {
+    const ang = (Math.PI * 2 * i) / count + Math.PI / 4
+    const add = createEnemy(
+      state,
+      type,
+      map,
+      state.wave + 1,
+      state.mode,
+      endless,
+      { x: boss.x + Math.cos(ang) * 10, y: boss.y + Math.sin(ang) * 10 },
+      boss.owner,
+    )
+    state.enemies.push(add)
+  }
+  burstParticles(state, boss.x, boss.y, ENEMIES[type].color, 10, { speed: 80, kind: 'spark' })
 }
 
 function rewardKill(state: GameState, e: EnemyInstance): void {

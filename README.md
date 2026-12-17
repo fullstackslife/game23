@@ -81,7 +81,9 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 - **Tower unlocks** (Classic) — start with Basic/Slow/Splash; Flame/Flak/Bomb and others unlock as waves clear.
 - **Damage types** — towers deal bullet / explosive / fire / frost / energy / toxin / flak; enemies resist or melt to specific channels.
 - **Damage numbers** + **leak flash** when creeps reach OUT.
-- **Boss phases** — at ~66% / ~33% HP bosses speed up and harden (toasts + shake).
+- **Boss phases** — at ~66% / ~33% HP bosses speed up, harden, and use abilities (toasts + shake):
+  - **Phase II · Brood Call** — spawns adds around the boss (Easy 2 Swarm · Normal 3 Swarm · Hard 3 Grunt).
+  - **Phase III · Bulwark** — a pale-blue shield cuts incoming damage (Easy −40% for 2.2s · Normal −55% for 2.8s · Hard −65% for 3.2s), then **Mend** pulses heal the boss (3–5% max HP, capped at 40–45%) and nearby allies (Easy 2 pulses · Normal/Hard 3). Tuning lives in `src/content/bosses.ts`.
 
 ### High-end systems
 

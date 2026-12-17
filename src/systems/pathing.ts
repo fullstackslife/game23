@@ -1,5 +1,7 @@
+import { BOSS_TUNING } from '../content/bosses'
 import { ENEMIES } from '../content/enemies'
 import type { EnemyInstance, GameState, MapDef } from '../core/types'
+import { burstParticles } from '../entities'
 import {
   assignEnemyWaypoints,
   cellKey,
@@ -7,7 +9,7 @@ import {
   worldToCell,
 } from './pathfind'
 import { runnerSpeedMul } from './mazing'
-import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
+import { addScreenShake, spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
 import { damageBase, isCtf, isDuel, isVersus, oppositeSide } from './duel'
 import { dropFlagFromEnemy } from './ctf'
 import { siegeSpeedMul, updateTroopSiege } from './siege'
@@ -168,7 +170,45 @@ function updateEnemyBehaviors(state: GameState, dt: number): void {
         }
       }
     }
+
+    if (def.isBoss && e.mendPulsesLeft > 0) {
+      e.mendTimer -= dt
+      if (e.mendTimer <= 0) bossMendPulse(state, e)
+    }
   }
+}
+
+function bossMendPulse(state: GameState, boss: EnemyInstance): void {
+  const t = BOSS_TUNING[state.difficulty]
+  boss.mendPulsesLeft -= 1
+  boss.mendTimer = t.mendInterval
+  const cap = boss.maxHp * t.mendCapFrac
+  const healed = Math.max(0, Math.min(boss.maxHp * t.mendFrac, cap - boss.hp))
+  boss.hp += healed
+  let allies = 0
+  for (const ally of state.enemies) {
+    if (ally === boss || ally.hp <= 0 || ally.owner !== boss.owner) continue
+    if (ENEMIES[ally.type].isBoss) continue
+    if (Math.hypot(ally.x - boss.x, ally.y - boss.y) > t.mendRadius) continue
+    ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * t.mendAllyFrac)
+    allies += 1
+  }
+  burstParticles(state, boss.x, boss.y, '#2ecc71', 16, { speed: 90, kind: 'spark' })
+  if (healed >= 1) {
+    state.floatTexts.push({
+      x: boss.x,
+      y: boss.y - boss.radius - 18,
+      text: `+${Math.round(healed)}`,
+      vy: -40,
+      life: 0.9,
+      maxLife: 0.9,
+      color: '#2ecc71',
+      scale: 1.15,
+    })
+  }
+  addScreenShake(state, 2)
+  state.bossFlash = Math.max(state.bossFlash, 0.4)
+  showToast(state, allies > 0 ? `Boss Mend — healed self + ${allies} allies` : 'Boss Mend pulse', 'error', 1.4)
 }
 
 export function nearestEnemyInRange(

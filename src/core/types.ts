@@ -208,6 +208,12 @@ export interface EnemyInstance {
   healCooldown: number
   /** Boss enrage stages: 0 base, 1 mid, 2 final */
   bossPhase: 0 | 1 | 2
+  /** Damage taken multiplier while `elapsed < shieldUntil` (boss Bulwark). */
+  shieldMul: number
+  shieldUntil: number
+  /** Boss Mend: seconds until next pulse and pulses remaining. */
+  mendTimer: number
+  mendPulsesLeft: number
   /** Who dispatched this unit. PvE waves are `ai` (attack the player). */
   owner: SideId
   /** CTF: this troop is carrying the enemy flag home. */

@@ -931,6 +931,20 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
       burning,
       flying: !!def.traits?.flying,
     })
+    if (state.elapsed < e.shieldUntil) {
+      const left = e.shieldUntil - state.elapsed
+      const pulse = 0.55 + 0.25 * Math.sin(state.elapsed * 10)
+      ctx.save()
+      ctx.globalAlpha = Math.min(1, left * 2) * pulse
+      ctx.strokeStyle = '#85c1e9'
+      ctx.fillStyle = 'rgba(133, 193, 233, 0.16)'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.arc(e.x, e.y, e.radius + 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
+    }
     if (e.carryingFlag) {
       drawCarriedFlagBanner(ctx, e.x, e.y - e.radius - 10, e.owner === 'player' ? '#e67e22' : '#5dade2')
     }
