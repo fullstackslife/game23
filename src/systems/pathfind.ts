@@ -250,7 +250,10 @@ export function assignEnemyWaypoints(
   if (versus && e.carryingFlag) {
     goal = e.owner === 'player' ? ends.spawn : ends.exit
   }
-  const start = worldToCell(map, e.x, e.y)
+  let start = worldToCell(map, e.x, e.y)
+  if (!flying && effectiveBlocked.has(cellKey(start.col, start.row))) {
+    start = nearestOpenNeighbor(map, effectiveBlocked, start, e.x, e.y) ?? start
+  }
   // Already on the goal tile (common after a siege repath mid-arrival) — mark arrived.
   if (start.col === goal.col && start.row === goal.row) {
     const c = tileCenter(map, goal.col, goal.row)
@@ -278,6 +281,33 @@ export function assignEnemyWaypoints(
 
   e.waypoints = wp
   e.pathIndex = snapPathIndex(e.waypoints, e.x, e.y, map.tileSize)
+}
+
+/**
+ * A ground unit can end up on a tower tile (built over it, or a corner cut mid-repath);
+ * BFS can't start from a blocked cell, so step out to the closest open neighbor instead.
+ */
+function nearestOpenNeighbor(
+  map: MapDef,
+  blocked: Set<string>,
+  cell: GridCell,
+  x: number,
+  y: number,
+): GridCell | null {
+  let best: GridCell | null = null
+  let bestD = Infinity
+  for (const d of NEIGHBORS) {
+    const col = cell.col + d.col
+    const row = cell.row + d.row
+    if (!isTerrainWalkable(map, col, row) || blocked.has(cellKey(col, row))) continue
+    const c = tileCenter(map, col, row)
+    const dist = Math.hypot(c.x - x, c.y - y)
+    if (dist < bestD) {
+      bestD = dist
+      best = { col, row }
+    }
+  }
+  return best
 }
 
 /** Threat score for targeting — farther along personal path = higher priority. */
