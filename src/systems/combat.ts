@@ -35,7 +35,11 @@ import {
   towerVsTowerDamage,
   troopPathFrac,
 } from './siege'
-import { DUEL_TROOP_KILL_GOLD_MUL, DUEL_URGENT_TROOP_FRAC } from '../content/duel'
+import {
+  DUEL_TROOP_KILL_GOLD_MUL,
+  DUEL_URGENT_TROOP_FRAC,
+  effectiveComboMul,
+} from '../content/duel'
 
 function hostileEnemies(state: GameState, owner: SideId): EnemyInstance[] {
   return state.enemies.filter((e) => e.hp > 0 && e.owner !== owner)
@@ -45,7 +49,10 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
   tickPoisonAndDeaths(state, map, dt)
   const supportBuffs = computeSupportBuffs(state)
 
-  for (const tower of state.towers) {
+  // Snapshot — laser/siege kills splice `state.towers` mid-pass and would skip towers.
+  for (const tower of state.towers.slice()) {
+    if (tower.hp <= 0) continue
+    if (!state.towers.includes(tower)) continue
     tower.cooldown = Math.max(0, tower.cooldown - dt)
     const def = TOWERS[tower.type]
     const stats = towerStats(def, tower.level, tower.upgradePath)
@@ -218,7 +225,12 @@ function pickTargets(
     canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
   if (isDuel(state)) {
-    inRange.sort((a, b) => enemyThreatProgress(b) - enemyThreatProgress(a) || a.id - b.id)
+    // Keep urgent (deep) troops ahead of the pool truncate so allocateDuelShots sees them.
+    inRange.sort((a, b) => {
+      const aU = troopPathFrac(a) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
+      const bU = troopPathFrac(b) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
+      return bU - aU || enemyThreatProgress(b) - enemyThreatProgress(a) || a.id - b.id
+    })
   } else {
     inRange.sort(
       (a, b) =>
@@ -634,7 +646,7 @@ function rewardKill(state: GameState, e: EnemyInstance): void {
   state.maxKillStreak = Math.max(state.maxKillStreak, state.killStreak)
   state.maxComboMul = Math.max(state.maxComboMul, state.comboMul)
 
-  const mul = isDuel(state) ? Math.min(1.35, state.comboMul) : state.comboMul
+  const mul = effectiveComboMul(state.comboMul, state.mode)
   const goldGain = Math.floor(e.gold * mul * duelGoldMul)
   addSideGold(state, rewardSide, goldGain)
   let bonusGold = 0

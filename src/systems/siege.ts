@@ -5,6 +5,7 @@ import {
   DUEL_TOWER_VS_TOWER_MUL,
   DUEL_URGENT_TROOP_FRAC,
 } from '../content/duel'
+import { COLS, TILE } from '../content/maps'
 import { ENEMIES } from '../content/enemies'
 import { TOWERS, towerMaxHp } from '../content/towers'
 import { burstParticles } from '../entities'
@@ -82,10 +83,18 @@ export function pickTowerTargets(
   return inRange.slice(0, count)
 }
 
-/** 0..1 along the unit's current waypoints (0 = just spawned). */
+/**
+ * 0..1 march progress toward the opposite base.
+ * Uses world X (not pathIndex) so route rebuilds after builds/kills do not
+ * drop a deep troop below the urgent threshold.
+ */
 export function troopPathFrac(e: EnemyInstance): number {
-  if (e.waypoints.length < 2) return 0
-  return Math.min(1, e.pathIndex / (e.waypoints.length - 1))
+  const span = (COLS - 1) * TILE
+  if (span <= 0) return 0
+  const origin = TILE / 2
+  const across = (e.x - origin) / span
+  if (e.owner === 'player') return Math.max(0, Math.min(1, across))
+  return Math.max(0, Math.min(1, 1 - across))
 }
 
 /**

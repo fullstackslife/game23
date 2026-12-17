@@ -1,4 +1,5 @@
 import { DIFFICULTIES } from '../content/difficulty'
+import { effectiveComboMul } from '../content/duel'
 import { MODES } from '../content/modes'
 import { TROOP_ORDER, TROOPS, troopCost } from '../content/troops'
 import { ENEMIES } from '../content/enemies'
@@ -216,11 +217,12 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
   drawSettingsChip(ctx, w - 70, top + 5)
   drawMuteChip(ctx, w - 36, top + 5, state.audioMuted)
-  if (state.comboMul > 1) {
+  const comboShown = effectiveComboMul(state.comboMul, state.mode)
+  if (comboShown > 1) {
     ctx.fillStyle = '#f39c12'
     ctx.font = 'bold 11px system-ui, sans-serif'
     ctx.textAlign = 'right'
-    ctx.fillText(`x${state.comboMul} streak ${state.killStreak}`, w - 80, top + 28)
+    ctx.fillText(`x${comboShown} streak ${state.killStreak}`, w - 80, top + 28)
   }
 
   const pad = 10
