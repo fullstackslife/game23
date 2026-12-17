@@ -26,13 +26,20 @@ import type {
 } from '../core/types'
 import { addSideGold, isDuel, oppositeSide } from './duel'
 import {
+  allocateDuelShots,
   applySplashToTowers,
   dealTowerDamage,
   hostileTowers,
   pickTowerTargets,
   TOWER_HIT_RADIUS,
   towerVsTowerDamage,
+  troopPathFrac,
 } from './siege'
+import {
+  DUEL_TROOP_KILL_GOLD_MUL,
+  DUEL_URGENT_TROOP_FRAC,
+  effectiveComboMul,
+} from '../content/duel'
 
 function hostileEnemies(state: GameState, owner: SideId): EnemyInstance[] {
   return state.enemies.filter((e) => e.hp > 0 && e.owner !== owner)
@@ -42,7 +49,10 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
   tickPoisonAndDeaths(state, map, dt)
   const supportBuffs = computeSupportBuffs(state)
 
-  for (const tower of state.towers) {
+  // Snapshot — laser/siege kills splice `state.towers` mid-pass and would skip towers.
+  for (const tower of state.towers.slice()) {
+    if (tower.hp <= 0) continue
+    if (!state.towers.includes(tower)) continue
     tower.cooldown = Math.max(0, tower.cooldown - dt)
     const def = TOWERS[tower.type]
     const stats = towerStats(def, tower.level, tower.upgradePath)
@@ -76,20 +86,25 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
 
     const damage = stats.damage * buff.damageMul
     const fireRate = stats.fireRate * buff.fireRateMul
-    const troopTargets = pickTargets(
+    const troopPool = pickTargets(
       state,
       map,
       hostileEnemies(state, tower.owner),
       tower,
       stats.range,
-      stats.shots,
+      Math.max(stats.shots, 8),
     )
-    // Prefer troops; if the lane is clear, duel towers may suppress enemy structures.
     const canSiegeStructures = isDuel(state) && canTargetEnemy(def.targeting, false)
-    const structureTargets =
-      troopTargets.length === 0 && canSiegeStructures
-        ? pickTowerTargets(state, tower, stats.range, stats.shots)
-        : []
+    const structurePool = canSiegeStructures
+      ? pickTowerTargets(state, tower, stats.range, Math.max(stats.shots, 8))
+      : []
+    // Duel: trade with enemy towers even while distant troops exist.
+    // Non-duel: troops only.
+    const allocated = isDuel(state)
+      ? allocateDuelShots(troopPool, structurePool, stats.shots)
+      : { troops: troopPool.slice(0, stats.shots), structures: [] as TowerInstance[] }
+    const troopTargets = allocated.troops
+    const structureTargets = allocated.structures
     if (troopTargets.length === 0 && structureTargets.length === 0) continue
 
     for (const target of troopTargets) {
@@ -210,7 +225,12 @@ function pickTargets(
     canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
   if (isDuel(state)) {
-    inRange.sort((a, b) => enemyThreatProgress(b) - enemyThreatProgress(a) || a.id - b.id)
+    // Keep urgent (deep) troops ahead of the pool truncate so allocateDuelShots sees them.
+    inRange.sort((a, b) => {
+      const aU = troopPathFrac(a) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
+      const bU = troopPathFrac(b) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
+      return bU - aU || enemyThreatProgress(b) - enemyThreatProgress(a) || a.id - b.id
+    })
   } else {
     inRange.sort(
       (a, b) =>
@@ -237,8 +257,21 @@ function fireLaser(
   const inCone = enemiesInRange(hostileEnemies(state, tower.owner), tower.x, tower.y, range).filter(
     (e) => canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
-  if (inCone.length > 0) {
-    let primary = inCone[0]
+  const structCone =
+    isDuel(state) && canTargetEnemy(def.targeting, false)
+      ? hostileTowers(state, tower.owner).filter(
+          (t) => Math.hypot(t.x - tower.x, t.y - tower.y) <= range,
+        )
+      : []
+
+  const urgentTroop =
+    isDuel(state) &&
+    inCone.some((e) => troopPathFrac(e) >= DUEL_URGENT_TROOP_FRAC)
+  // Beam structures when no urgent leak — keeps mid-lane lasers in the tower war.
+  const preferStructures = isDuel(state) && structCone.length > 0 && (!urgentTroop || inCone.length === 0)
+
+  if (inCone.length > 0 && !preferStructures) {
+    let primary = inCone[0]!
     for (const e of inCone) {
       const better = isDuel(state)
         ? enemyThreatProgress(e) > enemyThreatProgress(primary)
@@ -259,22 +292,19 @@ function fireLaser(
     return
   }
 
-  // No troops — beam enemy towers in Duel (ground targets only).
   tower.laserTargetId = null
-  if (!isDuel(state) || !canTargetEnemy(def.targeting, false)) {
-    tower.laserTargetTowerId = null
-    return
-  }
-  const structCone = hostileTowers(state, tower.owner).filter(
-    (t) => Math.hypot(t.x - tower.x, t.y - tower.y) <= range,
-  )
   if (structCone.length === 0) {
     tower.laserTargetTowerId = null
     return
   }
   let primaryTower = structCone[0]!
   for (const t of structCone) {
-    if (Math.hypot(t.x - tower.x, t.y - tower.y) < Math.hypot(primaryTower.x - tower.x, primaryTower.y - tower.y)) {
+    const tFrac = t.maxHp > 0 ? t.hp / t.maxHp : 1
+    const pFrac = primaryTower.maxHp > 0 ? primaryTower.hp / primaryTower.maxHp : 1
+    const closer =
+      Math.hypot(t.x - tower.x, t.y - tower.y) <
+      Math.hypot(primaryTower.x - tower.x, primaryTower.y - tower.y)
+    if (tFrac < pFrac - 0.02 || (Math.abs(tFrac - pFrac) <= 0.02 && closer)) {
       primaryTower = t
     }
   }
@@ -599,15 +629,16 @@ function tickBossPhases(state: GameState, e: EnemyInstance): void {
 function rewardKill(state: GameState, e: EnemyInstance): void {
   const def = ENEMIES[e.type]
   const rewardSide = oppositeSide(e.owner)
+  const duelGoldMul = isDuel(state) ? DUEL_TROOP_KILL_GOLD_MUL : 1
   if (rewardSide !== 'player') {
     // AI towers killed a player troop (duel): bank gold only, no player combo/score.
-    addSideGold(state, rewardSide, e.gold)
+    addSideGold(state, rewardSide, Math.floor(e.gold * duelGoldMul))
     richDeathBurst(state, e.x, e.y, e.type)
     if (!isAudioMuted()) sfxKill()
     return
   }
 
-  // Combo: kills within 1.2s stack; score/gold up to x2
+  // Combo: kills within 1.2s stack; score/gold up to x2 (softer gold in Duel).
   if (state.killStreakTimer > 0) state.killStreak += 1
   else state.killStreak = 1
   state.killStreakTimer = 1.2
@@ -615,8 +646,8 @@ function rewardKill(state: GameState, e: EnemyInstance): void {
   state.maxKillStreak = Math.max(state.maxKillStreak, state.killStreak)
   state.maxComboMul = Math.max(state.maxComboMul, state.comboMul)
 
-  const mul = state.comboMul
-  const goldGain = Math.floor(e.gold * mul)
+  const mul = effectiveComboMul(state.comboMul, state.mode)
+  const goldGain = Math.floor(e.gold * mul * duelGoldMul)
   addSideGold(state, rewardSide, goldGain)
   let bonusGold = 0
   if (def.isBoss && state.mode === 'bossRush' && state.routeTileCount > state.baselineRouteTiles) {

@@ -19,7 +19,7 @@ import {
   tryDispatchTroop,
 } from './duel'
 
-const AI_TOWER_PREF: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'poison', 'multishot']
+const AI_TOWER_PREF: TowerId[] = ['sniper', 'splash', 'basic', 'slow', 'poison', 'multishot', 'bomb']
 
 export function updateAiOpponent(state: GameState, map: MapDef, dt: number): void {
   if (!isDuel(state)) return
@@ -33,14 +33,19 @@ export function updateAiOpponent(state: GameState, map: MapDef, dt: number): voi
 
   const roll = Math.random()
   const myTowers = state.towers.filter((t) => t.owner === 'ai').length
-  const wantDefense = myTowers < 3 + Math.floor(state.elapsed / 45)
+  const playerFrontier = state.towers.filter(
+    (t) => t.owner === 'player' && t.col >= DUEL_MID_COL - 3,
+  ).length
+  // Contest the midline when the player is pressing towers forward.
+  const wantDefense =
+    myTowers < 4 + Math.floor(state.elapsed / 40) || (playerFrontier > 0 && myTowers < 8)
   const gold = sideGold(state, 'ai')
 
-  if (wantDefense && roll < 0.55 * agg) {
+  if (wantDefense && roll < 0.62 * agg) {
     if (tryAiPlaceTower(state, map)) return
   }
 
-  if (roll < 0.78 * agg || gold > 220) {
+  if (roll < 0.78 * agg || gold > 200) {
     if (tryAiDispatch(state, map)) return
   }
 
@@ -54,13 +59,18 @@ function tryAiPlaceTower(state: GameState, map: MapDef): boolean {
   const candidates = AI_TOWER_PREF.filter((id) => TOWER_ORDER.includes(id) && TOWERS[id].cost <= gold)
   if (candidates.length === 0) return false
 
-  // Prefer mid-board choke columns on AI half.
+  // Prefer mid-board choke columns on AI half — snipers/splash contest player walls.
   const cols: number[] = []
   for (let c = DUEL_MID_COL; c < map.cols - 1; c++) cols.push(c)
   cols.sort((a, b) => Math.abs(a - DUEL_MID_COL) - Math.abs(b - DUEL_MID_COL))
 
   const occupied = towerBlockSet(state)
-  const type = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))]!
+  const preferLong = gold >= TOWERS.sniper.cost && Math.random() < 0.55
+  const pool = preferLong
+    ? candidates.filter((id) => id === 'sniper' || id === 'splash' || id === 'bomb')
+    : candidates
+  const pickFrom = pool.length ? pool : candidates
+  const type = pickFrom[Math.floor(Math.random() * Math.min(3, pickFrom.length))]!
   const def = TOWERS[type]
 
   for (const col of cols) {

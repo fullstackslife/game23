@@ -116,7 +116,7 @@ You **cannot place a tower** that would fully seal spawn from exit (placement sh
 
 Mirrored blank arena: **you build on the left half**, the AI on the right. Both sides place towers and **dispatch ground/flying troops** from their base. Units march toward the opposite base; leaks damage that base’s HP. First base to **0** loses. Passive income ticks during the bout; switch HUD with **T** (towers) / **R** (troops).
 
-**Siege (towers as targets):** In Duel, towers have **structural HP**. Ground troops chip adjacent enemy towers while pushing (Breachers / Tanks demolish fastest; flyers still ignore structures). When the lane is clear, your towers will also **suppress enemy towers** in range. Destroyed towers drop a gold bounty, reopen the maze route, and force both sides to adapt.
+**Siege (towers as targets):** In Duel, towers have **structural HP**. Ground troops chip adjacent enemy towers while pushing (Breachers / Tanks demolish fastest; flyers still ignore structures). Friendly towers **trade fire with enemy towers** in range — urgent deep troops still get priority, otherwise mid-lane structures duel each other. Destroyed towers drop a gold bounty, reopen the maze route, and force both sides to adapt. Troop HP scales with bout length; kill gold from troops is tempered so wall-spam cannot print infinite defense.
 
 **Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison, Flame, Bomb, Flak) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend (**+10%** during **BUILD** phases) so you can reshuffle between waves.
 

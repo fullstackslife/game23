@@ -1,8 +1,8 @@
-import type { DifficultyId } from '../core/types'
+import type { DifficultyId, ModeId } from '../core/types'
 
 /** Shared duel economy / pace knobs. */
-export const DUEL_INCOME_INTERVAL = 7.5
-export const DUEL_INCOME_BASE = 45
+export const DUEL_INCOME_INTERVAL = 8.2
+export const DUEL_INCOME_BASE = 36
 export const DUEL_PLAYER_DISPATCH_CD = 0.4
 export const DUEL_AI_THINK_INTERVAL = 1.35
 export const DUEL_PREP_SECONDS = 5.5
@@ -11,18 +11,37 @@ export const DUEL_PREP_SECONDS = 5.5
  * Adjacent cell centers are 1.0 tiles apart (TILE=42), so this must be ≥ 1.
  */
 export const DUEL_SIEGE_RANGE_TILES = 1.12
-/** Tower-vs-tower damage scale (troops remain the primary demolition tool). */
-export const DUEL_TOWER_VS_TOWER_MUL = 0.72
+/**
+ * Tower-vs-tower damage scale.
+ * Mid-lane structures must trade meaningfully so dense walls can be cracked open.
+ */
+export const DUEL_TOWER_VS_TOWER_MUL = 1.18
 /** Gold returned to the killer's side when a tower falls. */
-export const DUEL_TOWER_KILL_BOUNTY_MUL = 0.28
+export const DUEL_TOWER_KILL_BOUNTY_MUL = 0.32
 /** Siege linger slow (separate from frost `slowFactor` / `slowUntil`). */
 export const DUEL_SIEGE_SPEED_MUL = 0.42
+/**
+ * Troop kill gold multiplier in Duel — defending must not print endless wall money.
+ */
+export const DUEL_TROOP_KILL_GOLD_MUL = 0.52
+/** Soft cap on combo gold/score mul in Duel (display must match payout). */
+export const DUEL_COMBO_MUL_CAP = 1.35
+/** Path progress at which a troop becomes an urgent anti-leak target over structures. */
+export const DUEL_URGENT_TROOP_FRAC = 0.38
+/** Seconds between synthetic “wave” steps for troop HP scaling. */
+export const DUEL_TROOP_SCALE_INTERVAL = 26
+
+/** Combo multiplier used for payouts and HUD — capped in Duel. */
+export function effectiveComboMul(comboMul: number, mode: ModeId): number {
+  if (mode === 'duel') return Math.min(DUEL_COMBO_MUL_CAP, comboMul)
+  return comboMul
+}
 
 export function duelIncomeAmount(difficulty: DifficultyId, elapsed: number): number {
-  const ramp = Math.floor(elapsed / 30) * 6
+  const ramp = Math.floor(elapsed / 35) * 5
   const base = DUEL_INCOME_BASE + ramp
-  if (difficulty === 'easy') return Math.floor(base * 1.12)
-  if (difficulty === 'hard') return Math.floor(base * 0.92)
+  if (difficulty === 'easy') return Math.floor(base * 1.1)
+  if (difficulty === 'hard') return Math.floor(base * 0.9)
   return base
 }
 
@@ -30,4 +49,9 @@ export function duelAiAggressiveness(difficulty: DifficultyId): number {
   if (difficulty === 'easy') return 0.72
   if (difficulty === 'hard') return 1.18
   return 1
+}
+
+/** Effective wave index for duel troop HP (keeps pace with growing tower density). */
+export function duelTroopWave(elapsed: number): number {
+  return Math.max(1, 1 + Math.floor(elapsed / DUEL_TROOP_SCALE_INTERVAL))
 }

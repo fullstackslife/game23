@@ -23,6 +23,7 @@ import {
 import { drawHud } from '../ui/hud'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
+import { effectiveComboMul } from '../content/duel'
 import type { DifficultyId, GameState, MapDef } from '../core/types'
 
 export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -215,7 +216,8 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
 }
 
 function drawComboChip(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
-  if (state.comboMul <= 1 || state.killStreakTimer <= 0) return
+  const shown = effectiveComboMul(state.comboMul, state.mode)
+  if (shown <= 1 || state.killStreakTimer <= 0) return
   const w = map.cols * map.tileSize
   ctx.save()
   ctx.fillStyle = 'rgba(243, 156, 18, 0.9)'
@@ -225,7 +227,7 @@ function drawComboChip(ctx: CanvasRenderingContext2D, map: MapDef, state: GameSt
   ctx.font = 'bold 12px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(`COMBO x${state.comboMul % 1 ? state.comboMul.toFixed(2) : state.comboMul}`, w / 2, 19)
+  ctx.fillText(`COMBO x${shown % 1 ? shown.toFixed(2) : shown}`, w / 2, 19)
   ctx.restore()
 }
 
