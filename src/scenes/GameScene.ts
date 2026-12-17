@@ -41,6 +41,7 @@ import {
   applySettingsHit,
   drawGame,
   settingsHitTest,
+  TILE_FLASH_SECONDS,
   tutorialBannerHitTest,
 } from '../systems/render'
 import { createInitialState, skipPrep, updateBetweenWaves, updateWaves } from '../systems/waves'
@@ -48,7 +49,7 @@ import {
   achievementName,
   evaluateEndRunAchievements,
 } from '../ui/achievements'
-import { hitTestHud, isInHud, mapPixelHeight, screenToTile } from '../ui/hud'
+import { hitTestHud, hitTestPauseMenu, isInHud, screenToTile } from '../ui/hud'
 import { isCompactLayout, maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
@@ -87,9 +88,35 @@ export class GameScene implements Scene {
     primeAudio()
   }
 
-  exit(): void {}
+  exit(): void {
+    this.clearPointerGesture()
+  }
+
+  /** Abandon the run without recording results (pause menu). */
+  private quitToMenu(): void {
+    this.finished = true
+    this.state.paused = false
+    this.state.settingsOpen = false
+    this.ctx.goto('menu')
+  }
+
+  private togglePause(): void {
+    if (this.state.phase === 'won' || this.state.phase === 'lost') return
+    this.state.paused = !this.state.paused
+    this.paintDragging = false
+    this.lastPaintKey = ''
+  }
+
+  private flashTile(col: number, row: number, ok: boolean): void {
+    this.state.tileFlash = { col, row, ok, life: TILE_FLASH_SECONDS }
+  }
 
   update(dt: number): void {
+    const flash = this.state.tileFlash
+    if (flash) {
+      flash.life -= dt
+      if (flash.life <= 0) this.state.tileFlash = null
+    }
     if (this.state.settingsOpen) return
     if (this.state.phase !== 'won' && this.state.phase !== 'lost' && !this.state.paused) {
       const step = dt * this.state.speed
@@ -191,7 +218,7 @@ export class GameScene implements Scene {
       const key = `${col},${row}`
       if (key !== this.lastPaintKey && canBuild(this.map, col, row, occupiedSet(this.state))) {
         this.lastPaintKey = key
-        tryPlaceTower(this.state, this.map, col, row)
+        if (tryPlaceTower(this.state, this.map, col, row)) this.flashTile(col, row, true)
       }
     }
   }
@@ -205,6 +232,13 @@ export class GameScene implements Scene {
       const hit = settingsHitTest(x, y, this.map)
       if (hit === 'close' || hit == null) this.state.settingsOpen = false
       else applySettingsHit(hit)
+      return
+    }
+
+    if (this.state.paused && !isInHud(y, this.map)) {
+      const hit = hitTestPauseMenu(x, y, this.map)
+      if (hit === 'resume') this.togglePause()
+      else if (hit === 'menu') this.quitToMenu()
       return
     }
 
@@ -228,7 +262,7 @@ export class GameScene implements Scene {
         return
       }
       if (hudHit.kind === 'pause') {
-        this.state.paused = !this.state.paused
+        this.togglePause()
         return
       }
       if (hudHit.kind === 'speed') {
@@ -265,12 +299,9 @@ export class GameScene implements Scene {
 
     if (this.state.upgradeChoiceTowerId != null) return
 
-    if (this.state.paused && y < mapPixelHeight(this.map)) {
-      this.state.paused = false
-      return
-    }
-
     const { col, row } = screenToTile(this.map, x, y)
+    this.state.hoverCol = col
+    this.state.hoverRow = row
     const tower = this.state.towers.find((t) => t.col === col && t.row === row)
     if (tower) {
       if (isVersus(this.state) && tower.owner !== 'player') return
@@ -282,18 +313,18 @@ export class GameScene implements Scene {
       return
     }
 
-    if (
-      this.state.hudPanel !== 'troops' &&
-      this.state.selectedTower &&
-      canBuild(this.map, col, row, occupiedSet(this.state))
-    ) {
-      tryPlaceTower(this.state, this.map, col, row)
-      this.paintDragging = true
-      this.lastPaintKey = `${col},${row}`
+    if (this.state.hudPanel !== 'troops' && this.state.selectedTower) {
+      const buildable = canBuild(this.map, col, row, occupiedSet(this.state))
+      const placed = buildable && tryPlaceTower(this.state, this.map, col, row)
+      this.flashTile(col, row, placed)
+      if (buildable) {
+        this.paintDragging = true
+        this.lastPaintKey = `${col},${row}`
+      }
     }
   }
 
-  onPointerUp(_x: number, _y: number, _button: number): void {
+  onPointerUp(_x: number, _y: number, _button: number, pointerType?: string): void {
     void _x
     void _y
     void _button
@@ -301,6 +332,11 @@ export class GameScene implements Scene {
       this.applyHudHit(this.pendingHudHit)
     }
     this.clearPointerGesture()
+    // Touch has no hover: drop the ghost once the finger lifts so it doesn't sit on the new tower.
+    if (pointerType === 'touch' || pointerType === 'pen') {
+      this.state.hoverCol = -1
+      this.state.hoverRow = -1
+    }
   }
 
   onPointerCancel(_x: number, _y: number, _button: number): void {
@@ -328,7 +364,6 @@ export class GameScene implements Scene {
       selectBuildTower(this.state, hudHit.towerType)
     } else if (hudHit.kind === 'troopType' && hudHit.troopType) {
       selectTroop(this.state, hudHit.troopType)
-      tryDispatchTroop(this.state, this.map, 'player', hudHit.troopType)
     } else if (hudHit.kind === 'dispatch' && this.state.selectedTroop) {
       tryDispatchTroop(this.state, this.map, 'player', this.state.selectedTroop)
     } else if (hudHit.kind === 'scrollLeft') {
@@ -411,9 +446,11 @@ export class GameScene implements Scene {
         markTutorialDone()
         return
       }
-      if (this.state.phase !== 'won' && this.state.phase !== 'lost') {
-        this.state.paused = !this.state.paused
-      }
+      this.togglePause()
+      return
+    }
+    if (this.state.paused && (key === 'q' || key === 'Q')) {
+      this.quitToMenu()
       return
     }
     if (key === ',' || key === '<' || key === 'O' || key === 'o') {
@@ -466,10 +503,7 @@ export class GameScene implements Scene {
     if (num >= 1 && num <= 9) {
       if (isVersus(this.state) && this.state.hudPanel === 'troops') {
         const troop = troopOrderForMode(this.state.mode)[num - 1]
-        if (troop) {
-          selectTroop(this.state, troop)
-          tryDispatchTroop(this.state, this.map, 'player', troop)
-        }
+        if (troop) selectTroop(this.state, troop)
         return
       }
       if (num <= TOWER_ORDER.length) {

@@ -151,6 +151,7 @@ export function createInitialState(
     selectedTowerId: null,
     hoverCol: -1,
     hoverRow: -1,
+    tileFlash: null,
     towers: [],
     enemies: [],
     projectiles: [],

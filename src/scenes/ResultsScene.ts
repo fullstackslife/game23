@@ -1,7 +1,7 @@
 import { DIFFICULTIES } from '../content/difficulty'
 import { MODES } from '../content/modes'
 import type { Scene, SceneContext, SceneData } from '../core/types'
-import { drawResults, resultsMenuButtonHit } from '../systems/render'
+import { drawResults, resultsButtonHit } from '../systems/render'
 import { getHighScore, saveHighScore } from '../ui/scores'
 import { ACHIEVEMENTS, loadUnlockedAchievements } from '../ui/achievements'
 
@@ -45,15 +45,20 @@ export class ResultsScene implements Scene {
     })
   }
 
+  private replay(): void {
+    this.ctx.goto('game', { mode: this.data.mode, difficulty: this.data.difficulty })
+  }
+
   onPointerDown(x: number, y: number, _button: number): void {
     void _button
-    if (resultsMenuButtonHit(x, y, this.ctx.width, this.ctx.height)) {
-      this.ctx.goto('menu')
-    }
+    const hit = resultsButtonHit(x, y, this.ctx.width, this.ctx.height)
+    if (hit === 'replay') this.replay()
+    else if (hit === 'menu') this.ctx.goto('menu')
   }
 
   onKeyDown(key: string): void {
-    if (key === 'Enter' || key === 'Escape' || key === ' ') this.ctx.goto('menu')
+    if (key === 'r' || key === 'R' || key === 'Enter') this.replay()
+    else if (key === 'Escape' || key === ' ' || key === 'm' || key === 'M') this.ctx.goto('menu')
   }
 
   bind(context: SceneContext): void {

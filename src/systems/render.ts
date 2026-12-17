@@ -168,6 +168,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.translate(shake.x, shake.y)
   }
   drawMap(ctx, map, state)
+  drawTileFlash(ctx, map, state)
   drawPlacementGhost(ctx, map, state)
   drawSupportAuras(ctx, state)
   drawTowers(ctx, map, state)
@@ -692,6 +693,24 @@ function drawPlacementToast(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   ctx.restore()
 }
 
+export const TILE_FLASH_SECONDS = 0.35
+
+function drawTileFlash(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  const f = state.tileFlash
+  if (!f || f.life <= 0) return
+  const ts = map.tileSize
+  const t = f.life / TILE_FLASH_SECONDS
+  const grow = (1 - t) * ts * 0.18
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, t * 1.4)
+  ctx.fillStyle = f.ok ? 'rgba(46, 204, 113, 0.28)' : 'rgba(231, 76, 60, 0.32)'
+  ctx.fillRect(f.col * ts, f.row * ts, ts, ts)
+  ctx.strokeStyle = f.ok ? '#2ecc71' : '#e74c3c'
+  ctx.lineWidth = 3
+  ctx.strokeRect(f.col * ts - grow, f.row * ts - grow, ts + grow * 2, ts + grow * 2)
+  ctx.restore()
+}
+
 function drawPlacementGhost(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
   if (state.selectedTowerId != null || !state.selectedTower) return
   if (state.hoverCol < 0 || state.hoverRow < 0) return
@@ -702,6 +721,15 @@ function drawPlacementGhost(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const onBuild = canBuild(map, state.hoverCol, state.hoverRow, occupiedSet(state))
   const routeOk = onBuild && canPlaceWithoutBlocking(map, state, state.hoverCol, state.hoverRow)
   const ok = state.gold >= def.cost && routeOk
+
+  const ts = map.tileSize
+  ctx.save()
+  ctx.fillStyle = ok ? 'rgba(46, 204, 113, 0.16)' : 'rgba(231, 76, 60, 0.14)'
+  ctx.fillRect(state.hoverCol * ts, state.hoverRow * ts, ts, ts)
+  ctx.strokeStyle = ok ? 'rgba(46, 204, 113, 0.85)' : 'rgba(231, 76, 60, 0.8)'
+  ctx.lineWidth = 2
+  ctx.strokeRect(state.hoverCol * ts + 1, state.hoverRow * ts + 1, ts - 2, ts - 2)
+  ctx.restore()
 
   drawTowerIcon(ctx, state.selectedTower, x, y, 28, def.color, def.accentColor, ok ? 0.85 : 0.45, {
     level: 1,
@@ -1600,29 +1628,48 @@ export function drawResults(
   }
 
   const compact = isCompactLayout()
-  const btnW = compact ? 260 : 220
-  const btnH = compact ? 56 : 48
-  const bx = (width - btnW) / 2
-  const by = height - (compact ? 88 : 72)
-  ctx.fillStyle = '#1a2438'
-  ctx.strokeStyle = '#5b8def'
-  ctx.lineWidth = 2
-  roundRect(ctx, bx, by, btnW, btnH, 10)
-  ctx.fill()
-  ctx.stroke()
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? '600 17px system-ui, sans-serif' : '600 15px system-ui, sans-serif'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('Back to Menu', width / 2, by + btnH / 2)
+  const b = resultsButtonLayout(width, height)
+  const buttons: [number, string, string, string][] = [
+    [b.replayX, compact ? 'Replay' : 'Replay (R)', '#1f3a2c', '#2ecc71'],
+    [b.menuX, compact ? 'Menu' : 'Menu (Esc)', '#1a2438', '#5b8def'],
+  ]
+  for (const [bx, label, fill, stroke] of buttons) {
+    ctx.fillStyle = fill
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = 2
+    roundRect(ctx, bx, b.y, b.btnW, b.btnH, 10)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#e8eaef'
+    ctx.font = compact ? '600 17px system-ui, sans-serif' : '600 15px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, bx + b.btnW / 2, b.y + b.btnH / 2, b.btnW - 12)
+  }
 }
 
-export function resultsMenuButtonHit(x: number, y: number, width: number, height: number): boolean {
+function resultsButtonLayout(width: number, height: number) {
   const compact = isCompactLayout()
-  const btnW = compact ? 260 : 220
+  const gap = 12
+  const btnW = Math.min(compact ? 180 : 170, Math.floor((width - 48 - gap) / 2))
   const btnH = compact ? 56 : 48
-  const bx = (width - btnW) / 2
-  const by = height - (compact ? 88 : 72)
-  return x >= bx && x <= bx + btnW && y >= by && y <= by + btnH
+  const y = height - (compact ? 88 : 72)
+  const replayX = width / 2 - gap / 2 - btnW
+  const menuX = width / 2 + gap / 2
+  return { btnW, btnH, y, replayX, menuX }
+}
+
+export function resultsButtonHit(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): 'replay' | 'menu' | null {
+  const b = resultsButtonLayout(width, height)
+  if (y < b.y || y > b.y + b.btnH) return null
+  if (x >= b.replayX && x <= b.replayX + b.btnW) return 'replay'
+  if (x >= b.menuX && x <= b.menuX + b.btnW) return 'menu'
+  return null
 }
 
 function roundRect(

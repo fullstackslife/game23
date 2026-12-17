@@ -47,11 +47,17 @@ export interface HudLayout {
  * Extra HUD canvas px for phones. Prefer filling leftover viewport height so the
  * canvas is edge-to-edge (no empty strip under the HUD).
  */
-export function compactHudFillHeight(mapPixelH: number, canvasW: number): number {
+/** HUD canvas px that would make the canvas exactly match the viewport aspect. */
+export function compactViewportFill(mapPixelH: number, canvasW: number): number {
   const { width: vw, height: vh } = viewSize()
+  return Math.round(canvasW * (vh / Math.max(1, vw))) - mapPixelH
+}
+
+export function compactHudFillHeight(mapPixelH: number, canvasW: number): number {
+  const { width: vw } = viewSize()
   const cssScale = Math.max(0.35, Math.min(1, vw / canvasW))
   const contentHud = Math.round(560 / cssScale) // room for finger-scale controls
-  const fill = Math.round(canvasW * (vh / Math.max(1, vw))) - mapPixelH
+  const fill = compactViewportFill(mapPixelH, canvasW)
   if (fill >= contentHud) return fill
   return Math.max(560, fill > 0 ? fill : contentHud)
 }
