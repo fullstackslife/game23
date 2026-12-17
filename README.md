@@ -1,6 +1,6 @@
 # Lane Defense
 
-Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Five modes: Classic, Survival, Boss Rush, **Duel** (mirrored maze vs AI), and **Capture the Flag**. High scores persist in `localStorage`.
+Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Five modes: Classic, Survival, Boss Rush, **Duel** (mirrored maze vs AI), and **Capture the Flag**. High scores persist in `localStorage`, per mode **and** difficulty (shown as “Best” on each menu card for the selected difficulty).
 
 **Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
 
@@ -53,6 +53,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 |-------|--------|
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
 | Click mode card or `1`–`5` | Start that mode (4 = Duel, 5 = Capture the Flag) |
+| `A` or achievement strip (menu) | Open / close the achievement gallery |
 | `T` / `R` (Duel / CTF) | Towers / Troops HUD panel |
 | `1`–`9` (Duel / CTF Troops panel) | Select and immediately dispatch that troop |
 | Send / `Enter` / `D` (Duel / CTF) | Dispatch the currently selected troop again |
@@ -86,7 +87,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 6. **Settings (⚙ / O)** — volume, particles, colorblind path, route heatmap.
 7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, and larger tower slots; touch-friendly drag-paint walls.
 8. **Drag-paint** — hold and drag to place multiple wall towers.
-9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, …).
+9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, Duelist, Flag Runner, Grand Tour, …), browsable from the menu gallery with locked placeholders.
 10. **Path heatmap** — red intensity along the forced route (toggle in Settings).
 
 ### Upgrade paths
