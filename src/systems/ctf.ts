@@ -109,12 +109,18 @@ function tryPickupOrReturn(
       continue
     }
 
-    // Enemy picks up the flag and paths home.
+    // Enemy picks up the flag and paths home — skip if the unit would be stranded.
+    const blocked = towerBlockSet(state)
+    e.carryingFlag = true
+    assignEnemyWaypoints(e, map, blocked, true)
+    if (carrierIsStranded(e)) {
+      e.carryingFlag = false
+      assignEnemyWaypoints(e, map, blocked, true)
+      continue
+    }
     flag.status = 'carried'
     flag.carrierId = e.id
     flag.returnTimer = 0
-    e.carryingFlag = true
-    assignEnemyWaypoints(e, map, towerBlockSet(state), true)
     showToast(
       state,
       e.owner === 'player' ? 'You grabbed their flag!' : 'AI stole your flag!',
@@ -159,7 +165,10 @@ function tryScoreCapture(state: GameState, map: MapDef, flag: FlagState): void {
 
   carrier.carryingFlag = false
   carrier.hp = 0
-  for (const f of state.flags) resetFlagHome(f, map)
+  for (const f of state.flags) {
+    clearCarrierFlag(state, f.carrierId)
+    resetFlagHome(f, map)
+  }
 
   const captures = scorer === 'player' ? state.playerCaptures : state.aiCaptures
   if (captures >= state.capturesToWin) {
@@ -192,17 +201,23 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
     }
 
     // Carrier died or got path-stranded by a tower — drop.
+    let droppedThisTick = false
     if (flag.status === 'carried' && flag.carrierId != null) {
       const carrier = state.enemies.find((e) => e.id === flag.carrierId && e.hp > 0)
       if (!carrier || carrierIsStranded(carrier)) {
         const id = flag.carrierId
-        if (carrier) carrier.carryingFlag = false
-        else clearCarrierFlag(state, id)
+        if (carrier) {
+          carrier.carryingFlag = false
+          assignEnemyWaypoints(carrier, map, towerBlockSet(state), true)
+        } else {
+          clearCarrierFlag(state, id)
+        }
         flag.status = 'dropped'
         flag.carrierId = null
         flag.x = carrier?.x ?? flag.x
         flag.y = carrier?.y ?? flag.y
         flag.returnTimer = CTF_DROP_RETURN_SECONDS
+        droppedThisTick = true
         showToast(
           state,
           !carrier
@@ -214,7 +229,7 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
       }
     }
 
-    tryPickupOrReturn(state, map, flag)
+    if (!droppedThisTick) tryPickupOrReturn(state, map, flag)
     tryScoreCapture(state, map, flag)
   }
 }

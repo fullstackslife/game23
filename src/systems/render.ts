@@ -1040,14 +1040,16 @@ export function drawMenu(
       ctx.fill()
     }
     const schemaW = Math.min(84, cardW * 0.42)
-    if (map && cardW > 140) drawMapSchematic(ctx, map, x + cardW - schemaW - 10, y + 14, schemaW, 56)
+    const showSchema = !!map && cardW > 140
+    if (showSchema) drawMapSchematic(ctx, map, x + cardW - schemaW - 10, y + 14, schemaW, 56)
+    const textMaxW = showSchema ? cardW - schemaW - 26 : cardW - 24
     ctx.fillStyle = accent
     ctx.font = `bold ${cardW < 170 ? 15 : 20}px system-ui, sans-serif`
     ctx.textAlign = 'left'
-    ctx.fillText(mode.name, x + 12, y + 32)
+    ctx.fillText(mode.name, x + 12, y + 32, textMaxW)
     ctx.fillStyle = '#6a738a'
     ctx.font = '10px system-ui, sans-serif'
-    ctx.fillText(map?.name ?? '', x + 12, y + 48)
+    ctx.fillText(map?.name ?? '', x + 12, y + 48, textMaxW)
     ctx.fillStyle = '#9aa3b5'
     ctx.font = '12px system-ui, sans-serif'
     const maxDesc = cardW < 170 ? 28 : 42
