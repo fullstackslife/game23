@@ -44,31 +44,39 @@ export interface HudLayout {
 }
 
 /**
- * Extra HUD canvas px for phones. Sized so controls stay ~finger-scale after CSS
- * downscale, without leaving a huge empty panel under the tower bar.
+ * Extra HUD canvas px for phones. Prefer filling leftover viewport height so the
+ * canvas is edge-to-edge (no empty strip under the HUD).
  */
 export function compactHudFillHeight(mapPixelH: number, canvasW: number): number {
   const { width: vw, height: vh } = viewSize()
   const cssScale = Math.max(0.35, Math.min(1, vw / canvasW))
-  const contentHud = Math.round(520 / cssScale) // ~520 CSS px of controls
+  const contentHud = Math.round(560 / cssScale) // room for finger-scale controls
   const fill = Math.round(canvasW * (vh / Math.max(1, vw))) - mapPixelH
-  return Math.max(560, Math.min(contentHud, fill > 0 ? fill : contentHud))
+  if (fill >= contentHud) return fill
+  return Math.max(560, fill > 0 ? fill : contentHud)
+}
+
+/** Canvas px that land near `cssPx` after the game canvas is CSS-scaled. */
+export function touchCanvasPx(cssPx: number, canvasW = 20 * 42): number {
+  const { width: vw } = viewSize()
+  const cssScale = Math.max(0.35, Math.min(1, vw / canvasW))
+  return Math.round(cssPx / cssScale)
 }
 
 export function getHudLayout(mapPixelH = 14 * 42, canvasW = 20 * 42): HudLayout {
   if (isCompactLayout()) {
     const { width: vw } = viewSize()
     const cssScale = Math.max(0.35, Math.min(1, vw / canvasW))
-    /** Target ~44 CSS px touch size → canvas px at current downscale. */
-    const touch = Math.round(48 / cssScale)
+    /** Target ~48 CSS px touch size → canvas px at current downscale. */
+    const touch = touchCanvasPx(48, canvasW)
     const height = compactHudFillHeight(mapPixelH, canvasW)
     const pad = Math.max(14, Math.round(10 / cssScale))
     const gap = Math.max(10, Math.round(7 / cssScale))
-    const slotH = Math.min(Math.floor(height * 0.2), Math.max(Math.round(touch * 1.3), 110))
-    const pillH = Math.max(Math.round(34 / cssScale), 40)
-    const chip = Math.max(Math.min(touch, 108), 64)
+    const slotH = Math.min(Math.floor(height * 0.22), Math.max(Math.round(touch * 1.45), 120))
+    const pillH = Math.max(touchCanvasPx(36, canvasW), 44)
+    const chip = Math.max(Math.min(touch, 120), 72)
     const visibleSlots = 3
-    const scrollBtnW = 48
+    const scrollBtnW = Math.max(48, Math.round(touch * 0.7))
     const availSlotsW = canvasW - pad * 2 - scrollBtnW * 2 - 20
     const slotW = Math.floor((availSlotsW - (visibleSlots - 1) * gap) / visibleSlots)
     const statsAreaW = canvasW - pad - (chip * 2 + 8 + pad) - 12

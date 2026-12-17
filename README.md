@@ -59,12 +59,15 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | Click build tile | Place selected tower |
 | Click tower | Select for upgrade/sell |
 | `1`–`9` (+HUD scroll) | Tower type (locked slots unlock over Classic waves) |
-| `‹` `›` or wheel on HUD | Scroll tower bar |
-| `U` | Upgrade selected tower (first upgrade opens path choice) |
+| `‹` `›`, wheel, or swipe HUD | Scroll tower / troop bar |
+| `U` / Upgrade button | Upgrade selected tower (first upgrade opens path choice) |
 | `A` / `B` | Pick upgrade path when modal is open |
-| `S` | Sell selected tower |
-| `Esc` | Dismiss tip / cancel path modal / pause |
-| `Space` | Toggle speed ×1 / ×2 |
+| `S` / Sell button | Sell selected tower |
+| `Z` / Undo button | Undo last placement during BUILD |
+| Start Wave / `Enter` | End BUILD / PREP early |
+| Pause button / `Esc` | Pause / resume (tap map also resumes on phones) |
+| Tip banner | Tap or Esc to dismiss tutorial tip |
+| `Space` / Speed chip | Toggle speed ×1 / ×2 |
 | `M` | Toggle mute (HUD chip) |
 
 ### Quality systems
@@ -84,7 +87,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 4. **Particle pooling** + density setting (high/low/off) for dense mazes.
 5. **Boss telegraph flash** on phase changes.
 6. **Settings (⚙ / O)** — volume, particles, colorblind path, route heatmap.
-7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, and larger tower slots; touch-friendly drag-paint walls.
+7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, Pause / Undo / Start Wave buttons, swipeable tower bar, and larger settings/upgrade targets; touch-friendly drag-paint walls.
 8. **Drag-paint** — hold and drag to place multiple wall towers.
 9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, …).
 10. **Path heatmap** — red intensity along the forced route (toggle in Settings).

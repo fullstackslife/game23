@@ -12,6 +12,9 @@ body {
   color: #e8eaef;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -22,6 +25,8 @@ body {
   min-height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+  /* Allow page pinch-zoom for accessibility; canvas keeps touch-action: none. */
+  touch-action: manipulation;
 }
 
 #app {

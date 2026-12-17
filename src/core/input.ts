@@ -2,18 +2,21 @@ export class Input {
   keys = new Set<string>()
   mouse = { x: 0, y: 0, down: false, button: 0 }
   private canvas: HTMLCanvasElement
+  private activePointerId: number | null = null
   private listeners: {
     keydown: (e: KeyboardEvent) => void
     keyup: (e: KeyboardEvent) => void
     pointerdown: (e: PointerEvent) => void
     pointermove: (e: PointerEvent) => void
     pointerup: (e: PointerEvent) => void
+    pointercancel: (e: PointerEvent) => void
   }
 
   onKeyDown: ((key: string) => void) | null = null
   onPointerDown: ((x: number, y: number, button: number) => void) | null = null
   onPointerMove: ((x: number, y: number) => void) | null = null
   onPointerUp: ((x: number, y: number, button: number) => void) | null = null
+  onPointerCancel: ((x: number, y: number, button: number) => void) | null = null
   onWheel: ((deltaY: number, x: number, y: number) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
@@ -29,6 +32,14 @@ export class Input {
         this.keys.delete(e.key)
       },
       pointerdown: (e) => {
+        if (this.activePointerId != null && e.pointerId !== this.activePointerId) return
+        if (e.pointerType === 'touch') e.preventDefault()
+        this.activePointerId = e.pointerId
+        try {
+          this.canvas.setPointerCapture(e.pointerId)
+        } catch {
+          /* ignore */
+        }
         const p = this.toLocal(e)
         this.mouse.x = p.x
         this.mouse.y = p.y
@@ -37,22 +48,34 @@ export class Input {
         this.onPointerDown?.(p.x, p.y, e.button)
       },
       pointermove: (e) => {
+        if (this.activePointerId != null && e.pointerId !== this.activePointerId) return
+        if (e.pointerType === 'touch' && this.mouse.down) e.preventDefault()
         const p = this.toLocal(e)
         this.mouse.x = p.x
         this.mouse.y = p.y
         this.onPointerMove?.(p.x, p.y)
       },
       pointerup: (e) => {
+        if (this.activePointerId != null && e.pointerId !== this.activePointerId) return
+        this.releasePointer(e.pointerId)
         const p = this.toLocal(e)
         this.mouse.down = false
         this.onPointerUp?.(p.x, p.y, e.button)
       },
+      pointercancel: (e) => {
+        if (this.activePointerId != null && e.pointerId !== this.activePointerId) return
+        this.releasePointer(e.pointerId)
+        const p = this.toLocal(e)
+        this.mouse.down = false
+        this.onPointerCancel?.(p.x, p.y, e.button)
+      },
     }
     window.addEventListener('keydown', this.listeners.keydown)
     window.addEventListener('keyup', this.listeners.keyup)
-    canvas.addEventListener('pointerdown', this.listeners.pointerdown)
-    canvas.addEventListener('pointermove', this.listeners.pointermove)
+    canvas.addEventListener('pointerdown', this.listeners.pointerdown, { passive: false })
+    canvas.addEventListener('pointermove', this.listeners.pointermove, { passive: false })
     window.addEventListener('pointerup', this.listeners.pointerup)
+    window.addEventListener('pointercancel', this.listeners.pointercancel)
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -62,6 +85,17 @@ export class Input {
       },
       { passive: false },
     )
+  }
+
+  private releasePointer(pointerId: number): void {
+    this.activePointerId = null
+    try {
+      if (this.canvas.hasPointerCapture(pointerId)) {
+        this.canvas.releasePointerCapture(pointerId)
+      }
+    } catch {
+      /* ignore */
+    }
   }
 
   private toLocal(e: PointerEvent) {
@@ -80,5 +114,6 @@ export class Input {
     this.canvas.removeEventListener('pointerdown', this.listeners.pointerdown)
     this.canvas.removeEventListener('pointermove', this.listeners.pointermove)
     window.removeEventListener('pointerup', this.listeners.pointerup)
+    window.removeEventListener('pointercancel', this.listeners.pointercancel)
   }
 }
