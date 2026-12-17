@@ -127,7 +127,17 @@ Mirrored blank arena: **you build on the left half**, the AI on the right. Both 
 
 ## Capture the Flag (vs AI)
 
-Same mirrored build/dispatch loop as Duel on **Flag Field**, but the win condition is the flag: send a troop to grab the enemy banner, then **bring it back to your base**. First successful return wins. Troops are **bulkier** (CTF roster: Courier, Raider, Skyjack, Shield, Medic, Regen, Juggernaut, Breaker) so escorts and interception matter. Dropped flags can be returned by friendlies or auto-snap home after a short timer. Reaching the far portal without the flag does not damage the base.
+Same mirrored build/dispatch loop as Duel on **Flag Field**, but the win condition is the flag: send a troop to grab the enemy banner, then **bring it back to your base**. The bout is a race to **3 captures** (best of 5) — the HUD **Caps / AI** pills show `n/3`. Each capture resets both flags to their stands and removes the scoring carrier; the toast shows the running tally and flags **Match point** at 2. Troops are **bulkier** (CTF roster: Courier, Raider, Skyjack, Shield, Medic, Regen, Juggernaut, Breaker) so escorts and interception matter. Dropped flags can be returned by friendlies or auto-snap home after a short timer. Reaching the far portal without the flag does not damage the base.
+
+## Versus AI behavior
+
+The Duel / CTF opponent is heuristic and scales with difficulty:
+
+| Difficulty | Building | Troops (Duel) | CTF |
+|------------|----------|---------------|-----|
+| Easy | Cheap towers (Basic / Slow / Splash) on random cells of its half | Random cheap spam | Short wall-up, then Courier / Raider rushes; no escort or intercept logic |
+| Normal | Chokes: samples cells beside the live route and builds where a tower covers the most path and lengthens the detour; adds Slow for every ~5 towers and Flak vs air swarms | Rotating mixed composition (Grunt, Fast, Armored, Flyer, Healer…) plus Breacher / Tank counters | Reactive escorts (Medic / Shield) and reclaim runs (Courier / Skyjack) |
+| Hard | Chokes plus long-range siege towers placed where they can trade with your mid-lane wall | Banks gold for grouped siege pushes (Breacher or Tank lead, Healer, bodies; Flyers vs long mazes) | Guards its flag stand, drops Slow + DPS towers ahead of your carrier's route home, sends Shield + Medic + Courier flag squads, and escorts its own carrier with Medic + Breaker |
 
 ### Maze-focused systems
 

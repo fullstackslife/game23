@@ -2,8 +2,8 @@ import type { EnemyId } from '../core/types'
 import type { TroopDef } from './troops'
 import { ENEMIES } from './enemies'
 
-/** Captures needed to win a CTF bout. */
-export const CTF_CAPTURES_TO_WIN = 1
+/** Captures needed to win a CTF bout (first to 3 — a best-of-5 race). */
+export const CTF_CAPTURES_TO_WIN = 3
 /** World radius to pick up / return a flag. */
 export const CTF_PICKUP_RADIUS = 28
 /** Seconds before a dropped flag returns home. */

@@ -855,7 +855,7 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
     ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
     ctx.fillText(
       isCtf(state)
-        ? 'Build left · steal their flag · return it home to win'
+        ? `Build left · steal their flag · first to ${state.capturesToWin} captures wins`
         : 'Build on your half (left) · switch to Troops to dispatch',
       w / 2,
       top / 2 + 28,

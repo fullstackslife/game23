@@ -38,6 +38,7 @@ export class ResultsScene implements Scene {
       highScore: this.highScore,
       isNewHigh: this.isNewHigh,
       modeName: diff ? `${modeName} · ${diff}` : modeName,
+      captures: this.data.captures,
       newAchievements: this.data.achievements ?? [],
       unlockedCount: loadUnlockedAchievements().size,
       totalAchievements: ACHIEVEMENTS.length,

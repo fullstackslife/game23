@@ -1487,6 +1487,7 @@ export function drawResults(
     highScore: number
     isNewHigh: boolean
     modeName: string
+    captures?: { player: number; ai: number }
     newAchievements?: string[]
     unlockedCount?: number
     totalAchievements?: number
@@ -1521,11 +1522,12 @@ export function drawResults(
 
   ctx.fillStyle = '#c5cad6'
   ctx.font = '18px system-ui, sans-serif'
+  const tally = opts.captures ? ` ${opts.captures.player}–${opts.captures.ai}` : ''
   const waveLine =
     opts.modeName.toLowerCase().includes('capture')
       ? opts.won
-        ? 'Flag returned — you win'
-        : 'Enemy captured your flag'
+        ? `Flags${tally} — you win`
+        : `AI takes the flags${tally}`
       : `Wave ${opts.wave} cleared`
   ctx.fillText(waveLine, width / 2, 218)
 

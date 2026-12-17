@@ -398,6 +398,8 @@ export interface SceneData {
   score?: number
   wave?: number
   achievements?: string[]
+  /** CTF final tally (player / AI captures). */
+  captures?: { player: number; ai: number }
 }
 
 export interface Scene {

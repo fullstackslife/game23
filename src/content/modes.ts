@@ -194,7 +194,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   ctf: {
     id: 'ctf',
     name: 'Capture the Flag',
-    description: 'Steal their flag with tougher troops and bring it home to win.',
+    description: 'Steal their flag with tougher troops — first to 3 captures wins.',
     mapId: MAP_FOR_MODE.ctf,
     startingGold: 320,
     startingLives: 1,
