@@ -307,13 +307,40 @@ export function wouldBlockRoute(
   return findShortestPath(map, blocked) === null
 }
 
+/** CTF: reject placements that cut a ground flag carrier off from home. */
+function wouldStrandCtfCarriers(
+  map: MapDef,
+  state: GameState,
+  col: number,
+  row: number,
+): boolean {
+  if (state.mode !== 'ctf') return false
+  const ends = findSpawnExit(map)
+  if (!ends) return false
+  const blocked = towerBlockSetWithExtra(state, { col, row })
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || !e.carryingFlag) continue
+    if (ENEMIES[e.type].traits?.flying) continue
+    const start = worldToCell(map, e.x, e.y)
+    // Occupying the carrier's tile also strands them.
+    if (start.col === col && start.row === row) return true
+    const goal = e.owner === 'player' ? ends.spawn : ends.exit
+    if (start.col === goal.col && start.row === goal.row) continue
+    const cells = findPathFromCell(map, blocked, start, goal)
+    if (!cells || cells.length < 2) return true
+  }
+  return false
+}
+
 export function canPlaceWithoutBlocking(
   map: MapDef,
   state: GameState,
   col: number,
   row: number,
 ): boolean {
-  return !wouldBlockRoute(map, state, col, row)
+  if (wouldBlockRoute(map, state, col, row)) return false
+  if (wouldStrandCtfCarriers(map, state, col, row)) return false
+  return true
 }
 
 /**

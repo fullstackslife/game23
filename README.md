@@ -54,7 +54,8 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
 | Click mode card or `1`–`5` | Start that mode (4 = Duel, 5 = Capture the Flag) |
 | `T` / `R` (Duel / CTF) | Towers / Troops HUD panel |
-| `1`–`9` then click Send / `Enter` (Duel / CTF) | Dispatch selected troop |
+| `1`–`9` (Duel / CTF Troops panel) | Select and immediately dispatch that troop |
+| Send / `Enter` / `D` (Duel / CTF) | Dispatch the currently selected troop again |
 | Click build tile | Place selected tower |
 | Click tower | Select for upgrade/sell |
 | `1`–`9` (+HUD scroll) | Tower type (locked slots unlock over Classic waves) |

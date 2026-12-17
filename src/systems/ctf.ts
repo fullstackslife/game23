@@ -145,15 +145,17 @@ function tryScoreCapture(state: GameState, map: MapDef, flag: FlagState): void {
   if (scorer === 'player') state.playerCaptures += 1
   else state.aiCaptures += 1
 
-  state.score += CTF_CAPTURE_SCORE
-  spawnGoldFloater(state, carrier.x, carrier.y, CTF_CAPTURE_SCORE)
+  if (scorer === 'player') {
+    state.score += CTF_CAPTURE_SCORE
+    spawnGoldFloater(state, carrier.x, carrier.y, CTF_CAPTURE_SCORE)
+  }
   showToast(
     state,
     scorer === 'player' ? 'FLAG CAPTURED!' : 'AI captured your flag!',
     scorer === 'player' ? 'success' : 'error',
     2.2,
   )
-  if (!isAudioMuted()) sfxAchievement()
+  if (scorer === 'player' && !isAudioMuted()) sfxAchievement()
 
   carrier.carryingFlag = false
   carrier.hp = 0
@@ -163,6 +165,11 @@ function tryScoreCapture(state: GameState, map: MapDef, flag: FlagState): void {
   if (captures >= state.capturesToWin) {
     state.phase = scorer === 'player' ? 'won' : 'lost'
   }
+}
+
+/** True when a living carrier has no usable route home (stranded by a tower). */
+export function carrierIsStranded(carrier: { waypoints: { x: number; y: number }[]; pathIndex: number }): boolean {
+  return carrier.waypoints.length < 2
 }
 
 export function updateCtf(state: GameState, map: MapDef, dt: number): void {
@@ -184,15 +191,26 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
       }
     }
 
-    // Carrier died between ticks — drop.
+    // Carrier died or got path-stranded by a tower — drop.
     if (flag.status === 'carried' && flag.carrierId != null) {
       const carrier = state.enemies.find((e) => e.id === flag.carrierId && e.hp > 0)
-      if (!carrier) {
-        clearCarrierFlag(state, flag.carrierId)
+      if (!carrier || carrierIsStranded(carrier)) {
+        const id = flag.carrierId
+        if (carrier) carrier.carryingFlag = false
+        else clearCarrierFlag(state, id)
         flag.status = 'dropped'
         flag.carrierId = null
+        flag.x = carrier?.x ?? flag.x
+        flag.y = carrier?.y ?? flag.y
         flag.returnTimer = CTF_DROP_RETURN_SECONDS
-        showToast(state, `${flag.home === 'player' ? 'Your' : 'AI'} flag dropped!`, 'info', 1.4)
+        showToast(
+          state,
+          !carrier
+            ? `${flag.home === 'player' ? 'Your' : 'AI'} flag dropped!`
+            : `${flag.home === 'player' ? 'Your' : 'AI'} flag dropped — path blocked`,
+          'info',
+          1.4,
+        )
       }
     }
 

@@ -242,7 +242,8 @@ function drawBossFlash(ctx: CanvasRenderingContext2D, map: MapDef, state: GameSt
 }
 
 function drawLowLivesFrame(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
-  if (state.lives > 5) return
+  // CTF tracks captures, not base HP — ignore the difficulty lives floor.
+  if (isCtf(state) || state.lives > 5) return
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
   const a = 0.15 + Math.sin(state.lowLivesPulse) * 0.1
