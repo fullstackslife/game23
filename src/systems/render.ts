@@ -24,7 +24,8 @@ import { drawHud } from '../ui/hud'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
 import { effectiveComboMul } from '../content/duel'
-import type { DifficultyId, GameState, MapDef } from '../core/types'
+import { isCtf, isVersus } from './duel'
+import type { DifficultyId, FlagState, GameState, MapDef } from '../core/types'
 
 export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.fillStyle = '#0d0f14'
@@ -155,6 +156,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   drawTowers(ctx, map, state)
   drawLaserBeams(ctx, state)
   drawEnemies(ctx, state)
+  drawFlags(ctx, state)
   drawProjectiles(ctx, state)
   drawParticles(ctx, state)
   drawFloatTexts(ctx, state)
@@ -418,7 +420,7 @@ function drawWaveBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
 function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
   const { cols, rows, tileSize, tiles } = map
-  const duel = state.mode === 'duel'
+  const versus = isVersus(state)
   const mid = Math.floor(cols / 2)
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
@@ -430,7 +432,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
         ctx.fillRect(x, y, tileSize, tileSize)
         ctx.fillStyle = '#1c2824'
         ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
-        if (duel) {
+        if (versus) {
           ctx.fillStyle = col < mid ? 'rgba(52, 152, 219, 0.06)' : 'rgba(230, 126, 34, 0.06)'
           ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
         }
@@ -446,7 +448,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
     }
   }
 
-  if (duel) {
+  if (versus) {
     ctx.strokeStyle = 'rgba(255,255,255,0.12)'
     ctx.setLineDash([4, 6])
     ctx.beginPath()
@@ -465,8 +467,8 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
 
   const ends = findSpawnExit(map)
   if (ends) {
-    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', duel)
-    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit', duel)
+    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', versus)
+    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit', versus)
   }
 }
 
@@ -686,8 +688,8 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
       ctx.fillText(String(tower.level), tower.x, ly + 0.5)
     }
 
-    // Duel: show structure HP once chipped (or always when selected).
-    if (state.mode === 'duel' && tower.maxHp > 0 && (tower.hp < tower.maxHp || selected)) {
+    // Versus: show structure HP once chipped (or always when selected).
+    if (isVersus(state) && tower.maxHp > 0 && (tower.hp < tower.maxHp || selected)) {
       const barW = size * 1.15
       const barH = 3.5
       const bx = tower.x - barW / 2
@@ -716,13 +718,16 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
     const poisoned = e.poisonUntil > state.elapsed && e.poisonDps > 0
     const burning = e.burnUntil > state.elapsed && e.burnDps > 0
     const tint =
-      state.mode === 'duel' ? (e.owner === 'player' ? '#5dade2' : '#e67e22') : def.color
+      isVersus(state) ? (e.owner === 'player' ? '#5dade2' : '#e67e22') : def.color
     drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, tint, flash, e.armor, e.maxArmor, {
       slowed,
       poisoned,
       burning,
       flying: !!def.traits?.flying,
     })
+    if (e.carryingFlag) {
+      drawCarriedFlagBanner(ctx, e.x, e.y - e.radius - 10, e.owner === 'player' ? '#e67e22' : '#5dade2')
+    }
 
     const barW = e.radius * 2.6
     const barH = 4
@@ -802,7 +807,7 @@ function towerAimAngle(
       }
     }
   }
-  if (targetX == null && state.mode === 'duel') {
+  if (targetX == null && isVersus(state)) {
     let best = range * range
     for (const t of state.towers) {
       if (t.hp <= 0 || t.owner === tower.owner) continue
@@ -858,6 +863,63 @@ const MODE_ACCENTS: Record<string, string> = {
   survival: '#1abc9c',
   bossRush: '#e67e22',
   duel: '#9b59b6',
+  ctf: '#27ae60',
+}
+
+function drawCarriedFlagBanner(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  ctx.save()
+  ctx.strokeStyle = '#ecf0f1'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(x, y + 10)
+  ctx.lineTo(x, y - 6)
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(x, y - 6)
+  ctx.lineTo(x + 10, y - 2)
+  ctx.lineTo(x, y + 2)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawFlags(ctx: CanvasRenderingContext2D, state: GameState): void {
+  if (!isCtf(state)) return
+  for (const flag of state.flags) {
+    if (flag.status === 'carried') continue
+    drawFlagStand(ctx, flag)
+  }
+}
+
+function drawFlagStand(ctx: CanvasRenderingContext2D, flag: FlagState): void {
+  const color = flag.home === 'player' ? '#5dade2' : '#e67e22'
+  const pulse = flag.status === 'dropped' ? 0.55 + 0.45 * Math.sin(performance.now() / 180) : 1
+  ctx.save()
+  ctx.globalAlpha = pulse
+  ctx.strokeStyle = '#ecf0f1'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(flag.x, flag.y + 14)
+  ctx.lineTo(flag.x, flag.y - 16)
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(flag.x, flag.y - 16)
+  ctx.lineTo(flag.x + 14, flag.y - 10)
+  ctx.lineTo(flag.x, flag.y - 4)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.beginPath()
+  ctx.ellipse(flag.x, flag.y + 14, 7, 3, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }
 
 function drawMenuBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -954,7 +1016,9 @@ export function drawMenu(
   ctx.fillText('Choose difficulty, then a mode — build the maze, bend the route', width / 2, 112)
 
   const n = MODE_ORDER.length
-  const total = n * MENU_CARD_W + (n - 1) * MENU_CARD_GAP
+  const cardGap = n > 4 ? 8 : MENU_CARD_GAP
+  const cardW = Math.min(MENU_CARD_W, Math.floor((width - 24 - (n - 1) * cardGap) / n))
+  const total = n * cardW + (n - 1) * cardGap
   let x = (width - total) / 2
   const y = MENU_CARD_Y
 
@@ -966,30 +1030,32 @@ export function drawMenu(
     ctx.fillStyle = hot ? 'rgba(30, 38, 56, 0.98)' : 'rgba(18, 22, 34, 0.96)'
     ctx.strokeStyle = hot ? accent : '#333a4d'
     ctx.lineWidth = hot ? 2 : 1
-    roundRect(ctx, x, y, MENU_CARD_W, MENU_CARD_H, 12)
+    roundRect(ctx, x, y, cardW, MENU_CARD_H, 12)
     ctx.fill()
     ctx.stroke()
     if (hot) {
       ctx.fillStyle = accent + '18'
-      roundRect(ctx, x + 1, y + 1, MENU_CARD_W - 2, MENU_CARD_H - 2, 11)
+      roundRect(ctx, x + 1, y + 1, cardW - 2, MENU_CARD_H - 2, 11)
       ctx.fill()
     }
-    if (map) drawMapSchematic(ctx, map, x + MENU_CARD_W - 98, y + 14, 84, 56)
+    const schemaW = Math.min(84, cardW * 0.42)
+    if (map && cardW > 140) drawMapSchematic(ctx, map, x + cardW - schemaW - 10, y + 14, schemaW, 56)
     ctx.fillStyle = accent
-    ctx.font = 'bold 20px system-ui, sans-serif'
+    ctx.font = `bold ${cardW < 170 ? 15 : 20}px system-ui, sans-serif`
     ctx.textAlign = 'left'
-    ctx.fillText(mode.name, x + 16, y + 32)
+    ctx.fillText(mode.name, x + 12, y + 32)
     ctx.fillStyle = '#6a738a'
     ctx.font = '10px system-ui, sans-serif'
-    ctx.fillText(map?.name ?? '', x + 16, y + 48)
+    ctx.fillText(map?.name ?? '', x + 12, y + 48)
     ctx.fillStyle = '#9aa3b5'
     ctx.font = '12px system-ui, sans-serif'
-    const desc = mode.description.length > 42 ? `${mode.description.slice(0, 40)}…` : mode.description
-    wrapText(ctx, desc, x + 16, y + 72, MENU_CARD_W - 110, 14)
+    const maxDesc = cardW < 170 ? 28 : 42
+    const desc = mode.description.length > maxDesc ? `${mode.description.slice(0, maxDesc - 2)}…` : mode.description
+    wrapText(ctx, desc, x + 12, y + 72, cardW - (cardW > 140 ? schemaW + 24 : 24), 14)
     ctx.fillStyle = '#5a6278'
     ctx.font = '11px system-ui, sans-serif'
-    ctx.fillText(`Click or press ${i + 1}`, x + 16, y + MENU_CARD_H - 14)
-    x += MENU_CARD_W + MENU_CARD_GAP
+    ctx.fillText(`Click or press ${i + 1}`, x + 12, y + MENU_CARD_H - 14)
+    x += cardW + cardGap
   })
 
   const dTotal = DIFFICULTY_ORDER.length * DIFF_CHIP_W + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
@@ -1019,7 +1085,11 @@ export function drawMenu(
   ctx.font = '12px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillText('E/N/H difficulty · 1–4 modes · U upgrade · M mute · Esc pause', width / 2, height - 28)
+  ctx.fillText(
+    `E/N/H difficulty · 1–${MODE_ORDER.length} modes · U upgrade · M mute · Esc pause`,
+    width / 2,
+    height - 28,
+  )
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): void {
@@ -1041,12 +1111,14 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
 
 export function menuHitTest(x: number, y: number, width: number): number | null {
   const n = MODE_ORDER.length
-  const total = n * MENU_CARD_W + (n - 1) * MENU_CARD_GAP
+  const cardGap = n > 4 ? 8 : MENU_CARD_GAP
+  const cardW = Math.min(MENU_CARD_W, Math.floor((width - 24 - (n - 1) * cardGap) / n))
+  const total = n * cardW + (n - 1) * cardGap
   let cx = (width - total) / 2
   const cy = MENU_CARD_Y
   for (let i = 0; i < n; i++) {
-    if (x >= cx && x <= cx + MENU_CARD_W && y >= cy && y <= cy + MENU_CARD_H) return i
-    cx += MENU_CARD_W + MENU_CARD_GAP
+    if (x >= cx && x <= cx + cardW && y >= cy && y <= cy + MENU_CARD_H) return i
+    cx += cardW + cardGap
   }
   return null
 }
@@ -1105,7 +1177,13 @@ export function drawResults(
 
   ctx.fillStyle = '#c5cad6'
   ctx.font = '18px system-ui, sans-serif'
-  ctx.fillText(`Wave ${opts.wave} cleared`, width / 2, 218)
+  const waveLine =
+    opts.modeName.toLowerCase().includes('capture')
+      ? opts.won
+        ? 'Flag returned — you win'
+        : 'Enemy captured your flag'
+      : `Wave ${opts.wave} cleared`
+  ctx.fillText(waveLine, width / 2, 218)
 
   if (opts.isNewHigh) {
     ctx.fillStyle = '#f1c40f'

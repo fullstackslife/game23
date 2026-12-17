@@ -6,7 +6,7 @@ import {
   duelIncomeAmount,
   duelTroopWave,
 } from '../content/duel'
-import { TROOP_ORDER, troopCost } from '../content/troops'
+import { troopOrderForMode, troopCost } from '../content/troops'
 import { createEnemy } from '../entities'
 import type { EnemyId, GameState, MapDef, SideId } from '../core/types'
 import { findSpawnExit, tileCenter } from './pathfind'
@@ -16,6 +16,15 @@ import { isAudioMuted } from './audio'
 
 export function isDuel(state: GameState): boolean {
   return state.mode === 'duel'
+}
+
+export function isCtf(state: GameState): boolean {
+  return state.mode === 'ctf'
+}
+
+/** Shared mirrored-arena loop: Duel + Capture the Flag. */
+export function isVersus(state: GameState): boolean {
+  return state.mode === 'duel' || state.mode === 'ctf'
 }
 
 export function oppositeSide(side: SideId): SideId {
@@ -63,7 +72,7 @@ export function tryDispatchTroop(
   side: SideId,
   troop: EnemyId,
 ): boolean {
-  if (!isDuel(state)) return false
+  if (!isVersus(state)) return false
   if (state.phase === 'won' || state.phase === 'lost') return false
   if (state.phase === 'betweenWaves') {
     showToast(state, 'Prep — wait for the bout', 'info', 1.1)
@@ -71,7 +80,7 @@ export function tryDispatchTroop(
   }
   if (side === 'player' && state.playerDispatchCd > 0) return false
 
-  const cost = troopCost(troop)
+  const cost = troopCost(troop, state.mode)
   if (sideGold(state, side) < cost) {
     if (side === 'player') showToast(state, 'Not enough gold', 'error', 0.9)
     return false
@@ -107,12 +116,14 @@ export function setHudPanel(state: GameState, panel: GameState['hudPanel']): voi
   } else {
     state.selectedTower = null
     state.selectedTowerId = null
-    if (!state.selectedTroop) state.selectedTroop = TROOP_ORDER[0] ?? null
+    if (!state.selectedTroop) {
+      state.selectedTroop = troopOrderForMode(state.mode)[0] ?? null
+    }
   }
 }
 
 export function updateDuelEconomy(state: GameState, dt: number): void {
-  if (!isDuel(state)) return
+  if (!isVersus(state)) return
   if (state.phase === 'won' || state.phase === 'lost' || state.paused) return
 
   state.playerDispatchCd = Math.max(0, state.playerDispatchCd - dt)
@@ -137,12 +148,16 @@ export function beginDuelBout(state: GameState): void {
   state.phase = 'playing'
   state.waveActive = true
   state.duelIncomeTimer = DUEL_INCOME_INTERVAL * 0.55
-  showToast(state, 'Bout started — push their base!', 'info', 2)
+  if (isCtf(state)) {
+    showToast(state, 'Steal their flag and bring it home!', 'info', 2.2)
+  } else {
+    showToast(state, 'Bout started — push their base!', 'info', 2)
+  }
   if (!isAudioMuted()) sfxWaveStart()
 }
 
 export function updateDuelPrep(state: GameState, dt: number): void {
-  if (!isDuel(state) || state.phase !== 'betweenWaves') return
+  if (!isVersus(state) || state.phase !== 'betweenWaves') return
   state.waveTimer -= dt
   if (state.waveTimer > 0) return
   beginDuelBout(state)

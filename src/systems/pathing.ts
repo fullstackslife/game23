@@ -8,13 +8,15 @@ import {
 } from './pathfind'
 import { runnerSpeedMul } from './mazing'
 import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
-import { damageBase, isDuel, oppositeSide } from './duel'
+import { damageBase, isCtf, isDuel, isVersus, oppositeSide } from './duel'
+import { dropFlagFromEnemy } from './ctf'
 import { siegeSpeedMul, updateTroopSiege } from './siege'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
   updateTroopSiege(state, map, dt)
   const blocked = towerBlockSet(state)
+  const versus = isVersus(state)
 
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
@@ -33,7 +35,9 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       ? runnerSpeedMul(e.waypoints.length, state.baselineRouteTiles)
       : 1
     const siegeMul = siegeSpeedMul(e, state.elapsed)
-    const speed = e.speed * slowMul * flyBoost * runnerMul * siegeMul
+    // Flag carriers hurry home a touch — the objective is the run, not a stroll.
+    const flagMul = e.carryingFlag ? 1.12 : 1
+    const speed = e.speed * slowMul * flyBoost * runnerMul * siegeMul * flagMul
     let remaining = speed * dt
 
     while (remaining > 0 && e.pathIndex < path.length - 1) {
@@ -41,7 +45,7 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       const nextCell = worldToCell(map, target.x, target.y)
       // Ground units repath if a tower blocks the next cell; flyers ignore towers.
       if (!flying && blocked.has(cellKey(nextCell.col, nextCell.row))) {
-        assignEnemyWaypoints(e, map, blocked, isDuel(state))
+        assignEnemyWaypoints(e, map, blocked, versus)
         break
       }
       let dx = target.x - e.x
@@ -86,37 +90,51 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     }
 
     if (e.pathIndex >= path.length - 1) {
-      const leak =
-        e.type === 'boss' ? 3 : e.type === 'breacher' || def.traits?.breacher ? 2 : 1
-      const targetBase = isDuel(state) ? oppositeSide(e.owner) : 'player'
-      if (targetBase === 'player') {
-        state.leakedThisRun = true
-        state.killStreak = 0
-        state.comboMul = 1
-        state.killStreakTimer = 0
-      }
-      if (isDuel(state)) {
-        damageBase(state, targetBase, leak)
-        triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
-        spawnLeakFloater(state, e.x, e.y, leak)
-        const label = targetBase === 'player' ? 'Your base' : 'AI base'
-        showToast(state, `${label} −${leak}`, targetBase === 'player' ? 'error' : 'success', 1.2)
-      } else {
-        state.lives -= leak
-        triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
-        spawnLeakFloater(state, e.x, e.y, leak)
-        showToast(state, `Leak −${leak} life`, 'error', 1.2)
-        if (state.lives <= 0) {
-          state.lives = 0
-          state.phase = 'lost'
+      if (isCtf(state)) {
+        // CTF win is capture-and-return — reaching the far portal just clears the troop.
+        if (e.carryingFlag) {
+          // Carrier arrived home via path end; scoring is handled in updateCtf pickup radius.
+          e.pathIndex = Math.max(0, path.length - 2)
+        } else {
+          e.hp = 0
         }
+      } else {
+        const leak =
+          e.type === 'boss' ? 3 : e.type === 'breacher' || def.traits?.breacher ? 2 : 1
+        const targetBase = isDuel(state) ? oppositeSide(e.owner) : 'player'
+        if (targetBase === 'player') {
+          state.leakedThisRun = true
+          state.killStreak = 0
+          state.comboMul = 1
+          state.killStreakTimer = 0
+        }
+        if (isDuel(state)) {
+          damageBase(state, targetBase, leak)
+          triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
+          spawnLeakFloater(state, e.x, e.y, leak)
+          const label = targetBase === 'player' ? 'Your base' : 'AI base'
+          showToast(state, `${label} −${leak}`, targetBase === 'player' ? 'error' : 'success', 1.2)
+        } else {
+          state.lives -= leak
+          triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
+          spawnLeakFloater(state, e.x, e.y, leak)
+          showToast(state, `Leak −${leak} life`, 'error', 1.2)
+          if (state.lives <= 0) {
+            state.lives = 0
+            state.phase = 'lost'
+          }
+        }
+        e.hp = 0
       }
-      e.hp = 0
     }
 
     if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt)
   }
 
+  // Drop flags before pruning dead carriers.
+  for (const e of state.enemies) {
+    if (e.hp <= 0 && e.carryingFlag) dropFlagFromEnemy(state, map, e.id)
+  }
   state.enemies = state.enemies.filter((e) => e.hp > 0)
 }
 

@@ -233,7 +233,7 @@ export function assignEnemyWaypoints(
   e: EnemyInstance,
   map: MapDef,
   blocked: Set<string>,
-  duel = false,
+  versus = false,
 ): void {
   const ends = findSpawnExit(map)
   if (!ends) {
@@ -245,7 +245,11 @@ export function assignEnemyWaypoints(
   const flying = !!ENEMIES[e.type].traits?.flying
   const effectiveBlocked = flying ? emptyBlockSet() : blocked
 
-  const goal = duel && e.owner === 'ai' ? ends.spawn : ends.exit
+  // Versus: AI marches left (spawn). CTF carriers reverse — bring the flag home.
+  let goal = versus && e.owner === 'ai' ? ends.spawn : ends.exit
+  if (versus && e.carryingFlag) {
+    goal = e.owner === 'player' ? ends.spawn : ends.exit
+  }
   const start = worldToCell(map, e.x, e.y)
   // Already on the goal tile (common after a siege repath mid-arrival) — mark arrived.
   if (start.col === goal.col && start.row === goal.row) {
@@ -285,10 +289,10 @@ export function enemyThreatProgress(e: EnemyInstance): number {
 export function retargetEnemiesOnPath(state: GameState, map: MapDef): void {
   if (state.routePath.length < 2) return
   const blocked = towerBlockSet(state)
-  const duel = state.mode === 'duel'
+  const versus = state.mode === 'duel' || state.mode === 'ctf'
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
-    assignEnemyWaypoints(e, map, blocked, duel)
+    assignEnemyWaypoints(e, map, blocked, versus)
   }
 }
 

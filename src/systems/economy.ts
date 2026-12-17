@@ -13,7 +13,7 @@ import {
 import { sfxPlace, sfxSell } from './audio'
 import { placementPop, sellPuff, showToast } from './juice'
 import { sellRefundMultiplier } from './mazing'
-import { canBuildOnSide, isDuel } from './duel'
+import { canBuildOnSide, isVersus } from './duel'
 import { cancelProjectilesTargetingTower, refreshTowerHpForLevel } from './siege'
 
 export function occupiedSet(state: GameState): Set<string> {
@@ -27,7 +27,7 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
     showPlacementToast(state, 'Tower locked')
     return false
   }
-  if (isDuel(state) && !canBuildOnSide('player', col)) {
+  if (isVersus(state) && !canBuildOnSide('player', col)) {
     showPlacementToast(state, 'Build on your half')
     return false
   }
@@ -142,7 +142,7 @@ export function trySellTower(state: GameState, map: MapDef, towerId: number): bo
   const idx = state.towers.findIndex((t) => t.id === towerId)
   if (idx < 0) return false
   const tower = state.towers[idx]
-  if (isDuel(state) && tower.owner !== 'player') {
+  if (isVersus(state) && tower.owner !== 'player') {
     showToast(state, 'Cannot sell AI towers', 'error', 0.9)
     return false
   }
@@ -167,7 +167,7 @@ export function selectBuildTower(state: GameState, type: TowerId | null): void {
   state.selectedTower = type
   state.selectedTowerId = null
   state.upgradeChoiceTowerId = null
-  if (isDuel(state)) {
+  if (isVersus(state)) {
     state.hudPanel = 'towers'
     state.selectedTroop = null
   }

@@ -1,12 +1,13 @@
 import { DIFFICULTIES } from '../content/difficulty'
 import { effectiveComboMul } from '../content/duel'
 import { MODES } from '../content/modes'
-import { TROOP_ORDER, TROOPS, troopCost } from '../content/troops'
+import { troopOrderForMode, troopsForMode, troopCost } from '../content/troops'
 import { ENEMIES } from '../content/enemies'
 import { isTowerUnlocked } from '../content/unlocks'
 import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
 import { sellValueFor } from '../systems/economy'
-import { isDuel } from '../systems/duel'
+import { isCtf, isVersus } from '../systems/duel'
+import { ctfCapturesLabel } from '../systems/ctf'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
@@ -72,7 +73,8 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
   const pad = 10
   const barTop = top + pad + 28
   const slotH = 44
-  const duel = isDuel(state)
+  const versus = isVersus(state)
+  const troopOrder = troopOrderForMode(state.mode)
 
   const muteX = w - 38
   if (x >= muteX && x <= muteX + 28 && y >= top + 4 && y <= top + 22) {
@@ -83,7 +85,7 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     return { kind: 'settings' }
   }
 
-  if (duel) {
+  if (versus) {
     const tabY = top + 4
     if (y >= tabY && y <= tabY + 20) {
       if (x >= 8 && x <= 78) return { kind: 'panelTowers' }
@@ -97,13 +99,13 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
     if (x >= listStart + listW + 4 && x <= listStart + listW + 26) return { kind: 'scrollRight' }
 
-    if (duel && state.hudPanel === 'troops') {
+    if (versus && state.hudPanel === 'troops') {
       for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
         const idx = state.hudTroopScroll + i
-        if (idx >= TROOP_ORDER.length) break
+        if (idx >= troopOrder.length) break
         const sx = listStart + i * (SLOT_W + SLOT_GAP)
         if (x >= sx && x <= sx + SLOT_W) {
-          return { kind: 'troopType', troopType: TROOP_ORDER[idx] }
+          return { kind: 'troopType', troopType: troopOrder[idx] }
         }
       }
       const sendX = listStart + listW + 34
@@ -178,10 +180,15 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.lineTo(w, top)
   ctx.stroke()
 
-  const duel = isDuel(state)
-  if (duel) {
-    drawStatPill(ctx, 160, top + 4, 'You', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#5dade2', '#142028')
-    drawStatPill(ctx, 250, top + 4, 'AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810')
+  const versus = isVersus(state)
+  if (versus) {
+    if (isCtf(state)) {
+      drawStatPill(ctx, 160, top + 4, 'Caps', ctfCapturesLabel(state, 'player'), '#5dade2', '#142028')
+      drawStatPill(ctx, 250, top + 4, 'AI', ctfCapturesLabel(state, 'ai'), '#e67e22', '#281810')
+    } else {
+      drawStatPill(ctx, 160, top + 4, 'You', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#5dade2', '#142028')
+      drawStatPill(ctx, 250, top + 4, 'AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810')
+    }
     drawStatPill(ctx, 340, top + 4, 'Gold', String(state.gold), '#f1c40f', '#2a2410')
     drawStatPill(ctx, 450, top + 4, 'AI$', String(state.aiGold), '#bdc3c7', '#1c1e28')
     drawStatPill(ctx, 560, top + 4, 'Score', String(state.score), '#c5cad6', '#1c1e28')
@@ -208,10 +215,12 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.textBaseline = 'top'
   const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
   const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
-  const hint = duel
-    ? `${map.name}${phaseSuffix} · T/R panels · 1–9`
+  const hint = versus
+    ? isCtf(state)
+      ? `${phaseHint || 'CTF'} · T/R · 1–9`
+      : `${map.name}${phaseSuffix} · T/R · 1–9`
     : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
-  ctx.fillText(hint, duel ? 670 : 678, top + 10)
+  ctx.fillText(hint, versus ? 670 : 678, top + 10)
   ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
   ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
 
@@ -229,9 +238,11 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   const barTop = top + pad + 28
   const slotH = 44
   const listStart = pad + 26
-  const showingTroops = duel && state.hudPanel === 'troops'
+  const troopOrder = troopOrderForMode(state.mode)
+  const troopRoster = troopsForMode(state.mode)
+  const showingTroops = versus && state.hudPanel === 'troops'
   const scroll = showingTroops ? state.hudTroopScroll : state.hudTowerScroll
-  const orderLen = showingTroops ? TROOP_ORDER.length : TOWER_ORDER.length
+  const orderLen = showingTroops ? troopOrder.length : TOWER_ORDER.length
   const maxScroll = Math.max(0, orderLen - VISIBLE_TOWER_SLOTS)
 
   drawBtn(ctx, pad, barTop + 8, 20, 28, '‹', scroll > 0)
@@ -240,10 +251,10 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   if (showingTroops) {
     for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
       const idx = state.hudTroopScroll + i
-      if (idx >= TROOP_ORDER.length) break
-      const id = TROOP_ORDER[idx]!
-      const troop = TROOPS[idx] ?? TROOPS.find((t) => t.id === id)!
-      const cost = troopCost(id)
+      if (idx >= troopOrder.length) break
+      const id = troopOrder[idx]!
+      const troop = troopRoster.find((t) => t.id === id)!
+      const cost = troopCost(id, state.mode)
       const sx = listStart + i * (SLOT_W + SLOT_GAP)
       const selected = state.selectedTroop === id
       const canAfford = state.gold >= cost && state.playerDispatchCd <= 0
@@ -267,7 +278,10 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
     }
     const listW = VISIBLE_TOWER_SLOTS * SLOT_W + (VISIBLE_TOWER_SLOTS - 1) * SLOT_GAP
     const sendX = listStart + listW + 34
-    const canSend = !!state.selectedTroop && state.gold >= troopCost(state.selectedTroop) && state.playerDispatchCd <= 0
+    const canSend =
+      !!state.selectedTroop &&
+      state.gold >= troopCost(state.selectedTroop, state.mode) &&
+      state.playerDispatchCd <= 0
     drawBtn(ctx, sendX, barTop + 2, 72, 40, 'Send', canSend && state.phase === 'playing')
   } else {
     for (let i = 0; i < VISIBLE_TOWER_SLOTS; i++) {
@@ -388,14 +402,20 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#2ecc71'
   ctx.font = 'bold 28px system-ui, sans-serif'
-  if (isDuel(state)) {
+  if (isVersus(state)) {
     ctx.fillText('PREP', w / 2, top / 2 - 22)
-    ctx.fillStyle = '#9b59b6'
+    ctx.fillStyle = isCtf(state) ? '#27ae60' : '#9b59b6'
     ctx.font = 'bold 20px system-ui, sans-serif'
     ctx.fillText(`Bout starts in ${state.waveTimer.toFixed(1)}s`, w / 2, top / 2 + 4)
     ctx.fillStyle = '#9aa3b5'
     ctx.font = '13px system-ui, sans-serif'
-    ctx.fillText('Build on your half (left) · switch to Troops to dispatch', w / 2, top / 2 + 28)
+    ctx.fillText(
+      isCtf(state)
+        ? 'Build left · steal their flag · return it home to win'
+        : 'Build on your half (left) · switch to Troops to dispatch',
+      w / 2,
+      top / 2 + 28,
+    )
     return
   }
   ctx.fillText('BUILD', w / 2, top / 2 - 22)
