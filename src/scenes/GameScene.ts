@@ -126,10 +126,13 @@ export class GameScene implements Scene {
       difficulty: this.state.difficulty,
       wavesCompleted: this.state.wavesCompleted,
       highestWave,
+      cleanWaves: this.state.cleanWaves,
       maxExtraRoute: this.state.maxExtraRoute,
       leaked: this.state.leakedThisRun,
       maxStreak: this.state.maxKillStreak,
       maxComboMul: this.state.maxComboMul,
+      playerCaptures: this.state.playerCaptures,
+      aiCaptures: this.state.aiCaptures,
     })
     if (unlocked.length && !this.state.audioMuted) sfxAchievement()
     this.ctx.goto('results', {
