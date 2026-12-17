@@ -236,7 +236,7 @@ export class GameScene implements Scene {
         return
       }
       if (hudHit.kind === 'undo') {
-        if (undoLastPlacement(this.state, this.map) && !this.state.audioMuted) sfxUndo()
+        undoLastPlacement(this.state, this.map)
         return
       }
       if (hudHit.kind === 'startWave') {
