@@ -52,7 +52,7 @@ export function compactHudFillHeight(mapPixelH: number, canvasW: number): number
   const cssScale = Math.max(0.35, Math.min(1, vw / canvasW))
   const contentHud = Math.round(520 / cssScale) // ~520 CSS px of controls
   const fill = Math.round(canvasW * (vh / Math.max(1, vw))) - mapPixelH
-  return Math.max(280, Math.min(contentHud, fill > 0 ? fill : contentHud))
+  return Math.max(560, Math.min(contentHud, fill > 0 ? fill : contentHud))
 }
 
 export function getHudLayout(mapPixelH = 14 * 42, canvasW = 20 * 42): HudLayout {
@@ -62,27 +62,28 @@ export function getHudLayout(mapPixelH = 14 * 42, canvasW = 20 * 42): HudLayout 
     /** Target ~44 CSS px touch size → canvas px at current downscale. */
     const touch = Math.round(48 / cssScale)
     const height = compactHudFillHeight(mapPixelH, canvasW)
-    const slotH = Math.min(Math.floor(height * 0.2), Math.max(Math.round(touch * 1.35), 110))
-    const pillH = Math.max(Math.round(36 / cssScale), 40)
-    const chip = Math.max(touch, 64)
-    const gap = Math.max(10, Math.round(8 / cssScale))
+    const pad = Math.max(14, Math.round(10 / cssScale))
+    const gap = Math.max(10, Math.round(7 / cssScale))
+    const slotH = Math.min(Math.floor(height * 0.2), Math.max(Math.round(touch * 1.3), 110))
+    const pillH = Math.max(Math.round(34 / cssScale), 40)
+    const chip = Math.max(Math.min(touch, 108), 64)
     const visibleSlots = 3
-    const sideChrome = Math.round(touch * 0.85) + gap * 4
-    const slotW = Math.floor((canvasW - sideChrome) / visibleSlots) - gap
+    const scrollBtnW = 48
+    const availSlotsW = canvasW - pad * 2 - scrollBtnW * 2 - 20
+    const slotW = Math.floor((availSlotsW - (visibleSlots - 1) * gap) / visibleSlots)
+    const statsAreaW = canvasW - pad - (chip * 2 + 8 + pad) - 12
+    const pillW = Math.max(110, Math.floor((statsAreaW - gap * 2) / 3))
     return {
       height,
       visibleSlots,
-      slotW: Math.max(touch + 24, Math.min(slotW, Math.floor(canvasW / 3.05))),
+      slotW: Math.max(touch + 20, slotW),
       slotH,
       slotGap: gap,
-      pad: Math.max(12, Math.round(10 / cssScale)),
+      pad,
       chipW: chip,
       chipH: chip,
       hideHints: true,
-      pillW: Math.min(
-        Math.max(Math.round(92 / cssScale), 120),
-        Math.floor((canvasW - chip * 2 - gap * 4) / 3),
-      ),
+      pillW,
       pillH,
     }
   }
@@ -124,34 +125,36 @@ export interface MenuCardLayout {
   cardAt(i: number): { x: number; y: number }
 }
 
-/** Mode cards: single row when they fit; otherwise 2-col (or 1-col) grid. Compact always grids. */
+/** Mode cards: single row on desktop when they fit; 2-col (or 1-col) grid on compact/narrow screens. */
 export function getMenuCardLayout(width: number, count: number): MenuCardLayout {
   const compact = isCompactLayout()
   const margin = compact ? 14 : 24
-  const gap = compact ? 10 : 12
+  const gap = compact ? 10 : count > 4 ? 8 : 12
   const avail = Math.max(200, width - margin * 2)
   const desktopCardW = 188
+  const desktopMinCardW = 144
   const desktopCardH = 148
-  const rowFits = count * desktopCardW + Math.max(0, count - 1) * gap <= avail
+  const rowFits = count * desktopMinCardW + Math.max(0, count - 1) * gap <= avail
 
   let cols = count
   if (compact || !rowFits) {
-    cols = avail >= 300 && count > 1 ? 2 : 1
+    cols = avail >= 260 && count > 1 ? 2 : 1
     cols = Math.min(cols, count)
   }
   const rows = Math.ceil(count / cols)
-  const cardW = Math.floor((avail - (cols - 1) * gap) / cols)
-  const { height: vh } = viewSize()
+  const rawCardW = Math.floor((avail - (cols - 1) * gap) / cols)
+  const cardW = !compact && cols === count ? Math.min(desktopCardW, rawCardW) : rawCardW
+  const overlayH = compact ? compactOverlaySize().height : viewSize().height
   const cardH = compact
     ? cols === 1
-      ? Math.min(140, Math.floor((vh - 240) / Math.max(1, rows)) - gap)
-      : Math.min(160, Math.max(130, Math.floor((vh - 260) / Math.max(1, rows)) - gap))
+      ? Math.min(132, Math.max(82, Math.floor((overlayH - 220) / Math.max(1, rows)) - gap))
+      : Math.min(156, Math.max(92, Math.floor((overlayH - 226) / Math.max(1, rows)) - gap))
     : cols === count
       ? desktopCardH
       : Math.max(120, Math.min(desktopCardH, 132))
   const totalW = cols * cardW + (cols - 1) * gap
   const startX = (width - totalW) / 2
-  const startY = compact ? 110 : 152
+  const startY = compact ? 108 : 152
 
   return {
     cols,
@@ -164,8 +167,11 @@ export function getMenuCardLayout(width: number, count: number): MenuCardLayout 
     cardAt(i: number) {
       const col = i % cols
       const row = Math.floor(i / cols)
+      const itemsInRow = row === rows - 1 ? count - row * cols : cols
+      const rowW = itemsInRow * cardW + Math.max(0, itemsInRow - 1) * gap
+      const rowStartX = (width - rowW) / 2
       return {
-        x: startX + col * (cardW + gap),
+        x: rowStartX + col * (cardW + gap),
         y: startY + row * (cardH + gap),
       }
     },

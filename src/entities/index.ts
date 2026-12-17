@@ -1,3 +1,4 @@
+import { CTF_TROOP_HP_MUL, CTF_TROOP_SPEED_MUL } from '../content/ctf'
 import { DIFFICULTIES } from '../content/difficulty'
 import { ENEMIES, scaledEnemy } from '../content/enemies'
 import { acquireParticle } from '../systems/particles'
@@ -63,16 +64,18 @@ export function createEnemy(
   owner: SideId = 'ai',
 ): EnemyInstance {
   const diff = DIFFICULTIES[state.difficulty]
+  const ctf = mode === 'ctf'
   const def = scaledEnemy(ENEMIES[type], wave, mode, endless, {
-    hpMul: diff.hpMul,
+    hpMul: diff.hpMul * (ctf ? CTF_TROOP_HP_MUL : 1),
     goldMul: diff.goldRewardMul,
-    speedMul: diff.speedMul,
+    speedMul: diff.speedMul * (ctf ? CTF_TROOP_SPEED_MUL : 1),
   })
   const path = state.routePath
   const armor = def.traits?.armor ?? 0
-  // PvE waves default to AI-owned attackers. Duel passes an explicit spawn + owner.
+  // PvE waves default to AI-owned attackers. Versus modes pass an explicit spawn + owner.
   const x = at?.x ?? path[0]?.x ?? 0
   const y = at?.y ?? path[0]?.y ?? 0
+  const versus = mode === 'duel' || mode === 'ctf'
   const enemy: EnemyInstance = {
     id: nextId(state),
     type,
@@ -98,8 +101,9 @@ export function createEnemy(
     healCooldown: 0,
     bossPhase: 0,
     owner,
+    carryingFlag: false,
   }
-  assignEnemyWaypoints(enemy, map, towerBlockSet(state), state.mode === 'duel')
+  assignEnemyWaypoints(enemy, map, towerBlockSet(state), versus)
   return enemy
 }
 

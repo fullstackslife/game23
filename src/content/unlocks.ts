@@ -35,7 +35,7 @@ const DUEL_START: TowerId[] = [
 export function startingUnlockedTowers(mode: ModeId): TowerId[] {
   if (mode === 'survival') return [...SURVIVAL_START]
   if (mode === 'bossRush') return [...BOSS_START]
-  if (mode === 'duel') return [...DUEL_START]
+  if (mode === 'duel' || mode === 'ctf') return [...DUEL_START]
   return TOWER_ORDER.filter((id) => (CLASSIC_UNLOCK_AT[id] ?? 99) === 0)
 }
 

@@ -1,6 +1,6 @@
 /** Shared contracts — all agents must honor these shapes. */
 
-export type ModeId = 'classic' | 'survival' | 'bossRush' | 'duel'
+export type ModeId = 'classic' | 'survival' | 'bossRush' | 'duel' | 'ctf'
 export type SideId = 'player' | 'ai'
 export type HudPanel = 'towers' | 'troops'
 export type DifficultyId = 'easy' | 'normal' | 'hard'
@@ -210,6 +210,8 @@ export interface EnemyInstance {
   bossPhase: 0 | 1 | 2
   /** Who dispatched this unit. PvE waves are `ai` (attack the player). */
   owner: SideId
+  /** CTF: this troop is carrying the enemy flag home. */
+  carryingFlag: boolean
 }
 
 export interface ProjectileInstance {
@@ -267,6 +269,18 @@ export interface FloatText {
 }
 
 export type GamePhase = 'playing' | 'won' | 'lost' | 'betweenWaves'
+
+/** Capture-the-Flag objective state for one side's banner. */
+export interface FlagState {
+  /** Side that owns this flag at their base. */
+  home: SideId
+  status: 'home' | 'carried' | 'dropped'
+  carrierId: number | null
+  x: number
+  y: number
+  /** Seconds until a dropped flag snaps home. */
+  returnTimer: number
+}
 
 export interface GameState {
   mode: ModeId
@@ -353,8 +367,16 @@ export interface GameState {
   playerDispatchCd: number
   /** Seconds until AI may act again. */
   aiThinkTimer: number
-  /** Troop bar scroll offset (duel). */
+  /** Troop bar scroll offset (duel / CTF). */
   hudTroopScroll: number
+  /** CTF: player / AI flags. Empty array outside CTF. */
+  flags: FlagState[]
+  /** CTF: successful returns by the player. */
+  playerCaptures: number
+  /** CTF: successful returns by the AI. */
+  aiCaptures: number
+  /** CTF: captures required to win. */
+  capturesToWin: number
 }
 
 export type SceneId = 'menu' | 'game' | 'results'

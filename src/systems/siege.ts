@@ -10,7 +10,7 @@ import { ENEMIES } from '../content/enemies'
 import { TOWERS, towerMaxHp } from '../content/towers'
 import { burstParticles } from '../entities'
 import type { EnemyInstance, GameState, MapDef, SideId, TowerInstance } from '../core/types'
-import { addSideGold, isDuel } from './duel'
+import { addSideGold, isVersus } from './duel'
 import { addScreenShake, sellPuff, showToast, spawnDamageFloater, spawnGoldFloater } from './juice'
 import { recomputeRoute } from './pathfind'
 import { isAudioMuted, sfxKill } from './audio'
@@ -69,7 +69,7 @@ export function pickTowerTargets(
   range: number,
   count: number,
 ): TowerInstance[] {
-  if (!isDuel(state) || count <= 0) return []
+  if (!isVersus(state) || count <= 0) return []
   const inRange = towersInRange(hostileTowers(state, tower.owner), tower.x, tower.y, range)
   inRange.sort((a, b) => {
     const aFrac = a.maxHp > 0 ? a.hp / a.maxHp : 1
@@ -175,7 +175,7 @@ export function dealTowerDamage(
   color: string,
   killerSide: SideId,
 ): void {
-  if (!isDuel(state) || tower.hp <= 0 || rawDamage <= 0) return
+  if (!isVersus(state) || tower.hp <= 0 || rawDamage <= 0) return
   // Keep fractional DPS honest at 60 Hz / 2x — do not clamp per tick.
   const damage = rawDamage
   tower.hp -= damage
@@ -224,7 +224,7 @@ export function destroyTower(
 
 /** Ground troops in Duel chip adjacent enemy towers and slow while sieging. */
 export function updateTroopSiege(state: GameState, map: MapDef, dt: number): void {
-  if (!isDuel(state)) return
+  if (!isVersus(state)) return
   const range = map.tileSize * DUEL_SIEGE_RANGE_TILES
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
@@ -254,7 +254,7 @@ export function applySplashToTowers(
   splashRadius: number,
   color: string,
 ): void {
-  if (!isDuel(state) || damage <= 0) return
+  if (!isVersus(state) || damage <= 0) return
   const radius = splashRadius > 0 ? splashRadius : TOWER_HIT_RADIUS
   for (const t of hostileTowers(state, owner)) {
     const d = Math.hypot(t.x - hx, t.y - hy)

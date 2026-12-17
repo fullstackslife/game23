@@ -30,7 +30,8 @@ import {
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
 import { effectiveComboMul } from '../content/duel'
-import type { DifficultyId, GameState, MapDef } from '../core/types'
+import { isCtf, isVersus } from './duel'
+import type { DifficultyId, FlagState, GameState, MapDef } from '../core/types'
 
 export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.fillStyle = '#0d0f14'
@@ -161,6 +162,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   drawTowers(ctx, map, state)
   drawLaserBeams(ctx, state)
   drawEnemies(ctx, state)
+  drawFlags(ctx, state)
   drawProjectiles(ctx, state)
   drawParticles(ctx, state)
   drawFloatTexts(ctx, state)
@@ -246,7 +248,8 @@ function drawBossFlash(ctx: CanvasRenderingContext2D, map: MapDef, state: GameSt
 }
 
 function drawLowLivesFrame(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
-  if (state.lives > 5) return
+  // CTF tracks captures, not base HP — ignore the difficulty lives floor.
+  if (isCtf(state) || state.lives > 5) return
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
   const a = 0.15 + Math.sin(state.lowLivesPulse) * 0.1
@@ -284,7 +287,7 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   const h = map.rows * map.tileSize
   const s = getSettings()
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
-  ctx.fillRect(0, 0, w, h + hudHeight())
+  ctx.fillRect(0, 0, w, h + hudHeight(h, w))
   const boxW = 320
   const boxH = 260
   const bx = (w - boxW) / 2
@@ -424,7 +427,7 @@ function drawWaveBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
 function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
   const { cols, rows, tileSize, tiles } = map
-  const duel = state.mode === 'duel'
+  const versus = isVersus(state)
   const mid = Math.floor(cols / 2)
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
@@ -436,7 +439,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
         ctx.fillRect(x, y, tileSize, tileSize)
         ctx.fillStyle = '#1c2824'
         ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
-        if (duel) {
+        if (versus) {
           ctx.fillStyle = col < mid ? 'rgba(52, 152, 219, 0.06)' : 'rgba(230, 126, 34, 0.06)'
           ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
         }
@@ -452,7 +455,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
     }
   }
 
-  if (duel) {
+  if (versus) {
     ctx.strokeStyle = 'rgba(255,255,255,0.12)'
     ctx.setLineDash([4, 6])
     ctx.beginPath()
@@ -471,8 +474,8 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
 
   const ends = findSpawnExit(map)
   if (ends) {
-    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', duel)
-    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit', duel)
+    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', versus)
+    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit', versus)
   }
 }
 
@@ -692,8 +695,8 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
       ctx.fillText(String(tower.level), tower.x, ly + 0.5)
     }
 
-    // Duel: show structure HP once chipped (or always when selected).
-    if (state.mode === 'duel' && tower.maxHp > 0 && (tower.hp < tower.maxHp || selected)) {
+    // Versus: show structure HP once chipped (or always when selected).
+    if (isVersus(state) && tower.maxHp > 0 && (tower.hp < tower.maxHp || selected)) {
       const barW = size * 1.15
       const barH = 3.5
       const bx = tower.x - barW / 2
@@ -722,13 +725,16 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
     const poisoned = e.poisonUntil > state.elapsed && e.poisonDps > 0
     const burning = e.burnUntil > state.elapsed && e.burnDps > 0
     const tint =
-      state.mode === 'duel' ? (e.owner === 'player' ? '#5dade2' : '#e67e22') : def.color
+      isVersus(state) ? (e.owner === 'player' ? '#5dade2' : '#e67e22') : def.color
     drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, tint, flash, e.armor, e.maxArmor, {
       slowed,
       poisoned,
       burning,
       flying: !!def.traits?.flying,
     })
+    if (e.carryingFlag) {
+      drawCarriedFlagBanner(ctx, e.x, e.y - e.radius - 10, e.owner === 'player' ? '#e67e22' : '#5dade2')
+    }
 
     const barW = e.radius * 2.6
     const barH = 4
@@ -808,7 +814,7 @@ function towerAimAngle(
       }
     }
   }
-  if (targetX == null && state.mode === 'duel') {
+  if (targetX == null && isVersus(state)) {
     let best = range * range
     for (const t of state.towers) {
       if (t.hp <= 0 || t.owner === tower.owner) continue
@@ -861,6 +867,63 @@ const MODE_ACCENTS: Record<string, string> = {
   survival: '#1abc9c',
   bossRush: '#e67e22',
   duel: '#9b59b6',
+  ctf: '#27ae60',
+}
+
+function drawCarriedFlagBanner(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  ctx.save()
+  ctx.strokeStyle = '#ecf0f1'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(x, y + 10)
+  ctx.lineTo(x, y - 6)
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(x, y - 6)
+  ctx.lineTo(x + 10, y - 2)
+  ctx.lineTo(x, y + 2)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawFlags(ctx: CanvasRenderingContext2D, state: GameState): void {
+  if (!isCtf(state)) return
+  for (const flag of state.flags) {
+    if (flag.status === 'carried') continue
+    drawFlagStand(ctx, flag)
+  }
+}
+
+function drawFlagStand(ctx: CanvasRenderingContext2D, flag: FlagState): void {
+  const color = flag.home === 'player' ? '#5dade2' : '#e67e22'
+  const pulse = flag.status === 'dropped' ? 0.55 + 0.45 * Math.sin(performance.now() / 180) : 1
+  ctx.save()
+  ctx.globalAlpha = pulse
+  ctx.strokeStyle = '#ecf0f1'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(flag.x, flag.y + 14)
+  ctx.lineTo(flag.x, flag.y - 16)
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(flag.x, flag.y - 16)
+  ctx.lineTo(flag.x + 14, flag.y - 10)
+  ctx.lineTo(flag.x, flag.y - 4)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.beginPath()
+  ctx.ellipse(flag.x, flag.y + 14, 7, 3, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }
 
 function drawMenuBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -981,33 +1044,42 @@ export function drawMenu(
       roundRect(ctx, x + 1, y + 1, cardW - 2, cardH - 2, 11)
       ctx.fill()
     }
-    const showSchematic = !compact || cardW >= 280
+    const showSchematic = !!map && (!compact ? cardW > 140 : cardW >= 280)
+    const schemW = showSchematic ? Math.min(84, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
+    const schemH = Math.min(56, cardH - 28)
     if (map && showSchematic) {
-      const schemW = Math.min(84, cardW * 0.28)
-      const schemH = Math.min(56, cardH - 28)
-      drawMapSchematic(ctx, map, x + cardW - schemW - 12, y + 14, schemW, schemH)
+      drawMapSchematic(ctx, map, x + cardW - schemW - 10, y + 14, schemW, schemH)
     }
+    const padX = cardW < 170 ? 12 : 16
+    const textMaxW = showSchematic ? cardW - schemW - padX - 16 : cardW - padX * 2
     ctx.fillStyle = accent
-    ctx.font = compact ? 'bold 18px system-ui, sans-serif' : 'bold 20px system-ui, sans-serif'
+    const titlePx = compact ? (cardH < 110 ? 15 : 17) : cardW < 170 ? 15 : 20
+    ctx.font = `bold ${titlePx}px system-ui, sans-serif`
     ctx.textAlign = 'left'
-    ctx.fillText(mode.name, x + 16, y + (compact ? 28 : 32))
+    ctx.fillText(mode.name, x + padX, y + (compact ? 26 : 32), textMaxW)
     ctx.fillStyle = '#6a738a'
     ctx.font = '10px system-ui, sans-serif'
-    ctx.fillText(map?.name ?? '', x + 16, y + (compact ? 44 : 48))
+    ctx.fillText(map?.name ?? '', x + padX, y + (compact ? 42 : 48), textMaxW)
     ctx.fillStyle = '#9aa3b5'
     ctx.font = compact ? '11px system-ui, sans-serif' : '12px system-ui, sans-serif'
-    const descMax = showSchematic ? cardW - 110 : cardW - 32
+    const descMax = showSchematic ? Math.max(60, cardW - schemW - padX - 16) : cardW - padX * 2
+    const descLimit = compact ? (cardH < 110 ? 34 : 52) : cardW < 170 ? 28 : 42
     const desc =
-      mode.description.length > (compact ? 56 : 42)
-        ? `${mode.description.slice(0, compact ? 54 : 40)}…`
+      mode.description.length > descLimit
+        ? `${mode.description.slice(0, descLimit - 2)}…`
         : mode.description
-    wrapText(ctx, desc, x + 16, y + (compact ? 62 : 72), descMax, 14)
+    wrapText(ctx, desc, x + padX, y + (compact ? 58 : 72), descMax, compact ? 13 : 14)
     ctx.fillStyle = '#5a6278'
     ctx.font = '11px system-ui, sans-serif'
-    ctx.fillText(compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`, x + 16, y + cardH - 14)
+    ctx.fillText(compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`, x + padX, y + cardH - 12)
   })
 
-  const chipW = compact ? DIFF_CHIP_W_COMPACT : DIFF_CHIP_W
+  const chipW = compact
+    ? Math.min(
+        DIFF_CHIP_W_COMPACT,
+        Math.floor((width - 28 - (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP) / DIFFICULTY_ORDER.length),
+      )
+    : DIFF_CHIP_W
   const chipH = compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H
   const dTotal = DIFFICULTY_ORDER.length * chipW + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
   let dx = (width - dTotal) / 2
@@ -1077,7 +1149,12 @@ export function menuHitTest(x: number, y: number, width: number): number | null 
 
 export function menuDifficultyHitTest(x: number, y: number, width: number): number | null {
   const compact = isCompactLayout()
-  const chipW = compact ? DIFF_CHIP_W_COMPACT : DIFF_CHIP_W
+  const chipW = compact
+    ? Math.min(
+        DIFF_CHIP_W_COMPACT,
+        Math.floor((width - 28 - (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP) / DIFFICULTY_ORDER.length),
+      )
+    : DIFF_CHIP_W
   const chipH = compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H
   const cards = getMenuCardLayout(width, MODE_ORDER.length)
   const diffY = menuDifficultyY(cards)
@@ -1108,9 +1185,10 @@ export function drawResults(
 ): void {
   drawMenuBackdrop(ctx, width, height)
   const accent = opts.won ? '#2ecc71' : '#e74c3c'
+  const boxW = Math.min(400, width - 24)
   const boxH = 320
   ctx.fillStyle = accent + '33'
-  roundRect(ctx, width / 2 - 200, 48, 400, boxH, 16)
+  roundRect(ctx, (width - boxW) / 2, 48, boxW, boxH, 16)
   ctx.fill()
   ctx.strokeStyle = accent + '88'
   ctx.lineWidth = 2
@@ -1134,7 +1212,13 @@ export function drawResults(
 
   ctx.fillStyle = '#c5cad6'
   ctx.font = '18px system-ui, sans-serif'
-  ctx.fillText(`Wave ${opts.wave} cleared`, width / 2, 218)
+  const waveLine =
+    opts.modeName.toLowerCase().includes('capture')
+      ? opts.won
+        ? 'Flag returned — you win'
+        : 'Enemy captured your flag'
+      : `Wave ${opts.wave} cleared`
+  ctx.fillText(waveLine, width / 2, 218)
 
   if (opts.isNewHigh) {
     ctx.fillStyle = '#f1c40f'

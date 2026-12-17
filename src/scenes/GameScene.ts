@@ -30,13 +30,14 @@ import { updateParticles } from '../systems/particles'
 import { updatePathing } from '../systems/pathing'
 import { updateAiOpponent } from '../systems/aiOpponent'
 import {
-  isDuel,
+  isVersus,
   selectTroop,
   setHudPanel,
   tryDispatchTroop,
   updateDuelEconomy,
   updateDuelPrep,
 } from '../systems/duel'
+import { updateCtf } from '../systems/ctf'
 import {
   applySettingsHit,
   drawGame,
@@ -51,7 +52,7 @@ import { hitTestHud, isInHud, screenToTile } from '../ui/hud'
 import { maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
-import { TROOP_ORDER } from '../content/troops'
+import { troopOrderForMode } from '../content/troops'
 
 export class GameScene implements Scene {
   id = 'game' as const
@@ -85,10 +86,11 @@ export class GameScene implements Scene {
     if (this.state.phase !== 'won' && this.state.phase !== 'lost' && !this.state.paused) {
       const step = dt * this.state.speed
       this.state.elapsed += step
-      if (isDuel(this.state)) {
+      if (isVersus(this.state)) {
         updateDuelPrep(this.state, step)
         updateDuelEconomy(this.state, step)
         updateAiOpponent(this.state, this.map, step)
+        updateCtf(this.state, this.map, step)
       } else {
         updateBetweenWaves(this.state, MODES[this.state.mode], step)
         updateWaves(this.state, this.map, MODES[this.state.mode], step)
@@ -98,7 +100,7 @@ export class GameScene implements Scene {
       updateParticles(this.state, step)
       updateJuice(this.state, step)
       this.tickTutorialHints()
-      if (this.state.lives <= 5 && !this.warnedLowLives) {
+      if (!isVersus(this.state) && this.state.lives <= 5 && !this.warnedLowLives) {
         this.warnedLowLives = true
         if (!this.state.audioMuted) sfxLowLives()
         showToast(this.state, 'Lives critical!', 'error', 1.6)
@@ -186,6 +188,10 @@ export class GameScene implements Scene {
         this.lastPaintKey = ''
         return
       }
+      if (hudHit.kind === 'speed') {
+        this.state.speed = this.state.speed === 1 ? 2 : 1
+        return
+      }
       if (hudHit.kind === 'panelTowers') {
         setHudPanel(this.state, 'towers')
       } else if (hudHit.kind === 'panelTroops') {
@@ -205,8 +211,9 @@ export class GameScene implements Scene {
         }
       } else if (hudHit.kind === 'scrollRight') {
         if (this.state.hudPanel === 'troops') {
+          const troopLen = troopOrderForMode(this.state.mode).length
           this.state.hudTroopScroll = Math.min(
-            maxHudScroll(TROOP_ORDER.length),
+            maxHudScroll(troopLen),
             this.state.hudTroopScroll + 1,
           )
         } else {
@@ -234,7 +241,7 @@ export class GameScene implements Scene {
     const { col, row } = screenToTile(this.map, x, y)
     const tower = this.state.towers.find((t) => t.col === col && t.row === row)
     if (tower) {
-      if (isDuel(this.state) && tower.owner !== 'player') return
+      if (isVersus(this.state) && tower.owner !== 'player') return
       this.state.selectedTowerId = tower.id
       this.state.selectedTower = null
       this.state.selectedTroop = null
@@ -264,11 +271,12 @@ export class GameScene implements Scene {
 
   onWheel(deltaY: number, _x: number, y: number): void {
     if (!isInHud(y, this.map)) return
-    const troops = isDuel(this.state) && this.state.hudPanel === 'troops'
+    const troops = isVersus(this.state) && this.state.hudPanel === 'troops'
     if (deltaY > 0) {
       if (troops) {
+        const troopLen = troopOrderForMode(this.state.mode).length
         this.state.hudTroopScroll = Math.min(
-          maxHudScroll(TROOP_ORDER.length),
+          maxHudScroll(troopLen),
           this.state.hudTroopScroll + 1,
         )
       } else {
@@ -344,7 +352,7 @@ export class GameScene implements Scene {
       if (this.state.selectedTowerId != null) trySellTower(this.state, this.map, this.state.selectedTowerId)
       return
     }
-    if (isDuel(this.state)) {
+    if (isVersus(this.state)) {
       if (key === 't' || key === 'T') {
         setHudPanel(this.state, 'towers')
         return
@@ -360,8 +368,8 @@ export class GameScene implements Scene {
     }
     const num = parseInt(key, 10)
     if (num >= 1 && num <= 9) {
-      if (isDuel(this.state) && this.state.hudPanel === 'troops') {
-        const troop = TROOP_ORDER[num - 1]
+      if (isVersus(this.state) && this.state.hudPanel === 'troops') {
+        const troop = troopOrderForMode(this.state.mode)[num - 1]
         if (troop) {
           selectTroop(this.state, troop)
           tryDispatchTroop(this.state, this.map, 'player', troop)

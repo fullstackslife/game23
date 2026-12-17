@@ -24,7 +24,8 @@ import type {
   TowerId,
   TowerInstance,
 } from '../core/types'
-import { addSideGold, isDuel, oppositeSide } from './duel'
+import { addSideGold, isVersus, oppositeSide } from './duel'
+import { dropFlagFromEnemy } from './ctf'
 import {
   allocateDuelShots,
   applySplashToTowers,
@@ -94,13 +95,13 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
       stats.range,
       Math.max(stats.shots, 8),
     )
-    const canSiegeStructures = isDuel(state) && canTargetEnemy(def.targeting, false)
+    const canSiegeStructures = isVersus(state) && canTargetEnemy(def.targeting, false)
     const structurePool = canSiegeStructures
       ? pickTowerTargets(state, tower, stats.range, Math.max(stats.shots, 8))
       : []
     // Duel: trade with enemy towers even while distant troops exist.
     // Non-duel: troops only.
-    const allocated = isDuel(state)
+    const allocated = isVersus(state)
       ? allocateDuelShots(troopPool, structurePool, stats.shots)
       : { troops: troopPool.slice(0, stats.shots), structures: [] as TowerInstance[] }
     const troopTargets = allocated.troops
@@ -187,6 +188,7 @@ export function tickPoisonAndDeaths(state: GameState, map: MapDef, dt: number): 
 export function handleEnemyDeath(state: GameState, map: MapDef, e: EnemyInstance): void {
   if (e.hp === -1) return
   e.hp = -1
+  if (e.carryingFlag) dropFlagFromEnemy(state, map, e.id)
   rewardKill(state, e)
   spawnSplits(state, map, e)
 }
@@ -224,7 +226,7 @@ function pickTargets(
   const inRange = enemiesInRange(enemies, tower.x, tower.y, range).filter((e) =>
     canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
-  if (isDuel(state)) {
+  if (isVersus(state)) {
     // Keep urgent (deep) troops ahead of the pool truncate so allocateDuelShots sees them.
     inRange.sort((a, b) => {
       const aU = troopPathFrac(a) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
@@ -258,22 +260,22 @@ function fireLaser(
     (e) => canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
   )
   const structCone =
-    isDuel(state) && canTargetEnemy(def.targeting, false)
+    isVersus(state) && canTargetEnemy(def.targeting, false)
       ? hostileTowers(state, tower.owner).filter(
           (t) => Math.hypot(t.x - tower.x, t.y - tower.y) <= range,
         )
       : []
 
   const urgentTroop =
-    isDuel(state) &&
+    isVersus(state) &&
     inCone.some((e) => troopPathFrac(e) >= DUEL_URGENT_TROOP_FRAC)
   // Beam structures when no urgent leak — keeps mid-lane lasers in the tower war.
-  const preferStructures = isDuel(state) && structCone.length > 0 && (!urgentTroop || inCone.length === 0)
+  const preferStructures = isVersus(state) && structCone.length > 0 && (!urgentTroop || inCone.length === 0)
 
   if (inCone.length > 0 && !preferStructures) {
     let primary = inCone[0]!
     for (const e of inCone) {
-      const better = isDuel(state)
+      const better = isVersus(state)
         ? enemyThreatProgress(e) > enemyThreatProgress(primary)
         : enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)
       if (better) primary = e
@@ -405,7 +407,7 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
           }
         }
       }
-      if (p.alive && isDuel(state) && canTargetEnemy(TOWERS[p.sourceTower].targeting, false)) {
+      if (p.alive && isVersus(state) && canTargetEnemy(TOWERS[p.sourceTower].targeting, false)) {
         for (const t of hostileTowers(state, p.owner)) {
           if (Math.hypot(t.x - p.x, t.y - p.y) <= TOWER_HIT_RADIUS + 4) {
             resolveProjectileHit(state, map, p, t.x, t.y)
@@ -629,7 +631,7 @@ function tickBossPhases(state: GameState, e: EnemyInstance): void {
 function rewardKill(state: GameState, e: EnemyInstance): void {
   const def = ENEMIES[e.type]
   const rewardSide = oppositeSide(e.owner)
-  const duelGoldMul = isDuel(state) ? DUEL_TROOP_KILL_GOLD_MUL : 1
+  const duelGoldMul = isVersus(state) ? DUEL_TROOP_KILL_GOLD_MUL : 1
   if (rewardSide !== 'player') {
     // AI towers killed a player troop (duel): bank gold only, no player combo/score.
     addSideGold(state, rewardSide, Math.floor(e.gold * duelGoldMul))
