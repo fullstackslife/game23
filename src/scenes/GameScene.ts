@@ -9,7 +9,6 @@ import {
   sfxAchievement,
   sfxLowLives,
   sfxLose,
-  sfxUndo,
   sfxWin,
   toggleAudioMuted,
 } from '../systems/audio'
@@ -425,7 +424,7 @@ export class GameScene implements Scene {
     }
     if (this.state.settingsOpen) return
     if ((key === 'z' || key === 'Z') && (isBuildPhase(this.state) || this.state.phase === 'betweenWaves')) {
-      if (undoLastPlacement(this.state, this.map) && !this.state.audioMuted) sfxUndo()
+      undoLastPlacement(this.state, this.map)
       return
     }
     if ((key === 'Enter' || key === 'Return') && this.state.phase === 'betweenWaves') {

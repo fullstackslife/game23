@@ -10,7 +10,7 @@ import {
   showPlacementToast,
   towerBlockSet,
 } from './pathfind'
-import { sfxPlace, sfxSell } from './audio'
+import { sfxPlace, sfxSell, sfxUndo, sfxUpgrade } from './audio'
 import { placementPop, sellPuff, showToast } from './juice'
 import { sellRefundMultiplier } from './mazing'
 import { canBuildOnSide, isVersus } from './duel'
@@ -77,6 +77,7 @@ export function undoLastPlacement(state: GameState, map: MapDef): boolean {
     cancelProjectilesTargetingTower(state, id)
     recomputeRoute(state, map)
     sellPuff(state, tower.x, tower.y)
+    sfxUndo()
     showToast(state, `Undo +$${refund}`, 'info', 1.1)
     return true
   }
@@ -102,6 +103,8 @@ export function beginUpgrade(state: GameState, towerId: number): boolean {
     tower.level = 3
     refreshTowerHpForLevel(tower)
     state.upgradeChoiceTowerId = null
+    placementPop(state, tower.x, tower.y, def.color)
+    sfxUpgrade(3)
     return true
   }
   return false
@@ -118,6 +121,8 @@ export function applyUpgradePath(state: GameState, towerId: number, path: Upgrad
   tower.upgradePath = path
   refreshTowerHpForLevel(tower)
   state.upgradeChoiceTowerId = null
+  placementPop(state, tower.x, tower.y, def.color)
+  sfxUpgrade(2)
   return true
 }
 

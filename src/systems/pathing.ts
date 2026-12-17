@@ -11,6 +11,7 @@ import { spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
 import { damageBase, isCtf, isDuel, isVersus, oppositeSide } from './duel'
 import { dropFlagFromEnemy } from './ctf'
 import { siegeSpeedMul, updateTroopSiege } from './siege'
+import { isAudioMuted, sfxBaseHit, sfxLeak } from './audio'
 
 export function updatePathing(state: GameState, map: MapDef, dt: number): void {
   updateEnemyBehaviors(state, dt)
@@ -114,10 +115,15 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
           spawnLeakFloater(state, e.x, e.y, leak)
           const label = targetBase === 'player' ? 'Your base' : 'AI base'
           showToast(state, `${label} −${leak}`, targetBase === 'player' ? 'error' : 'success', 1.2)
+          if (!isAudioMuted()) {
+            if (targetBase === 'player') sfxLeak(leak)
+            else sfxBaseHit()
+          }
         } else {
           state.lives -= leak
           triggerLeakFlash(state, leak >= 2 ? 1.4 : 1)
           spawnLeakFloater(state, e.x, e.y, leak)
+          if (!isAudioMuted()) sfxLeak(leak)
           showToast(state, `Leak −${leak} life`, 'error', 1.2)
           if (state.lives <= 0) {
             state.lives = 0
