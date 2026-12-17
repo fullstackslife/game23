@@ -42,6 +42,8 @@ export interface MenuMeta {
   unlocked: ReadonlySet<AchievementId>
   galleryOpen: boolean
   hoverStrip: boolean
+  classicMapId?: string
+  hoverMapPicker?: boolean
 }
 
 export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -931,6 +933,20 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
       burning,
       flying: !!def.traits?.flying,
     })
+    if (state.elapsed < e.shieldUntil) {
+      const left = e.shieldUntil - state.elapsed
+      const pulse = 0.55 + 0.25 * Math.sin(state.elapsed * 10)
+      ctx.save()
+      ctx.globalAlpha = Math.min(1, left * 2) * pulse
+      ctx.strokeStyle = '#85c1e9'
+      ctx.fillStyle = 'rgba(133, 193, 233, 0.16)'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.arc(e.x, e.y, e.radius + 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
+    }
     if (e.carryingFlag) {
       drawCarriedFlagBanner(ctx, e.x, e.y - e.radius - 10, e.owner === 'player' ? '#e67e22' : '#5dade2')
     }
@@ -1196,6 +1212,47 @@ export function drawMapSchematic(
   }
 }
 
+interface MenuCardMetrics {
+  showSchematic: boolean
+  schemW: number
+  schemH: number
+  padX: number
+  textMaxW: number
+}
+
+function menuCardMetrics(cardW: number, cardH: number, compact: boolean, hasMap: boolean): MenuCardMetrics {
+  const showSchematic = hasMap && (!compact ? cardW > 140 : cardW >= 280)
+  const schemW = showSchematic ? Math.min(84, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
+  const schemH = Math.min(56, cardH - 28)
+  const padX = cardW < 170 ? 12 : 16
+  const textMaxW = showSchematic ? cardW - schemW - padX - 16 : cardW - padX * 2
+  return { showSchematic, schemW, schemH, padX, textMaxW }
+}
+
+/** Classic card's map cycler pill (sits on the map-name line). */
+function classicMapPillRect(width: number): { x: number; y: number; w: number; h: number } | null {
+  const idx = MODE_ORDER.indexOf('classic')
+  if (idx < 0) return null
+  const compact = isCompactLayout()
+  const cards = getMenuCardLayout(width, MODE_ORDER.length)
+  const { x, y } = cards.cardAt(idx)
+  const m = menuCardMetrics(cards.cardW, cards.cardH, compact, true)
+  return {
+    x: x + m.padX - 4,
+    y: y + (compact ? 30 : 36),
+    w: m.textMaxW + 8,
+    h: compact ? 20 : 18,
+  }
+}
+
+/** -1 / +1 when the Classic map pill is hit (left third steps back), otherwise null. */
+export function menuMapPickerHitTest(x: number, y: number, width: number): -1 | 1 | null {
+  const r = classicMapPillRect(width)
+  if (!r) return null
+  if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return null
+  return x < r.x + r.w / 3 ? -1 : 1
+}
+
 export function drawMenu(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1205,6 +1262,10 @@ export function drawMenu(
   hoverDiff = -1,
   meta?: MenuMeta,
 ): void {
+  const mapPick = {
+    classicMapId: meta?.classicMapId ?? MAP_FOR_MODE.classic,
+    hoverMapPicker: !!meta?.hoverMapPicker,
+  }
   drawMenuBackdrop(ctx, width, height)
   const compact = isCompactLayout()
   ctx.textAlign = 'center'
@@ -1229,7 +1290,8 @@ export function drawMenu(
   MODE_ORDER.forEach((modeId, i) => {
     const mode = MODES[modeId]
     const accent = MODE_ACCENTS[modeId] ?? '#5b8def'
-    const map = MAPS[MAP_FOR_MODE[modeId]]
+    const isClassic = modeId === 'classic'
+    const map = MAPS[isClassic ? mapPick.classicMapId : MAP_FOR_MODE[modeId]] ?? MAPS[MAP_FOR_MODE[modeId]]
     const hot = hover === i
     const { x, y } = cards.cardAt(i)
     const { cardW, cardH } = cards
@@ -1244,22 +1306,35 @@ export function drawMenu(
       roundRect(ctx, x + 1, y + 1, cardW - 2, cardH - 2, 11)
       ctx.fill()
     }
-    const showSchematic = !!map && (!compact ? cardW > 140 : cardW >= 280)
-    const schemW = showSchematic ? Math.min(84, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
-    const schemH = Math.min(56, cardH - 28)
+    const { showSchematic, schemW, schemH, padX, textMaxW } = menuCardMetrics(cardW, cardH, compact, !!map)
     if (map && showSchematic) {
       drawMapSchematic(ctx, map, x + cardW - schemW - 10, y + 14, schemW, schemH)
     }
-    const padX = cardW < 170 ? 12 : 16
-    const textMaxW = showSchematic ? cardW - schemW - padX - 16 : cardW - padX * 2
     ctx.fillStyle = accent
     const titlePx = compact ? (cardH < 110 ? 15 : 17) : cardW < 170 ? 15 : 20
     ctx.font = `bold ${titlePx}px system-ui, sans-serif`
     ctx.textAlign = 'left'
     ctx.fillText(mode.name, x + padX, y + (compact ? 26 : 32), textMaxW)
-    ctx.fillStyle = '#6a738a'
-    ctx.font = '10px system-ui, sans-serif'
-    ctx.fillText(map?.name ?? '', x + padX, y + (compact ? 42 : 48), textMaxW)
+    const pill = isClassic ? classicMapPillRect(width) : null
+    if (pill) {
+      ctx.fillStyle = mapPick.hoverMapPicker ? accent + '40' : 'rgba(91, 141, 239, 0.14)'
+      ctx.strokeStyle = mapPick.hoverMapPicker ? accent : accent + '66'
+      ctx.lineWidth = 1
+      roundRect(ctx, pill.x, pill.y, pill.w, pill.h, pill.h / 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = '#c8d4f0'
+      ctx.font = 'bold 10px system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(`‹ ${map?.name ?? ''} ›`, pill.x + pill.w / 2, pill.y + pill.h / 2 + 0.5, pill.w - 8)
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+    } else {
+      ctx.fillStyle = '#6a738a'
+      ctx.font = '10px system-ui, sans-serif'
+      ctx.fillText(map?.name ?? '', x + padX, y + (compact ? 42 : 48), textMaxW)
+    }
     ctx.fillStyle = '#9aa3b5'
     ctx.font = compact ? '11px system-ui, sans-serif' : '12px system-ui, sans-serif'
     const descMax = showSchematic ? Math.max(60, cardW - schemW - padX - 16) : cardW - padX * 2
@@ -1328,7 +1403,7 @@ export function drawMenu(
     ctx.font = '12px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText(
-      `E/N/H difficulty · 1–${n} modes · A achievements · U upgrade · M mute · Esc pause`,
+      `E/N/H difficulty · 1–${n} modes · [ ] Classic map · A achievements · U upgrade · M mute · Esc pause`,
       width / 2,
       height - 28,
     )

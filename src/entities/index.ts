@@ -100,6 +100,10 @@ export function createEnemy(
     burnDps: 0,
     healCooldown: 0,
     bossPhase: 0,
+    shieldMul: 1,
+    shieldUntil: 0,
+    mendTimer: 0,
+    mendPulsesLeft: 0,
     owner,
     carryingFlag: false,
   }

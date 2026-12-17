@@ -42,6 +42,34 @@ function buildOpenYard(): TileType[] {
 }
 
 /**
+ * Crossroads — Classic alt: four corner blocks + a centre pillar leave a plus-shaped
+ * open cross; north/south bypasses around the pillar invite a double choke.
+ */
+function buildCrossroads(): TileType[] {
+  const tiles = blankField()
+  fillRect(tiles, 3, 1, 5, 4, 'blocked')
+  fillRect(tiles, 12, 1, 5, 4, 'blocked')
+  fillRect(tiles, 3, ROWS - 5, 5, 4, 'blocked')
+  fillRect(tiles, 12, ROWS - 5, 5, 4, 'blocked')
+  fillRect(tiles, 9, 6, 2, 2, 'blocked')
+  portals(tiles)
+  return tiles
+}
+
+/**
+ * Switchback — Classic alt: three staggered ridges (top / bottom / top) pre-bend the
+ * route into an S; build inside each bend to stretch it further.
+ */
+function buildSwitchback(): TileType[] {
+  const tiles = blankField()
+  fillRect(tiles, 5, 0, 1, 9, 'blocked')
+  fillRect(tiles, 10, 5, 1, 9, 'blocked')
+  fillRect(tiles, 15, 0, 1, 9, 'blocked')
+  portals(tiles)
+  return tiles
+}
+
+/**
  * Citadel — Survival: corner bastions + central keep wall force long north/south flanks.
  */
 function buildCitadel(): TileType[] {
@@ -104,6 +132,22 @@ export const MAPS: Record<string, MapDef> = {
     tileSize: TILE,
     tiles: buildOpenYard(),
   },
+  crossroads: {
+    id: 'crossroads',
+    name: 'Crossroads',
+    cols: COLS,
+    rows: ROWS,
+    tileSize: TILE,
+    tiles: buildCrossroads(),
+  },
+  switchback: {
+    id: 'switchback',
+    name: 'Switchback',
+    cols: COLS,
+    rows: ROWS,
+    tileSize: TILE,
+    tiles: buildSwitchback(),
+  },
   citadel: {
     id: 'citadel',
     name: 'Citadel',
@@ -146,6 +190,15 @@ export const MAP_FOR_MODE: Record<ModeId, string> = {
   bossRush: 'gauntlet',
   duel: 'duelArena',
   ctf: 'flagField',
+}
+
+/** Maps selectable for Classic on the menu; index 0 is the default `MAP_FOR_MODE.classic`. */
+export const CLASSIC_MAP_IDS: string[] = [MAP_FOR_MODE.classic, 'crossroads', 'switchback']
+
+/** Resolve the map for a run: Classic honors a valid pick, every other mode keeps its default. */
+export function resolveRunMapId(mode: ModeId, requested?: string): string {
+  if (mode === 'classic' && requested && CLASSIC_MAP_IDS.includes(requested)) return requested
+  return MAP_FOR_MODE[mode]
 }
 
 export function tileAt(map: MapDef, col: number, row: number): TileType | null {

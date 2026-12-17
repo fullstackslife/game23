@@ -54,6 +54,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
 | Click mode card or `1`–`5` | Start that mode (4 = Duel, 5 = Capture the Flag) |
 | `A` or achievement strip (menu) | Open / close the achievement gallery |
+| `[` / `]` or click the map pill on the Classic card (menu) | Cycle the Classic map (remembered between visits) |
 | `T` / `R` (Duel / CTF) | Towers / Troops HUD panel |
 | Tap troop slot / `1`–`9` (Duel / CTF Troops panel) | Select that troop (does **not** send it) |
 | **Send** button / `Enter` / `D` (Duel / CTF) | Dispatch the selected troop |
@@ -81,7 +82,9 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 - **Tower unlocks** (Classic) — start with Basic/Slow/Splash; Flame/Flak/Bomb and others unlock as waves clear.
 - **Damage types** — towers deal bullet / explosive / fire / frost / energy / toxin / flak; enemies resist or melt to specific channels.
 - **Damage numbers** + **leak flash** when creeps reach OUT.
-- **Boss phases** — at ~66% / ~33% HP bosses speed up and harden (toasts + shake).
+- **Boss phases** — at ~66% / ~33% HP bosses speed up, harden, and use abilities (toasts + shake):
+  - **Phase II · Brood Call** — spawns adds around the boss (Easy 2 Swarm · Normal 3 Swarm · Hard 3 Grunt).
+  - **Phase III · Bulwark** — a pale-blue shield cuts incoming damage (Easy −40% for 2.2s · Normal −55% for 2.8s · Hard −65% for 3.2s), then **Mend** pulses heal the boss (3–5% max HP, capped at 40–45%) and nearby allies (Easy 2 pulses · Normal/Hard 3). Tuning lives in `src/content/bosses.ts`.
 
 ### High-end systems
 
@@ -156,11 +159,15 @@ The Duel / CTF opponent is heuristic and scales with difficulty:
 
 | Mode | Map |
 |------|-----|
-| Classic | Open Yard — wide open arena |
+| Classic (default) | Training Ground — open field, central rock splits north/south lanes |
+| Classic (alt) | Crossroads — four corner blocks + centre pillar leave a plus-shaped cross; double chokes around the pillar |
+| Classic (alt) | Switchback — three staggered ridges pre-bend the route into an S; build inside each bend |
 | Survival | Citadel — central rock, longer detours |
 | Boss Rush | Gauntlet — pillar corners, choke plays |
 | Duel | Duel Arena — blank mirrored halves |
 | Capture the Flag | Flag Field — mid pylon, mirrored flag run |
+
+Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF always use their fixed map from `MAP_FOR_MODE`.
 
 ## Structure
 

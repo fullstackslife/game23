@@ -1,4 +1,5 @@
 import { DIFFICULTIES } from '../content/difficulty'
+import { MAPS } from '../content/maps'
 import { MODES } from '../content/modes'
 import type { Scene, SceneContext, SceneData } from '../core/types'
 import { drawResults, resultsButtonHit } from '../systems/render'
@@ -29,7 +30,8 @@ export class ResultsScene implements Scene {
 
   draw(): void {
     const mode = this.data.mode ?? 'classic'
-    const modeName = MODES[mode].name
+    const mapName = mode === 'classic' && this.data.mapId ? MAPS[this.data.mapId]?.name : undefined
+    const modeName = mapName ? `${MODES[mode].name} (${mapName})` : MODES[mode].name
     const diff = this.data.difficulty ? DIFFICULTIES[this.data.difficulty].name : ''
     drawResults(this.ctx.ctx, this.ctx.width, this.ctx.height, {
       won: this.data.result === 'won',

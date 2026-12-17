@@ -1,4 +1,4 @@
-import { canBuild, MAPS, MAP_FOR_MODE } from '../content/maps'
+import { canBuild, MAPS, resolveRunMapId } from '../content/maps'
 import { MODES } from '../content/modes'
 import { advanceTutorial, markTutorialDone } from '../content/tutorial'
 import { TOWER_ORDER, TOWERS, towerStats } from '../content/towers'
@@ -74,7 +74,7 @@ export class GameScene implements Scene {
     loadSettings()
     const mode = data?.mode ?? 'classic'
     const difficulty = data?.difficulty ?? 'normal'
-    const mapId = MAP_FOR_MODE[mode]
+    const mapId = resolveRunMapId(mode, data?.mapId)
     this.map = MAPS[mapId] ?? MAPS.openYard!
     this.state = createInitialState(mode, mapId, this.map, difficulty)
     this.state.audioMuted = isAudioMuted()
@@ -173,6 +173,7 @@ export class GameScene implements Scene {
     this.ctx.goto('results', {
       mode: this.state.mode,
       difficulty: this.state.difficulty,
+      mapId: this.state.mapId,
       result,
       score: this.state.score,
       wave: this.state.wavesCompleted,
