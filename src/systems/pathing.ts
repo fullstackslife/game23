@@ -18,13 +18,14 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     const path = e.waypoints
     if (path.length < 2) continue
     const def = ENEMIES[e.type]
+    const flying = !!def.traits?.flying
     const slowResist = def.traits?.slowResist ?? 0
     const slowed = state.elapsed < e.slowUntil
     let slowMul = slowed ? e.slowFactor : 1
     if (slowResist > 0 && slowed) {
       slowMul = 1 - (1 - slowMul) * (1 - slowResist)
     }
-    const flyBoost = def.traits?.flying ? 1.18 : 1
+    const flyBoost = flying ? 1.18 : 1
     const runnerMul = def.traits?.runner
       ? runnerSpeedMul(e.waypoints.length, state.baselineRouteTiles)
       : 1
@@ -34,7 +35,8 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     while (remaining > 0 && e.pathIndex < path.length - 1) {
       const target = path[e.pathIndex + 1]
       const nextCell = worldToCell(map, target.x, target.y)
-      if (blocked.has(cellKey(nextCell.col, nextCell.row))) {
+      // Ground units repath if a tower blocks the next cell; flyers ignore towers.
+      if (!flying && blocked.has(cellKey(nextCell.col, nextCell.row))) {
         assignEnemyWaypoints(e, map, blocked)
         break
       }
@@ -47,9 +49,16 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
         continue
       }
 
-      // Manhattan steps along the grid route — never cut diagonally through tower corners.
+      // Flyers may take short diagonal cuts above the maze; ground stays orthogonal.
       let stepped = false
-      if (Math.abs(dx) >= 0.001) {
+      if (flying && Math.abs(dx) >= 0.001 && Math.abs(dy) >= 0.001) {
+        const dist = Math.hypot(dx, dy)
+        const step = Math.min(remaining, dist)
+        e.x += (dx / dist) * step
+        e.y += (dy / dist) * step
+        remaining -= step
+        stepped = true
+      } else if (Math.abs(dx) >= 0.001) {
         const move = Math.sign(dx) * Math.min(remaining, Math.abs(dx))
         e.x += move
         remaining -= Math.abs(move)

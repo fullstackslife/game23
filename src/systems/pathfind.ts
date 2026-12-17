@@ -1,4 +1,5 @@
 import { tileAt } from '../content/maps'
+import { ENEMIES } from '../content/enemies'
 import type { EnemyInstance, GameState, MapDef, Vec2 } from '../core/types'
 import { computeOpenBaselineTiles, routeTileCount } from './mazing'
 
@@ -168,6 +169,15 @@ export function pathCellsAvoidBlockers(cells: GridCell[], blocked: Set<string>):
   return true
 }
 
+/** Empty blocker set — flyers ignore tower tiles and skim above the maze. */
+export function emptyBlockSet(): Set<string> {
+  return new Set()
+}
+
+export function blocksForEnemy(state: GameState, flying: boolean): Set<string> {
+  return flying ? emptyBlockSet() : towerBlockSet(state)
+}
+
 /**
  * Pick the waypoint index for an enemy position. When the maze folds back, prefer the
  * point farthest along the route among those near the enemy (avoids snapping backward).
@@ -202,8 +212,12 @@ export function nearestPathIndex(path: Vec2[], x: number, y: number, tileSize: n
   return snapPathIndex(path, x, y, tileSize)
 }
 
-/** Progress along the global route (combat targeting only — not movement). */
+/** Progress for targeting — flyers use their air route; ground uses the maze line. */
 export function enemyGlobalProgress(state: GameState, map: MapDef, e: EnemyInstance): number {
+  const flying = !!ENEMIES[e.type].traits?.flying
+  if (flying && e.waypoints.length >= 2) {
+    return snapPathIndex(e.waypoints, e.x, e.y, map.tileSize) + e.pathIndex * 0.001
+  }
   const path = state.routePath
   if (path.length < 2) return e.pathIndex
   return snapPathIndex(path, e.x, e.y, map.tileSize)
@@ -211,7 +225,8 @@ export function enemyGlobalProgress(state: GameState, map: MapDef, e: EnemyInsta
 
 /**
  * Rebuild each enemy's grid path from their current tile to exit.
- * Does not teleport or snap onto the global polyline (that would cross tower cells).
+ * Flyers path with no tower blockers (above the maze). Ground units never snap onto
+ * the global polyline through tower cells.
  */
 export function assignEnemyWaypoints(
   e: EnemyInstance,
@@ -225,12 +240,15 @@ export function assignEnemyWaypoints(
     return
   }
 
+  const flying = !!ENEMIES[e.type].traits?.flying
+  const effectiveBlocked = flying ? emptyBlockSet() : blocked
+
   const start = worldToCell(map, e.x, e.y)
-  const cells = findPathFromCell(map, blocked, start, ends.exit)
+  const cells = findPathFromCell(map, effectiveBlocked, start, ends.exit)
   if (
     !cells ||
     cells.length < 2 ||
-    !pathCellsAvoidBlockers(cells, blocked)
+    (!flying && !pathCellsAvoidBlockers(cells, effectiveBlocked))
   ) {
     e.waypoints = [tileCenter(map, start.col, start.row)]
     e.pathIndex = 0
@@ -238,7 +256,7 @@ export function assignEnemyWaypoints(
   }
 
   const wp = cellsToRoutePolyline(map, cells)
-  if (!polylineAvoidsTowerCenters(map, wp, blocked)) {
+  if (!flying && !polylineAvoidsTowerCenters(map, wp, effectiveBlocked)) {
     e.waypoints = [tileCenter(map, start.col, start.row)]
     e.pathIndex = 0
     return

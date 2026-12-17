@@ -30,6 +30,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#5b8def',
     accentColor: '#3d6fd4',
     upgradeCost: 18,
+    damageType: 'bullet',
     pathA: defaultPath('Rapid', 'Fast fire, lighter hits', { fireRateMul: 1.55, damageMul: 0.88 }),
     pathB: defaultPath('Heavy', 'Big bolts', { damageMul: 1.55, fireRateMul: 0.72 }),
   },
@@ -48,6 +49,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#9b59b6',
     accentColor: '#7d3c98',
     upgradeCost: 82,
+    damageType: 'bullet',
     pathA: defaultPath('Pierce', 'Shots pass through', { pierce: true, damageMul: 0.9, fireRateMul: 1.1 }),
     pathB: defaultPath('Crit', 'Lucky headshots', { critChance: 0.32, critMul: 2.6, damageMul: 1.05 }),
   },
@@ -66,6 +68,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#e67e22',
     accentColor: '#d35400',
     upgradeCost: 95,
+    damageType: 'explosive',
     pathA: defaultPath('Blast', 'Wider boom', { splashRadiusMul: 1.45, damageMul: 1.1 }),
     pathB: defaultPath('Cluster', 'Mini splashes', { clusterRadius: 36, damageMul: 0.95, fireRateMul: 1.2 }),
   },
@@ -84,6 +87,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#1abc9c',
     accentColor: '#16a085',
     upgradeCost: 28,
+    damageType: 'frost',
     pathA: defaultPath('Freeze', 'Longer chill', { slowDurationMul: 1.7, slowFactorMul: 0.85 }),
     pathB: defaultPath('Deep Chill', 'Aura slow', { slowFactorMul: 0.55, damageMul: 0.6, rangeMul: 0.9 }),
   },
@@ -102,6 +106,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#ff6b6b',
     accentColor: '#ee5a5a',
     upgradeCost: 110,
+    damageType: 'energy',
     pathA: defaultPath('Cut', 'Narrow beam DPS', { fireRateMul: 1.35, damageMul: 1.2, beamWidth: 3 }),
     pathB: defaultPath('Sweep', 'Wide meltdown', { beamWidth: 14, damageMul: 0.75, rangeMul: 1.12 }),
   },
@@ -120,6 +125,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#8e44ad',
     accentColor: '#6c3483',
     upgradeCost: 65,
+    damageType: 'toxin',
     pathA: defaultPath('Toxin', 'Stronger DoT', {
       poisonDps: 10,
       poisonDuration: 3.5,
@@ -148,6 +154,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#f39c12',
     accentColor: '#e67e22',
     upgradeCost: 88,
+    damageType: 'bullet',
     pathA: defaultPath('Triple', '3 targets', { shots: 3, damageMul: 0.92 }),
     pathB: defaultPath('Barrage', '5 weak shots', { shots: 5, damageMul: 0.65, fireRateMul: 1.25 }),
   },
@@ -166,6 +173,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     color: '#3498db',
     accentColor: '#2980b9',
     upgradeCost: 38,
+    damageType: 'energy',
     pathA: defaultPath('War Cry', '+damage aura', { buffRadius: 100, buffDamageMul: 1.35 }),
     pathB: defaultPath('Overclock', '+speed aura', {
       buffRadius: 90,
@@ -174,17 +182,83 @@ export const TOWERS: Record<TowerId, TowerDef> = {
       level3FireRateMul: 1.25,
     }),
   },
+  flame: {
+    id: 'flame',
+    name: 'Flame',
+    kind: 'projectile',
+    cost: 95,
+    range: 105,
+    damage: 14,
+    fireRate: 1.35,
+    projectileSpeed: 240,
+    splashRadius: 28,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#e74c3c',
+    accentColor: '#c0392b',
+    upgradeCost: 72,
+    damageType: 'fire',
+    targeting: 'ground',
+    pathA: defaultPath('Napalm', 'Stronger burn DoT', { damageMul: 1.05, fireRateMul: 1.1 }),
+    pathB: defaultPath('Inferno', 'Wider fireball', {
+      splashRadiusMul: 1.55,
+      damageMul: 1.15,
+      fireRateMul: 0.9,
+    }),
+  },
+  bomb: {
+    id: 'bomb',
+    name: 'Bomb',
+    kind: 'projectile',
+    cost: 145,
+    range: 125,
+    damage: 32,
+    fireRate: 0.48,
+    projectileSpeed: 210,
+    splashRadius: 62,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#b9770e',
+    accentColor: '#7e5103',
+    upgradeCost: 108,
+    damageType: 'explosive',
+    pathA: defaultPath('Payload', 'Huge crater', { splashRadiusMul: 1.5, damageMul: 1.25, fireRateMul: 0.85 }),
+    pathB: defaultPath('Salvo', 'Faster bombs', { fireRateMul: 1.45, damageMul: 0.82, splashRadiusMul: 0.9 }),
+  },
+  flak: {
+    id: 'flak',
+    name: 'Flak',
+    kind: 'projectile',
+    cost: 112,
+    range: 165,
+    damage: 16,
+    fireRate: 1.15,
+    projectileSpeed: 380,
+    splashRadius: 22,
+    slowFactor: 1,
+    slowDuration: 0,
+    color: '#48c9b0',
+    accentColor: '#148f77',
+    upgradeCost: 84,
+    damageType: 'flak',
+    targeting: 'air',
+    pathA: defaultPath('Burst', 'Shrapnel cloud', { splashRadiusMul: 1.6, damageMul: 1.05, shots: 2 }),
+    pathB: defaultPath('Interceptor', 'Hard hits', { damageMul: 1.55, fireRateMul: 0.85, rangeMul: 1.12 }),
+  },
 }
 
 export const TOWER_ORDER: TowerId[] = [
   'basic',
-  'sniper',
-  'splash',
   'slow',
-  'laser',
+  'splash',
+  'sniper',
+  'flame',
+  'flak',
   'poison',
   'multishot',
+  'bomb',
   'support',
+  'laser',
 ]
 
 export interface ResolvedTowerStats {
@@ -200,6 +274,8 @@ export interface ResolvedTowerStats {
   clusterRadius: number
   poisonDps: number
   poisonDuration: number
+  burnDps: number
+  burnDuration: number
   shots: number
   buffRadius: number
   buffDamageMul: number
@@ -255,6 +331,10 @@ export function towerStats(def: TowerDef, level: number, upgradePath: UpgradePat
 
   const upgradesPaid = level > 1 ? (level === 2 ? upgradeBase : upgradeBase + Math.floor(upgradeBase * 1.4)) : 0
 
+  const isFlameNapalm = def.id === 'flame' && upgradePath === 'a' && level >= 2
+  const flameBurnDps = def.id === 'flame' ? (isFlameNapalm ? 9 : 3.5) : 0
+  const flameBurnDur = def.id === 'flame' ? (isFlameNapalm ? 3.8 : 2.2) : 0
+
   return {
     damage,
     range,
@@ -268,7 +348,9 @@ export function towerStats(def: TowerDef, level: number, upgradePath: UpgradePat
     clusterRadius: path?.clusterRadius ?? 0,
     poisonDps: path?.poisonDps ?? (def.id === 'poison' ? 4 : 0),
     poisonDuration: path?.poisonDuration ?? (def.id === 'poison' ? 2.5 : 0),
-    shots: path?.shots ?? (def.id === 'multishot' ? 2 : 1),
+    burnDps: flameBurnDps,
+    burnDuration: flameBurnDur,
+    shots: path?.shots ?? (def.id === 'multishot' ? 2 : def.id === 'flak' && upgradePath === 'a' && level >= 2 ? 2 : 1),
     buffRadius: path?.buffRadius ?? (def.kind === 'support' ? 85 : 0),
     buffDamageMul: path?.buffDamageMul ?? (def.kind === 'support' ? 1.2 : 1),
     buffFireRateMul: path?.fireRateMul && def.kind === 'support' && path.label === 'Overclock' ? path.fireRateMul : 1,
@@ -282,4 +364,8 @@ export function towerStats(def: TowerDef, level: number, upgradePath: UpgradePat
 
 export function needsPathChoice(level: number): boolean {
   return level === 1
+}
+
+export function damageTypeLabel(id: TowerId): string {
+  return TOWERS[id].damageType
 }

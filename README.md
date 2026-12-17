@@ -55,7 +55,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | Click mode card or `1`–`3` | Start that mode |
 | Click build tile | Place selected tower |
 | Click tower | Select for upgrade/sell |
-| `1`–`8` | Tower type (locked slots unlock over Classic waves) |
+| `1`–`9` (+HUD scroll) | Tower type (locked slots unlock over Classic waves) |
 | `‹` `›` or wheel on HUD | Scroll tower bar |
 | `U` | Upgrade selected tower (first upgrade opens path choice) |
 | `A` / `B` | Pick upgrade path when modal is open |
@@ -68,7 +68,8 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 
 - **Difficulty** — Easy/Normal/Hard scales starting gold/lives and enemy HP/speed/rewards.
 - **Tutorial tips** (Classic, first runs) — guided BUILD → Route → choke → upgrade; Esc dismisses permanently.
-- **Tower unlocks** (Classic) — start with Basic/Slow/Splash; more unlock as waves clear.
+- **Tower unlocks** (Classic) — start with Basic/Slow/Splash; Flame/Flak/Bomb and others unlock as waves clear.
+- **Damage types** — towers deal bullet / explosive / fire / frost / energy / toxin / flak; enemies resist or melt to specific channels.
 - **Damage numbers** + **leak flash** when creeps reach OUT.
 - **Boss phases** — at ~66% / ~33% HP bosses speed up and harden (toasts + shake).
 
@@ -89,13 +90,27 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 
 At **level 2**, every tower chooses **Path A** or **Path B** (e.g. Basic: Rapid vs Heavy, Sniper: Pierce vs Crit). **Level 3** is a final boost on that path.
 
+### Damage matchups
+
+| Enemy | Weak to | Resists |
+|-------|---------|---------|
+| **Wagon** | Fire | Bullets, explosives, flak |
+| **Hauler** | Explosives (Bomb/Splash) | Bullets |
+| **Flyer / Drone / Skimmer** | Flak (air-only), energy | Frost, fire, many ground guns |
+| **Armored** | Energy, fire | Bullets |
+| **Regen** | Fire | Toxin |
+
+**Flame** hits ground only (ideal vs Wagons). **Flak** hits air only (ideal vs Drones/Skimmers). **Bomb** is heavy explosive splash for Haulers and packs.
+
 ## Maze pathing (Desktop TD style)
 
 Enemies follow the **shortest walkable route** from the green **IN** spawn to the red **OUT** exit. There is no fixed serpentine road — most tiles are buildable. **Towers block their tile** for pathing; selling or moving layout recomputes the route. A faint yellow line shows the current shortest path.
 
-You **cannot place a tower** that would fully seal spawn from exit (placement shows **Blocks path** and a red ghost). A **green path preview** appears on valid placements so you can see how the route will bend. Flyers use the same maze grid as ground units (they still get a speed bonus, not corner cutting).
+You **cannot place a tower** that would fully seal spawn from exit (placement shows **Blocks path** and a red ghost). A **green path preview** appears on valid placements so you can see how the route will bend.
 
-**Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend (**+10%** during **BUILD** phases) so you can reshuffle between waves.
+**Flying units** (Flyer, Drone, Skimmer) path **above the maze** — they ignore tower blockers, take a more direct air route, and still get a speed bonus. Seal the ground path without Flak and they will sail over your walls.
+
+**Economy:** Cheap towers (Basic, Slow, Support) are priced for maze walls; premium DPS (Sniper, Splash, Laser, Volley, Poison, Flame, Bomb, Flak) costs more for chokepoint firepower. Sell returns **65%** of tower cost and **50%** of upgrade spend (**+10%** during **BUILD** phases) so you can reshuffle between waves.
 
 ### Maze-focused systems
 
@@ -103,6 +118,8 @@ You **cannot place a tower** that would fully seal spawn from exit (placement sh
 - **BUILD / DEFEND:** Countdown overlays say **BUILD**; combat shows a **DEFEND** chip. Reshape the maze and watch the route line update.
 - **Choke bonus:** Towers get a small damage/fire-rate bump when **3+** enemies on the current route are in range (thin ring when active).
 - **Runner / Breacher:** Runners surge on **short** routes and slow on **long** mazes; Breachers are bulky, leak **2** lives, and show up in later Classic/Survival/Boss waves.
+- **Wagon / Hauler:** Type-matchup ground threats — bring Flame for wagons, Bomb/Splash for haulers.
+- **Drone / Skimmer:** Advanced air units that ignore the maze; counter with Flak (and Laser for Skimmers).
 - **Boss Rush:** Longer prep timers; killing a boss with a lengthened maze pays a **maze bonus chunk** on top of wave-end gold.
 
 ## Modes & maps

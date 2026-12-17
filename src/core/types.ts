@@ -2,6 +2,7 @@
 
 export type ModeId = 'classic' | 'survival' | 'bossRush'
 export type DifficultyId = 'easy' | 'normal' | 'hard'
+export type DamageType = 'bullet' | 'explosive' | 'fire' | 'frost' | 'energy' | 'toxin' | 'flak'
 export type TowerId =
   | 'basic'
   | 'sniper'
@@ -11,8 +12,13 @@ export type TowerId =
   | 'poison'
   | 'multishot'
   | 'support'
+  | 'flame'
+  | 'bomb'
+  | 'flak'
 export type UpgradePath = 'a' | 'b'
 export type TowerKind = 'projectile' | 'laser' | 'support'
+/** Who a tower can engage. Default is both when omitted. */
+export type TowerTargeting = 'any' | 'ground' | 'air'
 export type EnemyId =
   | 'grunt'
   | 'fast'
@@ -26,7 +32,14 @@ export type EnemyId =
   | 'regenerator'
   | 'runner'
   | 'breacher'
+  | 'wagon'
+  | 'hauler'
+  | 'drone'
+  | 'skimmer'
 export type TileType = 'build' | 'blocked' | 'spawn' | 'exit'
+
+/** Per-damage-type multipliers: 1 = normal, <1 resistant, >1 vulnerable. */
+export type DamageResistances = Partial<Record<DamageType, number>>
 
 export interface Vec2 {
   x: number
@@ -73,6 +86,10 @@ export interface TowerDef {
   color: string
   accentColor: string
   upgradeCost: number
+  /** Elemental / kinetic channel used for resistance matchups. */
+  damageType: DamageType
+  /** Defaults to `any` (ground + air). */
+  targeting?: TowerTargeting
   pathA: TowerPathDef
   pathB: TowerPathDef
 }
@@ -89,6 +106,8 @@ export interface EnemyTraits {
   slowResist?: number
   runner?: boolean
   breacher?: boolean
+  /** Damage multipliers by type (Guns & Glory-style matchups). */
+  resistances?: DamageResistances
 }
 
 export interface EnemyDef {
@@ -171,6 +190,8 @@ export interface EnemyInstance {
   maxArmor: number
   poisonUntil: number
   poisonDps: number
+  burnUntil: number
+  burnDps: number
   healCooldown: number
   /** Boss enrage stages: 0 base, 1 mid, 2 final */
   bossPhase: 0 | 1 | 2
@@ -188,11 +209,14 @@ export interface ProjectileInstance {
   slowDuration: number
   poisonDps: number
   poisonDuration: number
+  burnDps: number
+  burnDuration: number
   pierce: boolean
   piercedIds: number[]
   clusterRadius: number
   critChance: number
   critMul: number
+  damageType: DamageType
   targetId: number | null
   sourceTower: TowerId
   color: string

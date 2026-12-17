@@ -165,7 +165,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.textBaseline = 'top'
   const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
   const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
-  ctx.fillText(`${map.name}${phaseSuffix} · 1–8 · ‹›`, 678, top + 10)
+  ctx.fillText(`${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`, 678, top + 10)
   ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
   ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
 
@@ -409,8 +409,9 @@ function drawSelectedTowerPanel(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#e8eaef'
+  const targetTxt = def.targeting === 'air' ? ' · AA' : def.targeting === 'ground' ? ' · ground' : ''
   const pathTxt = pathLabel ? ` · ${pathLabel}` : tower.level === 1 ? ` · paths: ${def.pathA.label} / ${def.pathB.label}` : ''
-  ctx.fillText(`${def.name}  Lv${tower.level}${pathTxt}`, x + 10, y + h / 2)
+  ctx.fillText(`${def.name}  Lv${tower.level} · ${def.damageType}${targetTxt}${pathTxt}`, x + 10, y + h / 2)
 }
 
 function drawBtn(
