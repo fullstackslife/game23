@@ -15,9 +15,10 @@ export class ResultsScene implements Scene {
   enter(data?: SceneData): void {
     this.data = data ?? {}
     const mode = data?.mode ?? 'classic'
+    const difficulty = data?.difficulty ?? 'normal'
     const score = data?.score ?? 0
-    this.isNewHigh = saveHighScore(mode, score)
-    this.highScore = getHighScore(mode)
+    this.isNewHigh = saveHighScore(mode, difficulty, score)
+    this.highScore = getHighScore(mode, difficulty)
   }
 
   exit(): void {}
