@@ -42,14 +42,15 @@ import {
   applySettingsHit,
   drawGame,
   settingsHitTest,
+  tutorialBannerHitTest,
 } from '../systems/render'
-import { createInitialState, updateBetweenWaves, updateWaves } from '../systems/waves'
+import { createInitialState, skipPrep, updateBetweenWaves, updateWaves } from '../systems/waves'
 import {
   achievementName,
   evaluateEndRunAchievements,
 } from '../ui/achievements'
-import { hitTestHud, isInHud, screenToTile } from '../ui/hud'
-import { maxHudScroll } from '../ui/layout'
+import { hitTestHud, isInHud, mapPixelHeight, screenToTile } from '../ui/hud'
+import { isCompactLayout, maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
 import { troopOrderForMode } from '../content/troops'
@@ -63,6 +64,11 @@ export class GameScene implements Scene {
   private lastPaintKey = ''
   private warnedLowLives = false
   private finished = false
+  private hudSwipeActive = false
+  private hudSwipeStartX = 0
+  private hudSwipeScrollAtStart = 0
+  private hudSwipeMoved = false
+  private pendingHudHit: ReturnType<typeof hitTestHud> = null
 
   enter(data?: SceneData): void {
     loadSettings()
@@ -76,6 +82,9 @@ export class GameScene implements Scene {
     this.paintDragging = false
     this.lastPaintKey = ''
     this.warnedLowLives = false
+    this.hudSwipeActive = false
+    this.hudSwipeMoved = false
+    this.pendingHudHit = null
     primeAudio()
   }
 
@@ -147,6 +156,23 @@ export class GameScene implements Scene {
   }
 
   onPointerMove(x: number, y: number): void {
+    if (this.hudSwipeActive) {
+      const dx = x - this.hudSwipeStartX
+      if (Math.abs(dx) > 24) this.hudSwipeMoved = true
+      if (this.hudSwipeMoved) {
+        const step = Math.round(-dx / 72)
+        const troops = isVersus(this.state) && this.state.hudPanel === 'troops'
+        const orderLen = troops
+          ? troopOrderForMode(this.state.mode).length
+          : TOWER_ORDER.length
+        const next = Math.max(0, Math.min(maxHudScroll(orderLen), this.hudSwipeScrollAtStart + step))
+        if (troops) this.state.hudTroopScroll = next
+        else this.state.hudTowerScroll = next
+      }
+      this.state.hoverCol = -1
+      this.state.hoverRow = -1
+      return
+    }
     if (isInHud(y, this.map)) {
       this.state.hoverCol = -1
       this.state.hoverRow = -1
@@ -176,6 +202,13 @@ export class GameScene implements Scene {
       return
     }
 
+    if (tutorialBannerHitTest(x, y, this.map, this.state)) {
+      this.state.tutorialDismissed = true
+      this.state.tutorialStep = 4
+      markTutorialDone()
+      return
+    }
+
     const hudHit = hitTestHud(x, y, this.map, this.state)
     if (hudHit) {
       if (hudHit.kind === 'mute') {
@@ -188,55 +221,48 @@ export class GameScene implements Scene {
         this.lastPaintKey = ''
         return
       }
+      if (hudHit.kind === 'pause') {
+        this.state.paused = !this.state.paused
+        return
+      }
       if (hudHit.kind === 'speed') {
         this.state.speed = this.state.speed === 1 ? 2 : 1
         return
       }
-      if (hudHit.kind === 'panelTowers') {
-        setHudPanel(this.state, 'towers')
-      } else if (hudHit.kind === 'panelTroops') {
-        setHudPanel(this.state, 'troops')
-      } else if (hudHit.kind === 'towerType' && hudHit.towerType) {
-        selectBuildTower(this.state, hudHit.towerType)
-      } else if (hudHit.kind === 'troopType' && hudHit.troopType) {
-        selectTroop(this.state, hudHit.troopType)
-        tryDispatchTroop(this.state, this.map, 'player', hudHit.troopType)
-      } else if (hudHit.kind === 'dispatch' && this.state.selectedTroop) {
-        tryDispatchTroop(this.state, this.map, 'player', this.state.selectedTroop)
-      } else if (hudHit.kind === 'scrollLeft') {
-        if (this.state.hudPanel === 'troops') {
-          this.state.hudTroopScroll = Math.max(0, this.state.hudTroopScroll - 1)
-        } else {
-          this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
-        }
-      } else if (hudHit.kind === 'scrollRight') {
-        if (this.state.hudPanel === 'troops') {
-          const troopLen = troopOrderForMode(this.state.mode).length
-          this.state.hudTroopScroll = Math.min(
-            maxHudScroll(troopLen),
-            this.state.hudTroopScroll + 1,
-          )
-        } else {
-          this.state.hudTowerScroll = Math.min(
-            maxHudScroll(TOWER_ORDER.length),
-            this.state.hudTowerScroll + 1,
-          )
-        }
-      } else if (hudHit.kind === 'pathA' && hudHit.path && this.state.upgradeChoiceTowerId != null) {
-        applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, hudHit.path)
-      } else if (hudHit.kind === 'pathB' && hudHit.path && this.state.upgradeChoiceTowerId != null) {
-        applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, hudHit.path)
-      } else if (hudHit.kind === 'cancelChoice') {
-        cancelUpgradeChoice(this.state)
-      } else if (hudHit.kind === 'upgrade' && this.state.selectedTowerId != null) {
-        beginUpgrade(this.state, this.state.selectedTowerId)
-      } else if (hudHit.kind === 'sell' && this.state.selectedTowerId != null) {
-        trySellTower(this.state, this.map, this.state.selectedTowerId)
+      if (hudHit.kind === 'undo') {
+        if (undoLastPlacement(this.state, this.map) && !this.state.audioMuted) sfxUndo()
+        return
       }
+      if (hudHit.kind === 'startWave') {
+        skipPrep(this.state)
+        return
+      }
+      const deferrable =
+        isCompactLayout() &&
+        (hudHit.kind === 'towerType' ||
+          hudHit.kind === 'troopType' ||
+          hudHit.kind === 'scrollLeft' ||
+          hudHit.kind === 'scrollRight')
+      if (deferrable) {
+        this.pendingHudHit = hudHit
+        this.hudSwipeActive = true
+        this.hudSwipeMoved = false
+        this.hudSwipeStartX = x
+        this.hudSwipeScrollAtStart =
+          this.state.hudPanel === 'troops' ? this.state.hudTroopScroll : this.state.hudTowerScroll
+        return
+      }
+
+      this.applyHudHit(hudHit)
       return
     }
 
     if (this.state.upgradeChoiceTowerId != null) return
+
+    if (this.state.paused && y < mapPixelHeight(this.map)) {
+      this.state.paused = false
+      return
+    }
 
     const { col, row } = screenToTile(this.map, x, y)
     const tower = this.state.towers.find((t) => t.col === col && t.row === row)
@@ -265,8 +291,55 @@ export class GameScene implements Scene {
     void _x
     void _y
     void _button
+    if (this.pendingHudHit && !this.hudSwipeMoved) {
+      this.applyHudHit(this.pendingHudHit)
+    }
+    this.pendingHudHit = null
     this.paintDragging = false
     this.lastPaintKey = ''
+    this.hudSwipeActive = false
+    this.hudSwipeMoved = false
+  }
+
+  private applyHudHit(hudHit: NonNullable<ReturnType<typeof hitTestHud>>): void {
+    if (hudHit.kind === 'panelTowers') {
+      setHudPanel(this.state, 'towers')
+    } else if (hudHit.kind === 'panelTroops') {
+      setHudPanel(this.state, 'troops')
+    } else if (hudHit.kind === 'towerType' && hudHit.towerType) {
+      selectBuildTower(this.state, hudHit.towerType)
+    } else if (hudHit.kind === 'troopType' && hudHit.troopType) {
+      selectTroop(this.state, hudHit.troopType)
+      tryDispatchTroop(this.state, this.map, 'player', hudHit.troopType)
+    } else if (hudHit.kind === 'dispatch' && this.state.selectedTroop) {
+      tryDispatchTroop(this.state, this.map, 'player', this.state.selectedTroop)
+    } else if (hudHit.kind === 'scrollLeft') {
+      if (this.state.hudPanel === 'troops') {
+        this.state.hudTroopScroll = Math.max(0, this.state.hudTroopScroll - 1)
+      } else {
+        this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
+      }
+    } else if (hudHit.kind === 'scrollRight') {
+      if (this.state.hudPanel === 'troops') {
+        const troopLen = troopOrderForMode(this.state.mode).length
+        this.state.hudTroopScroll = Math.min(maxHudScroll(troopLen), this.state.hudTroopScroll + 1)
+      } else {
+        this.state.hudTowerScroll = Math.min(
+          maxHudScroll(TOWER_ORDER.length),
+          this.state.hudTowerScroll + 1,
+        )
+      }
+    } else if (hudHit.kind === 'pathA' && hudHit.path && this.state.upgradeChoiceTowerId != null) {
+      applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, hudHit.path)
+    } else if (hudHit.kind === 'pathB' && hudHit.path && this.state.upgradeChoiceTowerId != null) {
+      applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, hudHit.path)
+    } else if (hudHit.kind === 'cancelChoice') {
+      cancelUpgradeChoice(this.state)
+    } else if (hudHit.kind === 'upgrade' && this.state.selectedTowerId != null) {
+      beginUpgrade(this.state, this.state.selectedTowerId)
+    } else if (hudHit.kind === 'sell' && this.state.selectedTowerId != null) {
+      trySellTower(this.state, this.map, this.state.selectedTowerId)
+    }
   }
 
   onWheel(deltaY: number, _x: number, y: number): void {
@@ -334,6 +407,14 @@ export class GameScene implements Scene {
     if (this.state.settingsOpen) return
     if ((key === 'z' || key === 'Z') && (isBuildPhase(this.state) || this.state.phase === 'betweenWaves')) {
       if (undoLastPlacement(this.state, this.map) && !this.state.audioMuted) sfxUndo()
+      return
+    }
+    if (
+      (key === 'Enter' || key === 'Return') &&
+      this.state.phase === 'betweenWaves' &&
+      !(isVersus(this.state) && this.state.hudPanel === 'troops' && this.state.selectedTroop)
+    ) {
+      skipPrep(this.state)
       return
     }
     if (key === ' ' || key === 'Spacebar') {

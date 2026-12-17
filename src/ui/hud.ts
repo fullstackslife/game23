@@ -11,7 +11,7 @@ import { ctfCapturesLabel } from '../systems/ctf'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
-import { getHudLayout, hudHeight } from './layout'
+import { getHudLayout, hudHeight, touchCanvasPx } from './layout'
 
 /** Desktop HUD height; prefer `hudHeight()` for layout-aware sizing. */
 export const HUD_HEIGHT = 108
@@ -57,6 +57,9 @@ export interface HudHit {
     | 'mute'
     | 'settings'
     | 'speed'
+    | 'pause'
+    | 'undo'
+    | 'startWave'
   towerType?: TowerId
   troopType?: import('../core/types').EnemyId
   path?: UpgradePath
@@ -64,6 +67,8 @@ export interface HudHit {
 
 const UPGRADE_BOX_W = 380
 const UPGRADE_BOX_H = 152
+const UPGRADE_BOX_W_COMPACT = 520
+const UPGRADE_BOX_H_COMPACT = 220
 
 interface HudMetrics {
   layout: ReturnType<typeof getHudLayout>
@@ -74,6 +79,10 @@ interface HudMetrics {
   speedY: number
   speedW: number
   speedH: number
+  pauseX: number
+  pauseY: number
+  pauseW: number
+  pauseH: number
   statsRight: number
   tabX: number
   tabY: number
@@ -96,6 +105,11 @@ interface HudMetrics {
   sellW: number
   upgradeX: number
   sellX: number
+  undoX: number
+  undoW: number
+  startX: number
+  startW: number
+  showUtilityRow: boolean
 }
 
 /** Shared geometry for both `drawHud` and `hitTestHud` so hit targets never drift. */
@@ -107,18 +121,28 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
   const chipGap = hideHints ? 8 : 6
   const muteX = w - pad - chipW
   const settingsX = muteX - chipGap - chipW
-  const statsRight = settingsX - (hideHints ? 12 : 10)
-
+  const showUtilityRow = hideHints
+  const utilGap = hideHints ? 8 : 6
+  const utilStripW = chipW * 2 + chipGap
+  const utilBtnW = Math.floor((utilStripW - utilGap) / 2)
   const speedX = settingsX
-  const speedY = chipY + chipH + 10
-  const speedW = chipW * 2 + chipGap
-  const speedH = Math.round(chipH * 0.72)
+  const speedY = hideHints ? chipY + chipH + 10 : chipY
+  const speedW = hideHints ? utilBtnW : chipW
+  const finger = hideHints ? touchCanvasPx(48, w) : chipH
+  const speedH = hideHints ? Math.max(finger, Math.round(chipH * 0.78)) : chipH
+  const pauseX = hideHints ? speedX + utilBtnW + utilGap : settingsX - chipGap - chipW
+  const pauseY = speedY
+  const pauseW = hideHints ? utilBtnW : chipW
+  const pauseH = speedH
+  const statsRight = (hideHints ? settingsX : pauseX) - (hideHints ? 12 : 10)
 
   const tabX = hideHints ? pad : 8
   const tabW = hideHints ? 164 : 66
-  const tabH = hideHints ? Math.max(54, Math.round(chipH * 0.62)) : 18
+  const tabH = hideHints ? Math.max(finger, Math.round(chipH * 0.7)) : 18
   const tabGap = hideHints ? 12 : 4
-  const statsBottom = hideHints ? Math.max(chipY + 2 * (pillH + 8), speedY + speedH) : top + 28
+  const statsBottom = hideHints
+    ? Math.max(chipY + 2 * (pillH + 8), speedY + speedH)
+    : top + 28
   const tabY = hideHints ? statsBottom + 10 : top + 4
 
   const barTop = hideHints
@@ -127,14 +151,14 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
       : statsBottom + 16
     : top + pad + 28
 
-  const scrollBtnW = hideHints ? 48 : 20
-  const scrollBtnH = hideHints ? Math.min(slotH - 8, 60) : 28
+  const scrollBtnW = hideHints ? Math.max(48, Math.round(finger * 0.7)) : 20
+  const scrollBtnH = hideHints ? Math.min(slotH - 8, Math.max(finger, 72)) : 28
   const scrollPad = hideHints ? 10 : 6
   const listStart = pad + scrollBtnW + scrollPad
   const listW = visibleSlots * slotW + (visibleSlots - 1) * slotGap
   const scrollRightX = listStart + listW + (hideHints ? 10 : 4)
 
-  const actionBtnH = hideHints ? Math.max(60, Math.round(chipH * 0.68)) : 40
+  const actionBtnH = hideHints ? Math.max(finger, Math.round(chipH * 0.78)) : 40
   const actionY = hideHints ? barTop + slotH + 14 : barTop + 2
 
   const sendX = hideHints ? pad : scrollRightX + scrollBtnW + 10
@@ -148,6 +172,11 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
   const sellX = w - pad - sellW
   const upgradeX = sellX - btnGap - upW
 
+  const undoW = hideHints ? Math.max(140, Math.round(finger * 1.4)) : 64
+  const startW = hideHints ? Math.max(180, Math.round(finger * 1.8)) : 88
+  const undoX = hideHints ? pad : scrollRightX + scrollBtnW + 10
+  const startX = undoX + undoW + btnGap
+
   return {
     layout,
     muteX,
@@ -157,6 +186,10 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
     speedY,
     speedW,
     speedH,
+    pauseX,
+    pauseY,
+    pauseW,
+    pauseH,
     statsRight,
     tabX,
     tabY,
@@ -179,7 +212,21 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
     sellW,
     upgradeX,
     sellX,
+    undoX,
+    undoW,
+    startX,
+    startW,
+    showUtilityRow,
   }
+}
+
+function upgradeModalBox(map: MapDef): { boxW: number; boxH: number; bx: number; by: number } {
+  const mapH = mapPixelHeight(map)
+  const w = canvasWidth(map)
+  const compact = getHudLayout(mapH, w).hideHints
+  const boxW = compact ? UPGRADE_BOX_W_COMPACT : UPGRADE_BOX_W
+  const boxH = compact ? UPGRADE_BOX_H_COMPACT : UPGRADE_BOX_H
+  return { boxW, boxH, bx: (w - boxW) / 2, by: mapH / 2 - boxH / 2 }
 }
 
 export function hitTestHud(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
@@ -201,7 +248,15 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     return { kind: 'settings' }
   }
   if (
-    hideHints &&
+    x >= m.pauseX &&
+    x <= m.pauseX + m.pauseW &&
+    y >= m.pauseY &&
+    y <= m.pauseY + m.pauseH
+  ) {
+    return { kind: 'pause' }
+  }
+  if (
+    m.showUtilityRow &&
     x >= m.speedX &&
     x <= m.speedX + m.speedW &&
     y >= m.speedY &&
@@ -245,15 +300,54 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
     }
   }
 
+  const canUndo =
+    state.placeUndoStack.length > 0 &&
+    (isBuildPhase(state) || state.phase === 'betweenWaves')
+  const canStart = state.phase === 'betweenWaves' && !state.paused
+  const troopsPanel = versus && state.hudPanel === 'troops'
+  const sendW = troopsPanel && canStart ? Math.min(m.sendW, hideHints ? 160 : 64) : m.sendW
+  const troopStartX = m.sendX + sendW + (hideHints ? 12 : 10)
+
   if (
-    versus &&
-    state.hudPanel === 'troops' &&
+    troopsPanel &&
     x >= m.sendX &&
-    x <= m.sendX + m.sendW &&
+    x <= m.sendX + sendW &&
     y >= m.sendY &&
     y <= m.sendY + m.sendH
   ) {
     return { kind: 'dispatch' }
+  }
+  if (
+    troopsPanel &&
+    canStart &&
+    x >= troopStartX &&
+    x <= troopStartX + m.startW &&
+    y >= m.sendY &&
+    y <= m.sendY + m.sendH
+  ) {
+    return { kind: 'startWave' }
+  }
+
+  const utilityOnActionRow = !troopsPanel && state.selectedTowerId == null
+  if (
+    utilityOnActionRow &&
+    canUndo &&
+    x >= m.undoX &&
+    x <= m.undoX + m.undoW &&
+    y >= m.actionY &&
+    y <= m.actionY + m.actionBtnH
+  ) {
+    return { kind: 'undo' }
+  }
+  if (
+    utilityOnActionRow &&
+    canStart &&
+    x >= m.startX &&
+    x <= m.startX + m.startW &&
+    y >= m.actionY &&
+    y <= m.actionY + m.actionBtnH
+  ) {
+    return { kind: 'startWave' }
   }
 
   if (state.selectedTowerId == null) return null
@@ -283,23 +377,25 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
 
 function hitTestUpgradeModalAt(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
   if (state.upgradeChoiceTowerId == null) return null
-  const mapH = mapPixelHeight(map)
-  const w = canvasWidth(map)
-  const boxW = UPGRADE_BOX_W
-  const boxH = UPGRADE_BOX_H
-  const bx = (w - boxW) / 2
-  const by = mapH / 2 - boxH / 2
-  if (y < by || y > by + boxH) return null
+  const { boxW, boxH, bx, by } = upgradeModalBox(map)
+  if (y < by || y > by + boxH || x < bx || x > bx + boxW) return null
   const tower = state.towers.find((t) => t.id === state.upgradeChoiceTowerId)
   if (!tower) return null
-  const btnW = 158
-  const btnH = 38
-  const btnY = by + 66
+  const compact = getHudLayout(mapPixelHeight(map), canvasWidth(map)).hideHints
+  const btnW = compact ? 220 : 158
+  const btnH = compact ? 56 : 38
+  const btnY = by + (compact ? 88 : 66)
   const leftX = bx + 18
   const rightX = bx + boxW - btnW - 18
   if (x >= leftX && x <= leftX + btnW && y >= btnY && y <= btnY + btnH) return { kind: 'pathA', path: 'a' }
   if (x >= rightX && x <= rightX + btnW && y >= btnY && y <= btnY + btnH) return { kind: 'pathB', path: 'b' }
-  if (x >= bx + boxW - 30 && x <= bx + boxW - 10 && y >= by + 10 && y <= by + 30) {
+  const closeSize = compact ? 36 : 20
+  if (
+    x >= bx + boxW - closeSize - 10 &&
+    x <= bx + boxW - 10 &&
+    y >= by + 10 &&
+    y <= by + 10 + closeSize
+  ) {
     return { kind: 'cancelChoice' }
   }
   return null
@@ -396,9 +492,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
         ? `${phaseHint || 'CTF'} · T/R · 1–9`
         : `${map.name}${phaseSuffix} · T/R · 1–9`
       : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
-    ctx.fillText(hint, versus ? 656 : 670, top + 10, Math.max(40, w - 124 - (versus ? 656 : 670)))
+    ctx.fillText(hint, versus ? 656 : 670, top + 10, Math.max(40, w - 160 - (versus ? 656 : 670)))
     ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
-    ctx.fillText(`×${state.speed} Space`, w - 118, top + 10)
+    ctx.fillText(`×${state.speed} Space`, w - 156, top + 10)
   } else {
     drawBtn(
       ctx,
@@ -406,12 +502,22 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       m.speedY,
       m.speedW,
       m.speedH,
-      `Speed ×${state.speed}`,
+      `×${state.speed}`,
       true,
       state.speed === 2 ? '#3a3210' : undefined,
     )
   }
 
+  drawBtn(
+    ctx,
+    m.pauseX,
+    m.pauseY,
+    m.pauseW,
+    m.pauseH,
+    hideHints ? (state.paused ? 'Resume' : 'Pause') : state.paused ? 'Go' : 'II',
+    true,
+    state.paused ? '#3a2810' : undefined,
+  )
   drawSettingsChip(ctx, m.settingsX, m.chipY, chipW, chipH)
   drawMuteChip(ctx, m.muteX, m.chipY, state.audioMuted, chipW, chipH)
   const comboShown = effectiveComboMul(state.comboMul, state.mode)
@@ -490,15 +596,29 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       !!state.selectedTroop &&
       state.gold >= troopCost(state.selectedTroop, state.mode) &&
       state.playerDispatchCd <= 0
+    const canStartTroops = state.phase === 'betweenWaves' && !state.paused
+    const sendW = canStartTroops ? Math.min(m.sendW, hideHints ? 160 : 64) : m.sendW
     drawBtn(
       ctx,
       m.sendX,
       m.sendY,
-      m.sendW,
+      sendW,
       m.sendH,
       hideHints ? 'Send Troop' : 'Send',
       canSend && state.phase === 'playing',
     )
+    if (canStartTroops) {
+      drawBtn(
+        ctx,
+        m.sendX + sendW + (hideHints ? 12 : 10),
+        m.sendY,
+        m.startW,
+        m.sendH,
+        hideHints ? 'Start Bout' : 'Start',
+        true,
+        '#1a3328',
+      )
+    }
   } else {
     for (let i = 0; i < visibleSlots; i++) {
       const idx = state.hudTowerScroll + i
@@ -574,6 +694,28 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
         )
       }
     }
+  } else if (!(versus && state.hudPanel === 'troops')) {
+    const canUndo =
+      state.placeUndoStack.length > 0 &&
+      (isBuildPhase(state) || state.phase === 'betweenWaves')
+    const canStart = state.phase === 'betweenWaves' && !state.paused
+    drawBtn(ctx, m.undoX, m.actionY, m.undoW, m.actionBtnH, hideHints ? 'Undo' : 'Undo Z', canUndo)
+    drawBtn(
+      ctx,
+      m.startX,
+      m.actionY,
+      m.startW,
+      m.actionBtnH,
+      hideHints
+        ? versus
+          ? 'Start Bout'
+          : `Start Wave`
+        : versus
+          ? 'Start'
+          : 'Start ⏎',
+      canStart,
+      canStart ? '#1a3328' : undefined,
+    )
   }
 
   if (state.upgradeChoiceTowerId != null) {
@@ -613,13 +755,11 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   const def = TOWERS[tower.type]
   const w = canvasWidth(map)
   const mapH = mapPixelHeight(map)
+  const compact = getHudLayout(mapH, w).hideHints
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.fillRect(0, 0, w, mapH)
 
-  const boxW = UPGRADE_BOX_W
-  const boxH = UPGRADE_BOX_H
-  const bx = (w - boxW) / 2
-  const by = mapH / 2 - boxH / 2
+  const { boxW, boxH, bx, by } = upgradeModalBox(map)
   ctx.fillStyle = 'rgba(14, 18, 28, 0.96)'
   ctx.strokeStyle = def.color
   ctx.lineWidth = 2
@@ -627,55 +767,92 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = def.color + '22'
-  roundRect(ctx, bx + 2, by + 2, boxW - 4, 36, 10)
+  roundRect(ctx, bx + 2, by + 2, boxW - 4, compact ? 48 : 36, 10)
   ctx.fill()
 
   ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 16px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 22px system-ui, sans-serif' : 'bold 16px system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(`Upgrade path — ${def.name}`, w / 2, by + 24)
-  ctx.font = '12px system-ui, sans-serif'
+  ctx.fillText(`Upgrade path — ${def.name}`, w / 2, by + (compact ? 32 : 24))
+  ctx.font = compact ? '15px system-ui, sans-serif' : '12px system-ui, sans-serif'
   ctx.fillStyle = '#aab2c4'
 
   const cost = towerStats(def, 1, null).upgradeCost
-  ctx.fillText(`Level 2 · $${cost}`, w / 2, by + 50)
+  ctx.fillText(`Level 2 · $${cost}`, w / 2, by + (compact ? 64 : 50))
 
-  const btnY = by + 66
-  drawBtn(ctx, bx + 18, btnY, 158, 38, `A · ${def.pathA.label}`, state.gold >= cost, def.pathA.label === 'Rapid' ? '#f1c40f44' : undefined)
-  drawBtn(ctx, bx + boxW - 176, btnY, 158, 38, `B · ${def.pathB.label}`, state.gold >= cost, '#5dade244')
+  const btnW = compact ? 220 : 158
+  const btnH = compact ? 56 : 38
+  const btnY = by + (compact ? 88 : 66)
+  drawBtn(
+    ctx,
+    bx + 18,
+    btnY,
+    btnW,
+    btnH,
+    `A · ${def.pathA.label}`,
+    state.gold >= cost,
+    def.pathA.label === 'Rapid' ? '#f1c40f44' : undefined,
+  )
+  drawBtn(
+    ctx,
+    bx + boxW - btnW - 18,
+    btnY,
+    btnW,
+    btnH,
+    `B · ${def.pathB.label}`,
+    state.gold >= cost,
+    '#5dade244',
+  )
   ctx.fillStyle = '#8b93a8'
-  ctx.font = '10px system-ui, sans-serif'
-  ctx.fillText(def.pathA.description, bx + 97, btnY + 48)
-  ctx.fillText(def.pathB.description, bx + boxW - 97, btnY + 48)
+  ctx.font = compact ? '13px system-ui, sans-serif' : '10px system-ui, sans-serif'
+  ctx.fillText(def.pathA.description, bx + 18 + btnW / 2, btnY + btnH + (compact ? 22 : 16))
+  ctx.fillText(def.pathB.description, bx + boxW - 18 - btnW / 2, btnY + btnH + (compact ? 22 : 16))
   ctx.fillStyle = '#666'
-  ctx.font = '10px system-ui, sans-serif'
-  ctx.fillText('Esc cancel · A / B keys', w / 2, by + boxH - 8)
+  ctx.font = compact ? '12px system-ui, sans-serif' : '10px system-ui, sans-serif'
+  ctx.fillText(compact ? 'Tap a path · X to cancel' : 'Esc cancel · A / B keys', w / 2, by + boxH - 12)
+
+  const closeSize = compact ? 36 : 20
+  ctx.fillStyle = '#3a4256'
+  roundRect(ctx, bx + boxW - closeSize - 10, by + 10, closeSize, closeSize, 6)
+  ctx.fill()
+  ctx.fillStyle = '#c5cad6'
+  ctx.font = compact ? 'bold 18px system-ui, sans-serif' : 'bold 12px system-ui, sans-serif'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('×', bx + boxW - closeSize / 2 - 10, by + 10 + closeSize / 2)
+  ctx.textBaseline = 'alphabetic'
 }
 
 function drawPauseOverlay(ctx: CanvasRenderingContext2D, w: number, top: number): void {
+  const compact = getHudLayout(top, w).hideHints
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.fillRect(0, 0, w, top)
   ctx.fillStyle = '#fff'
-  ctx.font = 'bold 36px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 42px system-ui, sans-serif' : 'bold 36px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('PAUSED', w / 2, top / 2)
+  ctx.fillText('PAUSED', w / 2, top / 2 - (compact ? 16 : 0))
+  if (compact) {
+    ctx.fillStyle = '#9aa3b5'
+    ctx.font = '16px system-ui, sans-serif'
+    ctx.fillText('Tap map or Pause to resume', w / 2, top / 2 + 28)
+  }
 }
 
 function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number, state: GameState): void {
+  const compact = getHudLayout(top, w).hideHints
   ctx.fillStyle = 'rgba(0,0,0,0.4)'
   ctx.fillRect(0, 0, w, top)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#2ecc71'
-  ctx.font = 'bold 28px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 32px system-ui, sans-serif' : 'bold 28px system-ui, sans-serif'
   if (isVersus(state)) {
     ctx.fillText('PREP', w / 2, top / 2 - 22)
     ctx.fillStyle = isCtf(state) ? '#27ae60' : '#9b59b6'
-    ctx.font = 'bold 20px system-ui, sans-serif'
+    ctx.font = compact ? 'bold 22px system-ui, sans-serif' : 'bold 20px system-ui, sans-serif'
     ctx.fillText(`Bout starts in ${state.waveTimer.toFixed(1)}s`, w / 2, top / 2 + 4)
     ctx.fillStyle = '#9aa3b5'
-    ctx.font = '13px system-ui, sans-serif'
+    ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
     ctx.fillText(
       isCtf(state)
         ? 'Build left · steal their flag · return it home to win'
@@ -683,16 +860,26 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
       w / 2,
       top / 2 + 28,
     )
+    if (compact) {
+      ctx.fillStyle = '#7f8c9a'
+      ctx.fillText('Use Start Bout below when ready', w / 2, top / 2 + 50)
+    }
     return
   }
   ctx.fillText('BUILD', w / 2, top / 2 - 22)
   ctx.fillStyle = '#5dade2'
-  ctx.font = 'bold 20px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 22px system-ui, sans-serif' : 'bold 20px system-ui, sans-serif'
   ctx.fillText(`Wave ${state.wave + 1} in ${state.waveTimer.toFixed(1)}s`, w / 2, top / 2 + 4)
   ctx.fillStyle = '#9aa3b5'
-  ctx.font = '13px system-ui, sans-serif'
-  const sellNote = isBuildPhase(state) ? 'Higher sell refund (*) · lengthen route for wave bonus' : 'Rearrange towers · bend the maze route'
+  ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  const sellNote = isBuildPhase(state)
+    ? 'Higher sell refund (*) · lengthen route for wave bonus'
+    : 'Rearrange towers · bend the maze route'
   ctx.fillText(sellNote, w / 2, top / 2 + 28)
+  if (compact) {
+    ctx.fillStyle = '#7f8c9a'
+    ctx.fillText('Tap Start Wave below when ready', w / 2, top / 2 + 50)
+  }
 }
 
 function roundRect(

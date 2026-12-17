@@ -14,8 +14,29 @@ import { initRoute } from './pathfind'
 import { isAudioMuted, sfxWaveStart } from './audio'
 import { triggerWaveBanner, showToast, spawnGoldFloater } from './juice'
 import { waveClearPathBonus } from './mazing'
-import { duelPrepSeconds, isVersus } from './duel'
+import { beginDuelBout, duelPrepSeconds, isVersus } from './duel'
 import { createFlags } from './ctf'
+import { isCompactLayout } from '../ui/layout'
+
+/** End BUILD / PREP early (tap Start or press Enter). */
+export function skipPrep(state: GameState): boolean {
+  if (state.phase !== 'betweenWaves' || state.paused || state.settingsOpen) return false
+  state.waveTimer = 0
+  if (isVersus(state)) {
+    beginDuelBout(state)
+    return true
+  }
+  const mode = MODES[state.mode]
+  if (!queueWave(state, mode)) {
+    if (mode.winOnClearWaves) state.phase = 'won'
+  }
+  return true
+}
+
+/** Phones get a bit more BUILD time; Start Wave still skips early. */
+function prepSeconds(base: number): number {
+  return isCompactLayout() ? Math.round(base * 1.55 * 10) / 10 : base
+}
 
 export function queueWave(state: GameState, mode: ModeConfig): boolean {
   const waveDef = getWave(mode, state.wave)
@@ -75,7 +96,7 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
 
   if (mode.endless) {
     state.phase = 'betweenWaves'
-    state.waveTimer = 2.5
+    state.waveTimer = prepSeconds(2.5)
     return
   }
 
@@ -86,7 +107,9 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
   }
 
   state.phase = 'betweenWaves'
-  state.waveTimer = mode.id === 'bossRush' ? 4.2 : mode.id === 'classic' ? 2.4 : 2.2
+  state.waveTimer = prepSeconds(
+    mode.id === 'bossRush' ? 4.2 : mode.id === 'classic' ? 2.4 : 2.2,
+  )
 }
 
 export function updateBetweenWaves(state: GameState, mode: ModeConfig, dt: number): void {
@@ -132,7 +155,9 @@ export function createInitialState(
     projectiles: [],
     particles: [],
     nextEntityId: 1,
-    waveTimer: versus ? duelPrepSeconds() : modeId === 'bossRush' ? 6 : modeId === 'survival' ? 3.2 : 4,
+    waveTimer: versus
+      ? prepSeconds(duelPrepSeconds())
+      : prepSeconds(modeId === 'bossRush' ? 6 : modeId === 'survival' ? 3.2 : 4),
     spawnQueue: [],
     waveActive: false,
     wavesCompleted: 0,

@@ -8,7 +8,7 @@ export const TUTORIAL_COPY: Record<Exclude<TutorialStep, 4>, string> = {
   0: 'BUILD: place cheap Basics to bend the yellow path — don’t seal IN→OUT',
   1: 'Watch Route (+N). Longer mazes pay a maze bonus when the wave clears',
   2: 'Put DPS at the choke. A thin ring means the choke buff is active',
-  3: 'U upgrades (pick path A/B). S sells — better refund during BUILD',
+  3: 'Upgrade / Sell on the HUD (U / S). Better sell refund during BUILD',
 }
 
 export function shouldShowTutorial(state: GameState): boolean {

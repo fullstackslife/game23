@@ -26,6 +26,7 @@ import {
   hudHeight,
   isCompactLayout,
   menuDifficultyY,
+  touchCanvasPx,
 } from '../ui/layout'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
@@ -258,26 +259,51 @@ function drawLowLivesFrame(ctx: CanvasRenderingContext2D, map: MapDef, state: Ga
   ctx.strokeRect(2, 2, w - 4, h - 4)
 }
 
+function settingsBox(map: MapDef): {
+  boxW: number
+  boxH: number
+  bx: number
+  by: number
+  rowH: number
+  compact: boolean
+} {
+  const w = map.cols * map.tileSize
+  const h = map.rows * map.tileSize
+  const compact = isCompactLayout()
+  const rowH = compact ? Math.max(touchCanvasPx(48, w), 72) : 30
+  const boxW = compact ? Math.min(w - 24, 520) : 320
+  const boxH = compact ? Math.min(h - 24, rowH * 5 + 120) : 260
+  return {
+    boxW,
+    boxH,
+    bx: (w - boxW) / 2,
+    by: Math.max(8, (h - boxH) / 2),
+    rowH,
+    compact,
+  }
+}
+
 export function settingsHitTest(
   x: number,
   y: number,
   map: MapDef,
 ): 'volumeDown' | 'volumeUp' | 'particles' | 'path' | 'heatmap' | 'close' | null {
-  const w = map.cols * map.tileSize
-  const h = map.rows * map.tileSize
-  const boxW = 320
-  const boxH = 260
-  const bx = (w - boxW) / 2
-  const by = (h - boxH) / 2
+  const { boxW, boxH, bx, by, rowH, compact } = settingsBox(map)
   if (x < bx || x > bx + boxW || y < by || y > by + boxH) return 'close'
-  if (y >= by + 70 && y <= by + 100) {
+  const volTop = by + (compact ? 72 : 70)
+  if (y >= volTop && y <= volTop + rowH) {
     if (x < bx + boxW / 2) return 'volumeDown'
     return 'volumeUp'
   }
-  if (y >= by + 115 && y <= by + 145) return 'particles'
-  if (y >= by + 155 && y <= by + 185) return 'path'
-  if (y >= by + 195 && y <= by + 225) return 'heatmap'
-  if (y >= by + boxH - 36 && y <= by + boxH - 10) return 'close'
+  const rows: Array<{ kind: 'particles' | 'path' | 'heatmap'; top: number }> = [
+    { kind: 'particles', top: volTop + rowH + (compact ? 10 : 15) },
+    { kind: 'path', top: volTop + 2 * (rowH + (compact ? 10 : 15)) },
+    { kind: 'heatmap', top: volTop + 3 * (rowH + (compact ? 10 : 15)) },
+  ]
+  for (const row of rows) {
+    if (y >= row.top && y <= row.top + rowH) return row.kind
+  }
+  if (y >= by + boxH - (compact ? 52 : 36) && y <= by + boxH - 10) return 'close'
   return null
 }
 
@@ -286,29 +312,49 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
   const s = getSettings()
+  const { boxW, boxH, bx, by, rowH, compact } = settingsBox(map)
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.fillRect(0, 0, w, h + hudHeight(h, w))
-  const boxW = 320
-  const boxH = 260
-  const bx = (w - boxW) / 2
-  const by = (h - boxH) / 2
   ctx.fillStyle = 'rgba(16, 20, 30, 0.97)'
   ctx.strokeStyle = '#5dade2'
   roundRect(ctx, bx, by, boxW, boxH, 12)
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 18px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 24px system-ui, sans-serif' : 'bold 18px system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('Settings', bx + boxW / 2, by + 32)
-  ctx.font = '13px system-ui, sans-serif'
-  ctx.fillStyle = '#9aa3b5'
-  ctx.fillText(`Volume ${Math.round(s.masterVolume * 100)}%  (− / +)`, bx + boxW / 2, by + 88)
-  ctx.fillText(`Particles: ${s.particleDensity}`, bx + boxW / 2, by + 132)
-  ctx.fillText(`Path style: ${s.pathStyle}`, bx + boxW / 2, by + 172)
-  ctx.fillText(`Route heatmap: ${s.showHeatmap ? 'on' : 'off'}`, bx + boxW / 2, by + 212)
+  ctx.fillText('Settings', bx + boxW / 2, by + (compact ? 40 : 32))
+
+  const volTop = by + (compact ? 72 : 70)
+  const gap = compact ? 10 : 15
+  const font = compact ? '16px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  const rows: { label: string; top: number }[] = [
+    {
+      label: `Volume ${Math.round(s.masterVolume * 100)}%  (− / +)`,
+      top: volTop,
+    },
+    { label: `Particles: ${s.particleDensity}`, top: volTop + rowH + gap },
+    { label: `Path style: ${s.pathStyle}`, top: volTop + 2 * (rowH + gap) },
+    {
+      label: `Route heatmap: ${s.showHeatmap ? 'on' : 'off'}`,
+      top: volTop + 3 * (rowH + gap),
+    },
+  ]
+  for (const row of rows) {
+    ctx.fillStyle = '#1a2230'
+    ctx.strokeStyle = '#3a4558'
+    roundRect(ctx, bx + 16, row.top, boxW - 32, rowH, 8)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#c5cad6'
+    ctx.font = font
+    ctx.textBaseline = 'middle'
+    ctx.fillText(row.label, bx + boxW / 2, row.top + rowH / 2)
+  }
+  ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = '#5dade2'
-  ctx.fillText('Click rows to cycle · Close', bx + boxW / 2, by + boxH - 20)
+  ctx.font = compact ? '15px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  ctx.fillText(compact ? 'Tap a row · Close' : 'Click rows to cycle · Close', bx + boxW / 2, by + boxH - 20)
 }
 
 export function applySettingsHit(hit: ReturnType<typeof settingsHitTest>): void {
@@ -338,26 +384,55 @@ function drawLeakVignette(ctx: CanvasRenderingContext2D, map: MapDef, state: Gam
   ctx.fillRect(0, 0, w, h)
 }
 
+function tutorialBannerRect(map: MapDef): { x: number; y: number; w: number; h: number } {
+  const w = map.cols * map.tileSize
+  const compact = isCompactLayout()
+  return {
+    x: 12,
+    y: compact ? 28 : 40,
+    w: w - 24,
+    h: compact ? 56 : 36,
+  }
+}
+
+export function tutorialBannerHitTest(
+  x: number,
+  y: number,
+  map: MapDef,
+  state: GameState,
+): boolean {
+  if (!tutorialTip(state)) return false
+  const r = tutorialBannerRect(map)
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+}
+
 function drawTutorialBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
   const tip = tutorialTip(state)
   if (!tip) return
-  const w = map.cols * map.tileSize
+  const r = tutorialBannerRect(map)
+  const compact = isCompactLayout()
   ctx.save()
   ctx.fillStyle = 'rgba(12, 18, 28, 0.88)'
   ctx.strokeStyle = 'rgba(93, 173, 226, 0.55)'
   ctx.lineWidth = 1.5
-  roundRect(ctx, 12, 40, w - 24, 36, 8)
+  roundRect(ctx, r.x, r.y, r.w, r.h, 8)
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#d6e4f5'
-  ctx.font = '13px system-ui, sans-serif'
+  ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(tip, 24, 58)
+  const tipY = compact ? r.y + r.h / 2 - 8 : r.y + r.h / 2
+  ctx.fillText(tip, r.x + 12, tipY, r.w - 24)
   ctx.fillStyle = '#6a738a'
-  ctx.font = '11px system-ui, sans-serif'
-  ctx.textAlign = 'right'
-  ctx.fillText('Tip · Esc dismiss', w - 24, 58)
+  ctx.font = compact ? '12px system-ui, sans-serif' : '11px system-ui, sans-serif'
+  if (compact) {
+    ctx.textAlign = 'left'
+    ctx.fillText('Tap tip to dismiss', r.x + 12, r.y + r.h - 14)
+  } else {
+    ctx.textAlign = 'right'
+    ctx.fillText('Tip · Esc / click dismiss', r.x + r.w - 12, tipY)
+  }
   ctx.restore()
 }
 

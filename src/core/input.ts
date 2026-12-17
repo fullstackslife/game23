@@ -29,6 +29,12 @@ export class Input {
         this.keys.delete(e.key)
       },
       pointerdown: (e) => {
+        if (e.pointerType === 'touch') e.preventDefault()
+        try {
+          this.canvas.setPointerCapture(e.pointerId)
+        } catch {
+          /* ignore */
+        }
         const p = this.toLocal(e)
         this.mouse.x = p.x
         this.mouse.y = p.y
@@ -37,6 +43,7 @@ export class Input {
         this.onPointerDown?.(p.x, p.y, e.button)
       },
       pointermove: (e) => {
+        if (e.pointerType === 'touch' && this.mouse.down) e.preventDefault()
         const p = this.toLocal(e)
         this.mouse.x = p.x
         this.mouse.y = p.y
@@ -50,8 +57,8 @@ export class Input {
     }
     window.addEventListener('keydown', this.listeners.keydown)
     window.addEventListener('keyup', this.listeners.keyup)
-    canvas.addEventListener('pointerdown', this.listeners.pointerdown)
-    canvas.addEventListener('pointermove', this.listeners.pointermove)
+    canvas.addEventListener('pointerdown', this.listeners.pointerdown, { passive: false })
+    canvas.addEventListener('pointermove', this.listeners.pointermove, { passive: false })
     window.addEventListener('pointerup', this.listeners.pointerup)
     canvas.addEventListener(
       'wheel',
