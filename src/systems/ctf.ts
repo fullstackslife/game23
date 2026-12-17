@@ -6,8 +6,14 @@ import {
 import type { FlagState, GameState, MapDef, SideId } from '../core/types'
 import { assignEnemyWaypoints, findSpawnExit, tileCenter, towerBlockSet } from './pathfind'
 import { showToast, spawnGoldFloater } from './juice'
-import { sfxAchievement, sfxWaveStart } from './audio'
-import { isAudioMuted } from './audio'
+import {
+  isAudioMuted,
+  sfxFlagConceded,
+  sfxFlagGrab,
+  sfxFlagReturn,
+  sfxFlagScore,
+  sfxFlagStolen,
+} from './audio'
 import { isCtf, oppositeSide } from './duel'
 
 // Note: duel.ts must not import this module (avoid cycles).
@@ -105,6 +111,7 @@ function tryPickupOrReturn(
           flag.home === 'player' ? 'success' : 'error',
           1.3,
         )
+        if (flag.home === 'player' && !isAudioMuted()) sfxFlagReturn()
       }
       continue
     }
@@ -127,7 +134,10 @@ function tryPickupOrReturn(
       e.owner === 'player' ? 'success' : 'error',
       1.6,
     )
-    if (!isAudioMuted()) sfxWaveStart()
+    if (!isAudioMuted()) {
+      if (e.owner === 'player') sfxFlagGrab()
+      else sfxFlagStolen()
+    }
     return
   }
 }
@@ -166,7 +176,10 @@ function tryScoreCapture(state: GameState, map: MapDef, flag: FlagState): void {
     scorer === 'player' ? 'success' : 'error',
     2.4,
   )
-  if (scorer === 'player' && !isAudioMuted()) sfxAchievement()
+  if (!isAudioMuted()) {
+    if (scorer === 'player') sfxFlagScore()
+    else sfxFlagConceded()
+  }
 
   carrier.carryingFlag = false
   carrier.hp = 0

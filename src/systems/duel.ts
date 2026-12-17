@@ -11,8 +11,7 @@ import { createEnemy } from '../entities'
 import type { EnemyId, GameState, MapDef, SideId } from '../core/types'
 import { findSpawnExit, tileCenter } from './pathfind'
 import { showToast, spawnGoldFloater } from './juice'
-import { sfxWaveStart } from './audio'
-import { isAudioMuted } from './audio'
+import { isAudioMuted, sfxDispatch, sfxWaveStart } from './audio'
 
 export function isDuel(state: GameState): boolean {
   return state.mode === 'duel'
@@ -95,7 +94,7 @@ export function tryDispatchTroop(
   state.enemies.push(enemy)
   if (side === 'player') {
     state.playerDispatchCd = DUEL_PLAYER_DISPATCH_CD
-    if (!isAudioMuted()) sfxWaveStart()
+    if (!isAudioMuted()) sfxDispatch()
   }
   return true
 }
