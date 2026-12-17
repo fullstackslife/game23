@@ -99,12 +99,13 @@ function drawPortalTile(
   col: number,
   row: number,
   kind: 'spawn' | 'exit',
+  duel = false,
 ): void {
   const { tileSize } = map
   const x = col * tileSize
   const y = row * tileSize
   const isSpawn = kind === 'spawn'
-  const label = isSpawn ? 'IN' : 'OUT'
+  const label = duel ? (isSpawn ? 'YOU' : 'AI') : isSpawn ? 'IN' : 'OUT'
   const accent = isSpawn ? '#27ae60' : '#c0392b'
   const accentDark = isSpawn ? '#1e8449' : '#922b21'
   const base = isSpawn ? '#14241c' : '#241418'
@@ -415,6 +416,8 @@ function drawWaveBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
 function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
   const { cols, rows, tileSize, tiles } = map
+  const duel = state.mode === 'duel'
+  const mid = Math.floor(cols / 2)
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const t = tiles[row * cols + col]
@@ -425,6 +428,10 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
         ctx.fillRect(x, y, tileSize, tileSize)
         ctx.fillStyle = '#1c2824'
         ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
+        if (duel) {
+          ctx.fillStyle = col < mid ? 'rgba(52, 152, 219, 0.06)' : 'rgba(230, 126, 34, 0.06)'
+          ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
+        }
         ctx.strokeStyle = '#2a3832'
         ctx.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1)
         if ((col + row) % 2 === 0) {
@@ -437,6 +444,16 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
     }
   }
 
+  if (duel) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+    ctx.setLineDash([4, 6])
+    ctx.beginPath()
+    ctx.moveTo(mid * tileSize + 0.5, 0)
+    ctx.lineTo(mid * tileSize + 0.5, rows * tileSize)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+
   drawPathHeatmap(ctx, map, state)
   const routeStroke = routePolylineOnBuildTiles(map, state.routeCells)
   const pathStyle = getSettings().pathStyle
@@ -446,8 +463,8 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
 
   const ends = findSpawnExit(map)
   if (ends) {
-    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn')
-    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit')
+    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', duel)
+    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit', duel)
   }
 }
 
@@ -665,7 +682,9 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
     const slowed = state.elapsed < e.slowUntil && e.slowFactor < 0.95
     const poisoned = e.poisonUntil > state.elapsed && e.poisonDps > 0
     const burning = e.burnUntil > state.elapsed && e.burnDps > 0
-    drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, def.color, flash, e.armor, e.maxArmor, {
+    const tint =
+      state.mode === 'duel' ? (e.owner === 'player' ? '#5dade2' : '#e67e22') : def.color
+    drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, tint, flash, e.armor, e.maxArmor, {
       slowed,
       poisoned,
       burning,
@@ -774,9 +793,9 @@ function drawParticles(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.globalAlpha = 1
 }
 
-const MENU_CARD_W = 248
+const MENU_CARD_W = 188
 const MENU_CARD_H = 148
-const MENU_CARD_GAP = 20
+const MENU_CARD_GAP = 12
 const MENU_CARD_Y = 152
 const DIFF_CHIP_Y = 318
 const DIFF_CHIP_H = 36
@@ -787,6 +806,7 @@ const MODE_ACCENTS: Record<string, string> = {
   classic: '#5b8def',
   survival: '#1abc9c',
   bossRush: '#e67e22',
+  duel: '#9b59b6',
 }
 
 function drawMenuBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -948,7 +968,7 @@ export function drawMenu(
   ctx.font = '12px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillText('E/N/H difficulty · 1–3 modes · U upgrade · M mute · Esc pause', width / 2, height - 28)
+  ctx.fillText('E/N/H difficulty · 1–4 modes · U upgrade · M mute · Esc pause', width / 2, height - 28)
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): void {

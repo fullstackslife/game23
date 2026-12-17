@@ -24,7 +24,6 @@ const AI_TOWER_PREF: TowerId[] = ['basic', 'slow', 'splash', 'sniper', 'poison',
 export function updateAiOpponent(state: GameState, map: MapDef, dt: number): void {
   if (!isDuel(state)) return
   if (state.phase !== 'playing' || state.paused) return
-  if (state.phase === 'won' || state.phase === 'lost') return
 
   state.aiThinkTimer -= dt
   if (state.aiThinkTimer > 0) return
