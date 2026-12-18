@@ -179,33 +179,55 @@ export function blocksForEnemy(state: GameState, flying: boolean): Set<string> {
 }
 
 /**
- * Pick the waypoint index for an enemy position. When the maze folds back, prefer the
- * point farthest along the route among those near the enemy (avoids snapping backward).
+ * Pick the waypoint index for an enemy position.
+ * Prefer the nearest waypoint; only advance one step when the unit is clearly past that
+ * corner on the same straight segment (avoids cutting inside corners on repath).
  */
 export function snapPathIndex(path: Vec2[], x: number, y: number, tileSize: number): number {
   if (path.length === 0) return 0
   if (path.length === 1) return 0
 
+  let bestI = 0
   let bestD = Infinity
   for (let i = 0; i < path.length; i++) {
     const d = Math.hypot(path[i].x - x, path[i].y - y)
-    if (d < bestD) bestD = d
+    if (d < bestD - 0.01 || (Math.abs(d - bestD) <= 0.01 && i < bestI)) {
+      bestD = d
+      bestI = i
+    }
   }
 
-  const tie = tileSize * 0.55
-  let chosen = 0
-  for (let i = 0; i < path.length; i++) {
-    const d = Math.hypot(path[i].x - x, path[i].y - y)
-    if (d <= bestD + tie && i >= chosen) chosen = i
-  }
-
-  let idx = chosen
-  if (idx < path.length - 1) {
-    const ahead = Math.hypot(path[idx + 1].x - x, path[idx + 1].y - y)
-    const here = Math.hypot(path[idx].x - x, path[idx].y - y)
-    if (ahead < here && idx < path.length - 2) idx += 1
+  let idx = Math.min(bestI, path.length - 2)
+  // Advance only when almost on the waypoint and closer to the next point on that segment.
+  if (idx < path.length - 2 && bestD < tileSize * 0.2) {
+    const here = path[idx]!
+    const next = path[idx + 1]!
+    const along = (next.x - here.x) * (x - here.x) + (next.y - here.y) * (y - here.y)
+    const segLen2 = (next.x - here.x) ** 2 + (next.y - here.y) ** 2
+    if (segLen2 > 1 && along > segLen2 * 0.55) idx += 1
   }
   return Math.min(idx, path.length - 2)
+}
+
+/** Remaining path length in tiles (from current index to goal). */
+export function remainingPathTiles(e: EnemyInstance): number {
+  if (e.waypoints.length < 2) return 0
+  return Math.max(0, e.waypoints.length - 1 - e.pathIndex)
+}
+
+/** Distance remaining along personal polyline (world units). */
+export function remainingPathDistance(e: EnemyInstance): number {
+  if (e.waypoints.length < 2) return Infinity
+  let dist = 0
+  const i0 = Math.min(e.pathIndex, e.waypoints.length - 1)
+  const cur = e.waypoints[i0]!
+  dist += Math.hypot(cur.x - e.x, cur.y - e.y)
+  for (let i = i0; i < e.waypoints.length - 1; i++) {
+    const a = e.waypoints[i]!
+    const b = e.waypoints[i + 1]!
+    dist += Math.hypot(b.x - a.x, b.y - a.y)
+  }
+  return dist
 }
 
 export function nearestPathIndex(path: Vec2[], x: number, y: number, tileSize: number): number {
@@ -280,6 +302,8 @@ export function assignEnemyWaypoints(
   }
 
   e.waypoints = wp
+  // Start at the nearest waypoint — movement walks to it before advancing, so we never
+  // skip an unreached corner after a mid-wave repath.
   e.pathIndex = snapPathIndex(e.waypoints, e.x, e.y, map.tileSize)
 }
 
@@ -310,10 +334,14 @@ function nearestOpenNeighbor(
   return best
 }
 
-/** Threat score for targeting — farther along personal path = higher priority. */
+/**
+ * Threat score for targeting — closer to goal = higher priority.
+ * Uses remaining distance so repath resets of pathIndex do not demote deep troops.
+ */
 export function enemyThreatProgress(e: EnemyInstance): number {
-  if (e.waypoints.length < 2) return e.pathIndex
-  return e.pathIndex + 0.01 * (e.id % 100)
+  if (e.waypoints.length < 2) return -e.pathIndex
+  // Higher is more threatening: invert remaining distance.
+  return -remainingPathDistance(e) + 0.001 * (e.id % 100)
 }
 
 export function retargetEnemiesOnPath(state: GameState, map: MapDef): void {
@@ -362,6 +390,41 @@ function wouldStrandCtfCarriers(
   return false
 }
 
+/** Reject placements that pocket a living ground unit off its goal (freezes PvE waves). */
+function wouldPocketGroundUnits(
+  map: MapDef,
+  state: GameState,
+  col: number,
+  row: number,
+): boolean {
+  const ends = findSpawnExit(map)
+  if (!ends) return false
+  const blocked = towerBlockSetWithExtra(state, { col, row })
+  const versus = state.mode === 'duel' || state.mode === 'ctf'
+  for (const e of state.enemies) {
+    if (e.hp <= 0) continue
+    if (ENEMIES[e.type].traits?.flying) continue
+    const start = worldToCell(map, e.x, e.y)
+    // Cannot build on top of a ground unit.
+    if (start.col === col && start.row === row) return true
+    let goal = versus && e.owner === 'ai' ? ends.spawn : ends.exit
+    if (versus && e.carryingFlag) {
+      goal = e.owner === 'player' ? ends.spawn : ends.exit
+    }
+    if (start.col === goal.col && start.row === goal.row) continue
+    // Unit already on a blocked tile needs an open neighbor path.
+    let from = start
+    if (blocked.has(cellKey(from.col, from.row))) {
+      const open = nearestOpenNeighbor(map, blocked, from, e.x, e.y)
+      if (!open) return true
+      from = open
+    }
+    const cells = findPathFromCell(map, blocked, from, goal)
+    if (!cells || cells.length < 2) return true
+  }
+  return false
+}
+
 export function canPlaceWithoutBlocking(
   map: MapDef,
   state: GameState,
@@ -370,6 +433,7 @@ export function canPlaceWithoutBlocking(
 ): boolean {
   if (wouldBlockRoute(map, state, col, row)) return false
   if (wouldStrandCtfCarriers(map, state, col, row)) return false
+  if (wouldPocketGroundUnits(map, state, col, row)) return false
   return true
 }
 

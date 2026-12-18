@@ -142,58 +142,6 @@ function tryPickupOrReturn(
   }
 }
 
-function tryScoreCapture(state: GameState, map: MapDef, flag: FlagState): void {
-  if (flag.status !== 'carried' || flag.carrierId == null) return
-  const carrier = state.enemies.find((e) => e.id === flag.carrierId && e.hp > 0)
-  if (!carrier) {
-    dropFlagFromEnemy(state, map, flag.carrierId)
-    return
-  }
-
-  flag.x = carrier.x
-  flag.y = carrier.y
-
-  const home = homePosition(map, carrier.owner)
-  if (Math.hypot(carrier.x - home.x, carrier.y - home.y) > CTF_PICKUP_RADIUS) return
-
-  // Score — capturer must bring the enemy flag to their own base.
-  const scorer = carrier.owner
-  if (scorer === 'player') state.playerCaptures += 1
-  else state.aiCaptures += 1
-
-  if (scorer === 'player') {
-    state.score += CTF_CAPTURE_SCORE
-    spawnGoldFloater(state, carrier.x, carrier.y, CTF_CAPTURE_SCORE)
-  }
-  const tally = `${state.playerCaptures}–${state.aiCaptures}`
-  const scorerCaps = scorer === 'player' ? state.playerCaptures : state.aiCaptures
-  const matchPoint = scorerCaps === state.capturesToWin - 1 ? ' · Match point' : ''
-  showToast(
-    state,
-    scorer === 'player'
-      ? `FLAG CAPTURED! ${tally}${matchPoint}`
-      : `AI captured your flag! ${tally}${matchPoint}`,
-    scorer === 'player' ? 'success' : 'error',
-    2.4,
-  )
-  if (!isAudioMuted()) {
-    if (scorer === 'player') sfxFlagScore()
-    else sfxFlagConceded()
-  }
-
-  carrier.carryingFlag = false
-  carrier.hp = 0
-  for (const f of state.flags) {
-    clearCarrierFlag(state, f.carrierId)
-    resetFlagHome(f, map)
-  }
-
-  const captures = scorer === 'player' ? state.playerCaptures : state.aiCaptures
-  if (captures >= state.capturesToWin) {
-    state.phase = scorer === 'player' ? 'won' : 'lost'
-  }
-}
-
 /** True when a living carrier has no usable route home (stranded by a tower). */
 export function carrierIsStranded(carrier: { waypoints: { x: number; y: number }[]; pathIndex: number }): boolean {
   return carrier.waypoints.length < 2
@@ -204,6 +152,7 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
   if (state.phase === 'won' || state.phase === 'lost' || state.paused) return
   if (state.phase === 'betweenWaves') return
 
+  // Phase 1: timers + strand drops (no scoring yet).
   for (const flag of state.flags) {
     if (flag.status === 'dropped') {
       flag.returnTimer -= dt
@@ -218,8 +167,6 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
       }
     }
 
-    // Carrier died or got path-stranded by a tower — drop.
-    let droppedThisTick = false
     if (flag.status === 'carried' && flag.carrierId != null) {
       const carrier = state.enemies.find((e) => e.id === flag.carrierId && e.hp > 0)
       if (!carrier || carrierIsStranded(carrier)) {
@@ -235,7 +182,6 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
         flag.x = carrier?.x ?? flag.x
         flag.y = carrier?.y ?? flag.y
         flag.returnTimer = CTF_DROP_RETURN_SECONDS
-        droppedThisTick = true
         showToast(
           state,
           !carrier
@@ -246,10 +192,76 @@ export function updateCtf(state: GameState, map: MapDef, dt: number): void {
         )
       }
     }
-
-    if (!droppedThisTick) tryPickupOrReturn(state, map, flag)
-    tryScoreCapture(state, map, flag)
   }
+
+  // Phase 2: pickups (after all drops resolved).
+  for (const flag of state.flags) {
+    if (flag.status !== 'carried') tryPickupOrReturn(state, map, flag)
+  }
+
+  // Phase 3: collect every legal capture this frame, then reset once.
+  // Avoids the AI flag (index 0 walk order) wiping a simultaneous player score.
+  const pendingScores: { flag: FlagState; carrierId: number; scorer: SideId; x: number; y: number }[] =
+    []
+  for (const flag of state.flags) {
+    if (flag.status !== 'carried' || flag.carrierId == null) continue
+    const carrier = state.enemies.find((e) => e.id === flag.carrierId && e.hp > 0)
+    if (!carrier) {
+      dropFlagFromEnemy(state, map, flag.carrierId)
+      continue
+    }
+    flag.x = carrier.x
+    flag.y = carrier.y
+    const home = homePosition(map, carrier.owner)
+    if (Math.hypot(carrier.x - home.x, carrier.y - home.y) > CTF_PICKUP_RADIUS) continue
+    pendingScores.push({
+      flag,
+      carrierId: carrier.id,
+      scorer: carrier.owner,
+      x: carrier.x,
+      y: carrier.y,
+    })
+  }
+
+  if (pendingScores.length === 0) return
+
+  for (const score of pendingScores) {
+    if (score.scorer === 'player') {
+      state.playerCaptures += 1
+      state.score += CTF_CAPTURE_SCORE
+      spawnGoldFloater(state, score.x, score.y, CTF_CAPTURE_SCORE)
+    } else {
+      state.aiCaptures += 1
+    }
+    const tally = `${state.playerCaptures}–${state.aiCaptures}`
+    const scorerCaps = score.scorer === 'player' ? state.playerCaptures : state.aiCaptures
+    const matchPoint = scorerCaps === state.capturesToWin - 1 ? ' · Match point' : ''
+    showToast(
+      state,
+      score.scorer === 'player'
+        ? `FLAG CAPTURED! ${tally}${matchPoint}`
+        : `AI captured your flag! ${tally}${matchPoint}`,
+      score.scorer === 'player' ? 'success' : 'error',
+      2.4,
+    )
+    if (!isAudioMuted()) {
+      if (score.scorer === 'player') sfxFlagScore()
+      else sfxFlagConceded()
+    }
+    const carrier = state.enemies.find((e) => e.id === score.carrierId)
+    if (carrier) {
+      carrier.carryingFlag = false
+      carrier.hp = 0
+    }
+  }
+
+  for (const f of state.flags) {
+    clearCarrierFlag(state, f.carrierId)
+    resetFlagHome(f, map)
+  }
+
+  if (state.playerCaptures >= state.capturesToWin) state.phase = 'won'
+  else if (state.aiCaptures >= state.capturesToWin) state.phase = 'lost'
 }
 
 export function ctfCapturesLabel(state: GameState, side: SideId): string {

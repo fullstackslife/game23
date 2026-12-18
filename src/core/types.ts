@@ -178,6 +178,8 @@ export interface TowerInstance {
   maxHp: number
   /** Owning side — PvE modes always use `player`. */
   owner: SideId
+  /** True once the tower has fired, buffed, or taken siege damage — blocks full undo refund. */
+  engaged: boolean
 }
 
 export interface EnemyInstance {

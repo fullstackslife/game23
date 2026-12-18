@@ -85,10 +85,23 @@ export function pickTowerTargets(
 
 /**
  * 0..1 march progress toward the opposite base.
- * Uses world X (not pathIndex) so route rebuilds after builds/kills do not
- * drop a deep troop below the urgent threshold.
+ * Prefer remaining personal path distance (stable across repaths); fall back to world X.
  */
 export function troopPathFrac(e: EnemyInstance): number {
+  if (e.waypoints.length >= 2) {
+    let remaining = 0
+    const i0 = Math.min(e.pathIndex, e.waypoints.length - 1)
+    const cur = e.waypoints[i0]!
+    remaining += Math.hypot(cur.x - e.x, cur.y - e.y)
+    for (let i = i0; i < e.waypoints.length - 1; i++) {
+      const a = e.waypoints[i]!
+      const b = e.waypoints[i + 1]!
+      remaining += Math.hypot(b.x - a.x, b.y - a.y)
+    }
+    // Full open duel lane is roughly COLS tiles; clamp progress.
+    const full = Math.max(1, (COLS - 1) * TILE)
+    return Math.max(0, Math.min(1, 1 - remaining / full))
+  }
   const span = (COLS - 1) * TILE
   if (span <= 0) return 0
   const origin = TILE / 2
@@ -180,6 +193,7 @@ export function dealTowerDamage(
   const damage = rawDamage
   tower.hp -= damage
   tower.hitFlash = 0.14
+  tower.engaged = true
   spawnDamageFloater(state, tower.x, tower.y - 18, Math.max(0.5, damage), false)
   if (tower.hp > 0) {
     burstParticles(state, tower.x, tower.y, color, 3)

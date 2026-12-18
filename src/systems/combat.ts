@@ -70,16 +70,19 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     }
 
     if (stats.isAuraSlow && tower.level >= 2) {
+      tower.engaged = true
       for (const e of hostileEnemies(state, tower.owner)) {
         if (!canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying)) continue
         if (Math.hypot(e.x - tower.x, e.y - tower.y) <= stats.range) {
-          e.slowFactor = Math.min(e.slowFactor, stats.slowFactor)
-          e.slowUntil = Math.max(e.slowUntil, state.elapsed + 0.25)
+          applySlow(e, state.elapsed, stats.slowFactor, 0.25)
         }
       }
     }
 
-    if (def.kind === 'support') continue
+    if (def.kind === 'support') {
+      if (tower.level >= 2) tower.engaged = true
+      continue
+    }
     if (tower.cooldown > 0 && def.kind !== 'laser') continue
 
     if (def.kind === 'laser') {
@@ -106,8 +109,13 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     const allocated = isVersus(state)
       ? allocateDuelShots(troopPool, structurePool, stats.shots)
       : { troops: troopPool.slice(0, stats.shots), structures: [] as TowerInstance[] }
-    const troopTargets = allocated.troops
+    let troopTargets = allocated.troops
     const structureTargets = allocated.structures
+    // Dump unused multi-shot slots into the primary so bosses / lone units aren't nerfed.
+    if (troopTargets.length > 0 && troopTargets.length < stats.shots && structureTargets.length === 0) {
+      const primary = troopTargets[0]!
+      while (troopTargets.length < stats.shots) troopTargets = [...troopTargets, primary]
+    }
     if (troopTargets.length === 0 && structureTargets.length === 0) continue
 
     for (const target of troopTargets) {
@@ -161,6 +169,7 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     }
     tower.cooldown = 1 / fireRate
     tower.muzzleFlash = 0.12
+    tower.engaged = true
     if (!isAudioMuted()) sfxShoot()
   }
 
@@ -286,14 +295,17 @@ function fireLaser(
     }
     tower.laserTargetId = primary.id
     tower.laserTargetTowerId = null
-    if (dmg > 0.5) tower.muzzleFlash = 0.08
+    if (dmg > 0.5) {
+      tower.muzzleFlash = 0.08
+      tower.engaged = true
+    }
 
     for (const e of inCone) {
       const d = Math.hypot(e.x - tower.x, e.y - tower.y)
-      const lineDist = perpendicularDist(e, tower.x, tower.y, primary.x, primary.y)
-      if (d <= range && lineDist <= width + e.radius) {
-        dealDamage(state, map, e, dmg, def.damageType, def.color, 0, 1, 0, 0, 0, 2, 0, 0)
+      if (d > range || !isOnForwardSegment(e, tower.x, tower.y, primary.x, primary.y, width + e.radius)) {
+        continue
       }
+      dealDamage(state, map, e, dmg, def.damageType, def.color, 0, 1, 0, 0, 0, 2, 0, 0)
     }
     return
   }
@@ -315,27 +327,40 @@ function fireLaser(
     }
   }
   tower.laserTargetTowerId = primaryTower.id
-  if (dmg > 0.5) tower.muzzleFlash = 0.08
+  if (dmg > 0.5) {
+    tower.muzzleFlash = 0.08
+    tower.engaged = true
+  }
   for (const t of structCone) {
     const d = Math.hypot(t.x - tower.x, t.y - tower.y)
-    const lineDist = perpendicularDist(t, tower.x, tower.y, primaryTower.x, primaryTower.y)
-    if (d <= range && lineDist <= width + TOWER_HIT_RADIUS) {
-      dealTowerDamage(state, map, t, towerVsTowerDamage(dmg), def.color, tower.owner)
+    if (
+      d > range ||
+      !isOnForwardSegment(t, tower.x, tower.y, primaryTower.x, primaryTower.y, width + TOWER_HIT_RADIUS)
+    ) {
+      continue
     }
+    dealTowerDamage(state, map, t, towerVsTowerDamage(dmg), def.color, tower.owner)
   }
 }
 
-function perpendicularDist(
+/** True when `point` lies near the forward segment from tower → primary (not behind). */
+function isOnForwardSegment(
   point: { x: number; y: number },
   x1: number,
   y1: number,
   x2: number,
   y2: number,
-): number {
+  maxDist: number,
+): boolean {
   const dx = x2 - x1
   const dy = y2 - y1
-  const len = Math.hypot(dx, dy) || 1
-  return Math.abs(dy * point.x - dx * point.y + x2 * y1 - y2 * x1) / len
+  const len2 = dx * dx + dy * dy
+  if (len2 < 1) return Math.hypot(point.x - x1, point.y - y1) <= maxDist
+  const t = ((point.x - x1) * dx + (point.y - y1) * dy) / len2
+  if (t < -0.02 || t > 1.08) return false
+  const px = x1 + t * dx
+  const py = y1 + t * dy
+  return Math.hypot(point.x - px, point.y - py) <= maxDist
 }
 
 function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
@@ -354,6 +379,7 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
         resolveProjectileHit(state, map, p, target.x, target.y)
         if (p.pierce && !p.piercedIds.includes(target.id)) {
           p.piercedIds.push(target.id)
+          const pierceRange = TOWERS[p.sourceTower].range * 1.15
           const next = nearestEnemyInRange(
             state.enemies.filter((e) => {
               if (p.piercedIds.includes(e.id) || e.hp <= 0 || e.owner === p.owner) return false
@@ -362,7 +388,7 @@ function updateProjectiles(state: GameState, map: MapDef, dt: number): void {
             }),
             p.x,
             p.y,
-            220,
+            pierceRange,
           )
           p.targetId = next?.id ?? null
           if (!next) p.alive = false
@@ -500,12 +526,15 @@ function applyHitAt(
 ): void {
   const radius = p.splashRadius > 0 ? p.splashRadius : 0
   const targeting = TOWERS[p.sourceTower].targeting
-  for (const e of state.enemies) {
+  // Snapshot ids so on-death splits/adds spawned mid-loop are not deleted by the same hit.
+  const snapshot = state.enemies.slice()
+  for (const e of snapshot) {
     if (e.hp <= 0 || e.owner === p.owner) continue
+    if (!state.enemies.includes(e)) continue
     const flying = !!ENEMIES[e.type].traits?.flying
     if (!canTargetEnemy(targeting, flying)) continue
     const d = Math.hypot(e.x - hx, e.y - hy)
-    const hitR = radius > 0 ? radius : e.radius + 6
+    const hitR = radius > 0 ? radius : e.radius + 4
     if (d > hitR) continue
     const falloff = radius > 0 ? 1 - (d / radius) * 0.4 : 1
     dealDamage(
@@ -591,11 +620,8 @@ function dealDamage(
   e.hitFlash = 0.12
   spawnDamageFloater(state, e.x, e.y - e.radius, damage, crit)
   tickBossPhases(state, map, e)
-  if (slowFactor < 1) {
-    const resist = ENEMIES[e.type].traits?.slowResist ?? 0
-    const applied = 1 - (1 - slowFactor) * (1 - resist)
-    e.slowFactor = Math.min(e.slowFactor, applied)
-    e.slowUntil = state.elapsed + slowDuration
+  if (slowFactor < 1 && slowDuration > 0) {
+    applySlow(e, state.elapsed, slowFactor, slowDuration)
   }
   if (poisonDps > 0 && poisonDuration > 0) {
     e.poisonDps = Math.max(e.poisonDps, poisonDps)
@@ -619,6 +645,7 @@ function tickBossPhases(state: GameState, map: MapDef, e: EnemyInstance): void {
   if (!def.isBoss || e.hp <= 0) return
   const tuning = BOSS_TUNING[state.difficulty]
   const ratio = e.hp / e.maxHp
+  // Chain both phases when a single hit crosses both thresholds.
   if (e.bossPhase < 1 && ratio <= 0.66) {
     e.bossPhase = 1
     e.speed *= 1.12
@@ -628,7 +655,8 @@ function tickBossPhases(state: GameState, map: MapDef, e: EnemyInstance): void {
     addScreenShake(state, 3.5)
     state.bossFlash = 0.7
     showToast(state, `Boss phase II — Brood Call! +${tuning.addCount} adds`, 'error', 2)
-  } else if (e.bossPhase < 2 && ratio <= 0.33) {
+  }
+  if (e.bossPhase < 2 && ratio <= 0.33) {
     e.bossPhase = 2
     e.speed *= 1.15
     e.armor = Math.max(e.armor, e.maxArmor * 0.75 + 20)
@@ -643,6 +671,18 @@ function tickBossPhases(state: GameState, map: MapDef, e: EnemyInstance): void {
     state.bossFlash = 0.9
     showToast(state, 'Boss phase III — Bulwark shield, then Mend!', 'error', 2.4)
   }
+}
+
+/** Apply frost slow with resistance; reset factor when the previous chill has expired. */
+function applySlow(e: EnemyInstance, now: number, slowFactor: number, duration: number): void {
+  const resist = ENEMIES[e.type].traits?.slowResist ?? 0
+  const applied = 1 - (1 - slowFactor) * (1 - resist)
+  if (now >= e.slowUntil) {
+    e.slowFactor = applied
+  } else {
+    e.slowFactor = Math.min(e.slowFactor, applied)
+  }
+  e.slowUntil = Math.max(e.slowUntil, now + duration)
 }
 
 function spawnBossAdds(
@@ -662,9 +702,10 @@ function spawnBossAdds(
       state.wave + 1,
       state.mode,
       endless,
-      { x: boss.x + Math.cos(ang) * 10, y: boss.y + Math.sin(ang) * 10 },
+      { x: boss.x + Math.cos(ang) * 18, y: boss.y + Math.sin(ang) * 18 },
       boss.owner,
     )
+    add.hitFlash = 0.25
     state.enemies.push(add)
   }
   burstParticles(state, boss.x, boss.y, ENEMIES[type].color, 10, { speed: 80, kind: 'spark' })
@@ -727,6 +768,8 @@ function spawnSplits(state: GameState, map: MapDef, e: EnemyInstance): void {
   const def = ENEMIES[e.type]
   if (!def.traits?.splitInto || !def.traits.splitCount) return
   const endless = !!MODES[state.mode].endless
+  // Queue via microtask-like deferral: push after a short offset so the killing splash
+  // snapshot already closed. Children also get brief spawn immunity via hitFlash.
   for (let i = 0; i < def.traits.splitCount; i++) {
     const ang = (Math.PI * 2 * i) / def.traits.splitCount
     const child = createEnemy(
@@ -736,9 +779,10 @@ function spawnSplits(state: GameState, map: MapDef, e: EnemyInstance): void {
       state.wave + 1,
       state.mode,
       endless,
-      { x: e.x + Math.cos(ang) * 8, y: e.y + Math.sin(ang) * 8 },
+      { x: e.x + Math.cos(ang) * 14, y: e.y + Math.sin(ang) * 14 },
       e.owner,
     )
+    child.hitFlash = 0.2
     state.enemies.push(child)
   }
 }
