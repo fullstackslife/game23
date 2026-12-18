@@ -529,13 +529,15 @@ export function drawPortal(
   ctx.fillStyle = '#10130d'
   ctx.fillRect(x, y, ts, ts)
 
-  const mouthX = facing > 0 ? x : x + ts
-  const spill = ctx.createLinearGradient(mouthX, 0, mouthX + facing * ts * 1.1, 0)
+  // Light spills from the board-facing edge of the portal onto the playfield.
+  const boardEdgeX = facing > 0 ? x + ts : x
+  const spill = ctx.createLinearGradient(boardEdgeX, 0, boardEdgeX + facing * ts * 1.1, 0)
   spill.addColorStop(0, hexA(accent, 0.1 + pulse * 0.1))
   spill.addColorStop(1, hexA(accent, 0))
   ctx.fillStyle = spill
   ctx.fillRect(facing > 0 ? x + ts : x - ts * 1.1, y + 2, ts * 1.1, ts - 4)
 
+  const mouthX = facing > 0 ? x + ts * 0.35 : x + ts * 0.65
   const bg = ctx.createRadialGradient(mouthX, y + ts / 2, 2, mouthX, y + ts / 2, ts * 0.95)
   bg.addColorStop(0, hexA(accent, 0.5 + pulse * 0.3))
   bg.addColorStop(0.55, hexA(accent, 0.16 + pulse * 0.08))
@@ -653,15 +655,22 @@ export function drawRouteChevrons(
   ctx.restore()
 }
 
-export function drawAirCorridor(ctx: Ctx, from: { x: number; y: number }, to: { x: number; y: number }, elapsed: number): void {
+/** Dashed air guide along the flyer (terrain-only) polyline. */
+export function drawAirCorridor(
+  ctx: Ctx,
+  path: { x: number; y: number }[],
+  elapsed: number,
+): void {
+  if (path.length < 2) return
   ctx.save()
-  ctx.strokeStyle = 'rgba(190, 214, 232, 0.2)'
+  ctx.strokeStyle = 'rgba(190, 214, 232, 0.22)'
   ctx.lineWidth = 1.2
   ctx.setLineDash([2, 9])
   ctx.lineDashOffset = -elapsed * 14
+  ctx.lineJoin = 'round'
   ctx.beginPath()
-  ctx.moveTo(from.x, from.y)
-  ctx.lineTo(to.x, to.y)
+  ctx.moveTo(path[0]!.x, path[0]!.y)
+  for (let i = 1; i < path.length; i++) ctx.lineTo(path[i]!.x, path[i]!.y)
   ctx.stroke()
   ctx.restore()
 }

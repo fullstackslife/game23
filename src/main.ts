@@ -154,6 +154,8 @@ goto('menu')
 const loop = new GameLoop(
   (dt) => active.update(dt),
   () => {
+    // DPR can change without a window resize (monitor move, browser zoom).
+    if (canvasPixelRatio() !== pixelRatio) syncCanvasBuffer()
     gameCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
     active.draw()
   },

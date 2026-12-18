@@ -14,6 +14,7 @@ import { addSideGold, isVersus } from './duel'
 import { addScreenShake, sellPuff, showToast, spawnDamageFloater, spawnGoldFloater } from './juice'
 import { recomputeRoute } from './pathfind'
 import { isAudioMuted, sfxKill } from './audio'
+import { suppressSplashFx } from './juice'
 
 const TOWER_HIT_RADIUS = 14
 
@@ -172,7 +173,9 @@ export function cancelProjectilesTargetingTower(state: GameState, towerId: numbe
   for (const p of state.projectiles) {
     if (p.targetTowerId === towerId) {
       p.targetTowerId = null
+      p.splashRadius = 0
       p.alive = false
+      suppressSplashFx(p.id)
     }
   }
   for (const t of state.towers) {

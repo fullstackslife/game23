@@ -83,7 +83,7 @@ export function undoLastPlacement(state: GameState, map: MapDef): boolean {
       tower.hp >= tower.maxHp - 0.5
     const refund = pristine
       ? def.cost
-      : Math.min(def.cost, sellValueFor(state, id) || Math.floor(def.cost * 0.65))
+      : sellValueFor(state, id) || Math.floor(def.cost * 0.65)
     state.gold += refund
     state.towers.splice(idx, 1)
     if (state.selectedTowerId === id) state.selectedTowerId = null

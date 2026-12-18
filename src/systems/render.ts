@@ -10,6 +10,7 @@ import { occupiedSet } from './economy'
 import {
   canPlaceWithoutBlocking,
   computeRoute,
+  emptyBlockSet,
   findSpawnExit,
   tileCenter,
   towerBlockSetWithExtra,
@@ -32,6 +33,7 @@ import {
 } from '../ui/layout'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
+import { takeSuppressedSplash } from './juice'
 import { effectiveComboMul } from '../content/duel'
 import { canBuildOnSide, isCtf, isVersus } from './duel'
 import {
@@ -520,12 +522,11 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
 
   const ends = findSpawnExit(map)
   if (ends && state.enemies.some((e) => e.hp > 0 && ENEMIES[e.type].traits?.flying)) {
-    drawAirCorridor(
-      ctx,
-      tileCenter(map, ends.spawn.col, ends.spawn.row),
-      tileCenter(map, ends.exit.col, ends.exit.row),
-      state.elapsed,
-    )
+    // Flyers ignore towers but still path around rocks — follow the terrain-only route.
+    const air = computeRoute(map, emptyBlockSet())
+    if (air && air.path.length >= 2) {
+      drawAirCorridor(ctx, air.path, state.elapsed)
+    }
   }
 
   const routeStroke = routePolylineOnBuildTiles(map, state.routeCells)
@@ -556,6 +557,8 @@ function drawPathHeatmap(
   for (const t of state.towers) {
     const def = TOWERS[t.type]
     if (def.kind === 'support' || t.hp <= 0) continue
+    // Heatmap is ground-route coverage — air-only guns (Flak) do not cover it.
+    if (def.targeting === 'air') continue
     const r = towerStats(def, t.level, t.upgradePath).range
     guns.push({ x: t.x, y: t.y, r2: r * r })
   }
@@ -1105,6 +1108,8 @@ function trackSplashRings(state: GameState, w: number, h: number): void {
   for (const [id, seen] of splashSeen) {
     if (live.has(id)) continue
     splashSeen.delete(id)
+    // Cancelled shots (sell/undo) must not spawn a phantom detonation ring.
+    if (takeSuppressedSplash(id) || seen.r <= 0) continue
     if (seen.x < 0 || seen.y < 0 || seen.x > w || seen.y > h) continue
     splashRings.push({ ...seen, t0: state.elapsed })
   }
@@ -1490,7 +1495,7 @@ export function drawMenu(
     }
     ctx.fillStyle = '#9aa3b5'
     ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
-    const descMax = cardW - padX * 2
+    const descMax = textMaxW
     const descLimit = compact ? (cardH < 110 ? 34 : 52) : cardW < 170 ? 56 : 80
     const desc =
       mode.description.length > descLimit

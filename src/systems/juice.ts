@@ -191,3 +191,16 @@ export function triggerWaveBanner(state: GameState, waveNum: number): void {
   state.waveBannerNum = waveNum
   state.waveBannerUntil = state.elapsed + 2.1
 }
+
+/** Projectile ids cancelled without a detonation (sell/undo) — skip splash rings. */
+const cancelledSplashIds = new Set<number>()
+
+export function suppressSplashFx(projectileId: number): void {
+  cancelledSplashIds.add(projectileId)
+}
+
+export function takeSuppressedSplash(projectileId: number): boolean {
+  if (!cancelledSplashIds.has(projectileId)) return false
+  cancelledSplashIds.delete(projectileId)
+  return true
+}

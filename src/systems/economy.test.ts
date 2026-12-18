@@ -37,17 +37,33 @@ describe('economy, undo, upgrades', () => {
     expect(state.gold).toBe(goldAfterPlace + TOWERS.basic.cost)
   })
 
-  it('undo of an engaged tower refunds at most sell value', () => {
+  it('undo of an engaged tower refunds sell value', () => {
     const state = createInitialState('classic', map.id, map)
     state.selectedTower = 'basic'
     tryPlaceTower(state, map, 3, 3)
     const tower = state.towers[0]!
     tower.engaged = true
+    const expected = sellValueFor(state, tower.id)
     const goldBefore = state.gold
     undoLastPlacement(state, map)
-    const refund = state.gold - goldBefore
-    expect(refund).toBeLessThanOrEqual(TOWERS.basic.cost)
-    expect(refund).toBeLessThanOrEqual(Math.floor(TOWERS.basic.cost * 0.65) + 5)
+    expect(state.gold - goldBefore).toBe(expected)
+  })
+
+  it('undo of an upgraded tower refunds full sell value (not capped at base cost)', () => {
+    const state = createInitialState('classic', map.id, map)
+    state.gold = 500
+    state.selectedTower = 'basic'
+    tryPlaceTower(state, map, 5, 5)
+    const id = state.towers[0]!.id
+    beginUpgrade(state, id)
+    applyUpgradePath(state, id, 'a')
+    const expected = sellValueFor(state, id)
+    expect(expected).toBeGreaterThan(TOWERS.basic.cost)
+    const goldBefore = state.gold
+    // Upgraded towers stay on the undo stack until wave start.
+    state.placeUndoStack.push(id)
+    undoLastPlacement(state, map)
+    expect(state.gold - goldBefore).toBe(expected)
   })
 
   it('sell returns ~65% base + upgrade spend share', () => {

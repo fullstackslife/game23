@@ -27,12 +27,9 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     if (path.length < 2) continue
     const def = ENEMIES[e.type]
     const flying = !!def.traits?.flying
-    const slowResist = def.traits?.slowResist ?? 0
     const slowed = state.elapsed < e.slowUntil
-    let slowMul = slowed ? e.slowFactor : 1
-    if (slowResist > 0 && slowed) {
-      slowMul = 1 - (1 - slowMul) * (1 - slowResist)
-    }
+    // slowFactor is already resistance-adjusted in applySlow — do not apply twice.
+    const slowMul = slowed ? e.slowFactor : 1
     const flyBoost = flying ? 1.18 : 1
     const runnerMul = def.traits?.runner
       ? runnerSpeedMul(runnerRouteTiles(e, state.baselineRouteTiles), state.baselineRouteTiles)
@@ -44,11 +41,17 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     let remaining = speed * dt
 
     while (remaining > 0 && e.pathIndex < path.length - 1) {
-      // Walk to the current waypoint first so repath never skips an unreached corner.
+      // pathIndex = last reached waypoint. Approach it first after a repath; once at or past
+      // it along the segment to the next waypoint, keep moving forward (never reverse).
       const atCorner = path[e.pathIndex]!
-      const onCorner =
-        Math.abs(e.x - atCorner.x) < 0.5 && Math.abs(e.y - atCorner.y) < 0.5
-      const target = onCorner ? path[e.pathIndex + 1]! : atCorner
+      const nextWp = path[e.pathIndex + 1]!
+      const distAt = Math.hypot(e.x - atCorner.x, e.y - atCorner.y)
+      const onCorner = distAt < 0.5
+      const along =
+        (nextWp.x - atCorner.x) * (e.x - atCorner.x) + (nextWp.y - atCorner.y) * (e.y - atCorner.y)
+      const pastCorner = along > 0.01
+      const target = onCorner || pastCorner ? nextWp : atCorner
+      const headingToNext = target === nextWp
       const nextCell = worldToCell(map, target.x, target.y)
       // Ground units repath if a tower blocks the next cell; flyers ignore towers.
       if (!flying && blocked.has(cellKey(nextCell.col, nextCell.row))) {
@@ -72,10 +75,7 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
         e.x = target.x
         e.y = target.y
-        if (onCorner) e.pathIndex += 1
-        else if (e.pathIndex < path.length - 1) {
-          // Arrived at snapped corner; next loop advances toward the following waypoint.
-        }
+        if (headingToNext) e.pathIndex += 1
         continue
       }
 
@@ -105,7 +105,7 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
         e.x = target.x
         e.y = target.y
-        if (onCorner) e.pathIndex += 1
+        if (headingToNext) e.pathIndex += 1
       } else if (!stepped) {
         break
       }
@@ -188,6 +188,7 @@ function updateEnemyBehaviors(state: GameState, dt: number): void {
           if (healed >= maxTargets) break
           if (ally.id === e.id || ally.hp <= 0) continue
           if (ally.owner !== e.owner) continue
+          if (ally.hp >= ally.maxHp) continue
           if (Math.hypot(ally.x - e.x, ally.y - e.y) <= r) {
             ally.hp = Math.min(ally.maxHp, ally.hp + amount)
             healed += 1
