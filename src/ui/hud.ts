@@ -489,7 +489,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
   if (!hideHints) {
     ctx.fillStyle = '#6a738a'
-    ctx.font = '11px system-ui, sans-serif'
+    ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
     const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
@@ -499,7 +499,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
         ? `${phaseHint || 'CTF'} · T/R · 1–9`
         : `${map.name}${phaseSuffix} · T/R · 1–9`
       : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
-    ctx.fillText(hint, versus ? 656 : 670, top + 10, Math.max(40, w - 160 - (versus ? 656 : 670)))
+    const hintW = w - 160 - (versus ? 656 : 670)
+    if (hintW >= 60) ctx.fillText(hint, versus ? 656 : 670, top + 10, hintW)
     ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
     ctx.fillText(`×${state.speed} Space`, w - 156, top + 10)
   } else {
@@ -530,7 +531,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   const comboShown = effectiveComboMul(state.comboMul, state.mode)
   if (comboShown > 1) {
     ctx.fillStyle = '#f39c12'
-    ctx.font = hideHints ? 'bold 16px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif'
+    ctx.font = hideHints ? 'bold 16px "IBM Plex Sans", system-ui, sans-serif' : 'bold 11px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'right'
     ctx.textBaseline = 'top'
     ctx.fillText(
@@ -589,7 +590,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       ctx.fill()
       const slotFont = hideHints ? Math.max(20, Math.round(slotH * 0.21)) : 10
       ctx.fillStyle = '#c5cad6'
-      ctx.font = `${slotFont}px system-ui, sans-serif`
+      ctx.font = `${slotFont}px "IBM Plex Sans", system-ui, sans-serif`
       ctx.textAlign = 'left'
       ctx.textBaseline = 'top'
       const textX = sx + (hideHints ? dotR * 2 + 22 : 26)
@@ -657,7 +658,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       ctx.globalAlpha = 1
       const slotFont = hideHints ? Math.max(20, Math.round(slotH * 0.21)) : 10
       ctx.fillStyle = unlocked ? '#c5cad6' : '#5a6278'
-      ctx.font = `${slotFont}px system-ui, sans-serif`
+      ctx.font = `${slotFont}px "IBM Plex Sans", system-ui, sans-serif`
       ctx.textAlign = 'left'
       ctx.textBaseline = 'top'
       const textX = sx + (hideHints ? Math.round(iconSize * 1.4) + 18 : 26)
@@ -780,10 +781,10 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   ctx.fill()
 
   ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 22px system-ui, sans-serif' : 'bold 16px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 22px "IBM Plex Sans", system-ui, sans-serif' : 'bold 16px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.fillText(`Upgrade path — ${def.name}`, w / 2, by + (compact ? 32 : 24))
-  ctx.font = compact ? '15px system-ui, sans-serif' : '12px system-ui, sans-serif'
+  ctx.font = compact ? '15px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillStyle = '#aab2c4'
 
   const cost = towerStats(def, 1, null).upgradeCost
@@ -813,11 +814,11 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
     '#5dade244',
   )
   ctx.fillStyle = '#8b93a8'
-  ctx.font = compact ? '13px system-ui, sans-serif' : '10px system-ui, sans-serif'
+  ctx.font = compact ? '13px "IBM Plex Sans", system-ui, sans-serif' : '10px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(def.pathA.description, bx + 18 + btnW / 2, btnY + btnH + (compact ? 22 : 16))
   ctx.fillText(def.pathB.description, bx + boxW - 18 - btnW / 2, btnY + btnH + (compact ? 22 : 16))
   ctx.fillStyle = '#666'
-  ctx.font = compact ? '12px system-ui, sans-serif' : '10px system-ui, sans-serif'
+  ctx.font = compact ? '12px "IBM Plex Sans", system-ui, sans-serif' : '10px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(compact ? 'Tap a path · X to cancel' : 'Esc cancel · A / B keys', w / 2, by + boxH - 12)
 
   const closeSize = compact ? 36 : 20
@@ -825,7 +826,7 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   roundRect(ctx, bx + boxW - closeSize - 10, by + 10, closeSize, closeSize, 6)
   ctx.fill()
   ctx.fillStyle = '#c5cad6'
-  ctx.font = compact ? 'bold 18px system-ui, sans-serif' : 'bold 12px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 18px "IBM Plex Sans", system-ui, sans-serif' : 'bold 12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textBaseline = 'middle'
   ctx.fillText('×', bx + boxW - closeSize / 2 - 10, by + 10 + closeSize / 2)
   ctx.textBaseline = 'alphabetic'
@@ -874,7 +875,7 @@ function drawPauseOverlay(ctx: CanvasRenderingContext2D, map: MapDef): void {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'
   ctx.fillRect(0, 0, w, top)
   ctx.fillStyle = '#fff'
-  ctx.font = `bold ${p.titleSize}px system-ui, sans-serif`
+  ctx.font = `700 ${Math.round(p.titleSize * 1.25)}px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('PAUSED', w / 2, p.titleY)
@@ -884,46 +885,62 @@ function drawPauseOverlay(ctx: CanvasRenderingContext2D, map: MapDef): void {
 
 function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number, state: GameState): void {
   const compact = getHudLayout(top, w).hideHints
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'
-  ctx.fillRect(0, 0, w, top)
+  const versus = isVersus(state)
+  const accent = versus ? (isCtf(state) ? '#6bbf74' : '#d9a441') : '#7cc4e8'
+  const title = versus ? 'PREP' : 'BUILD'
+  const countdown = versus
+    ? `Bout starts in ${state.waveTimer.toFixed(1)}s`
+    : `Wave ${state.wave + 1} in ${state.waveTimer.toFixed(1)}s`
+  const note = versus
+    ? isCtf(state)
+      ? `Build left · steal their flag · first to ${state.capturesToWin} captures wins`
+      : 'Build on your half (left) · switch to Troops to dispatch'
+    : isBuildPhase(state)
+      ? 'Higher sell refund (*) · lengthen route for wave bonus'
+      : 'Rearrange towers · bend the maze route'
+  const action = versus ? 'Use Start Bout below when ready' : 'Tap Start Wave below when ready'
+
+  const titleFont = compact ? '700 34px "Barlow Condensed", system-ui, sans-serif' : '700 30px "Barlow Condensed", system-ui, sans-serif'
+  const countFont = compact ? 'bold 21px "IBM Plex Sans", system-ui, sans-serif' : 'bold 18px "IBM Plex Sans", system-ui, sans-serif'
+  const noteFont = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.save()
+  ctx.font = noteFont
+  const noteW = ctx.measureText(note).width
+  ctx.font = countFont
+  const countW = ctx.measureText(countdown).width
+  const chipW = Math.min(w - 24, Math.max(260, noteW + 40, countW + 40))
+  const chipH = compact ? 126 : 104
+  const cx = w / 2
+  const cy = top / 2
+  const x = cx - chipW / 2
+  const y = cy - 44
+
+  ctx.fillStyle = 'rgba(14, 18, 12, 0.78)'
+  ctx.strokeStyle = 'rgba(214, 226, 180, 0.22)'
+  ctx.lineWidth = 1
+  roundRect(ctx, x, y, chipW, chipH, 10)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = accent
+  roundRect(ctx, x, y + 8, 4, chipH - 16, 2)
+  ctx.fill()
+
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#2ecc71'
-  ctx.font = compact ? 'bold 32px system-ui, sans-serif' : 'bold 28px system-ui, sans-serif'
-  if (isVersus(state)) {
-    ctx.fillText('PREP', w / 2, top / 2 - 22)
-    ctx.fillStyle = isCtf(state) ? '#27ae60' : '#9b59b6'
-    ctx.font = compact ? 'bold 22px system-ui, sans-serif' : 'bold 20px system-ui, sans-serif'
-    ctx.fillText(`Bout starts in ${state.waveTimer.toFixed(1)}s`, w / 2, top / 2 + 4)
-    ctx.fillStyle = '#9aa3b5'
-    ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
-    ctx.fillText(
-      isCtf(state)
-        ? `Build left · steal their flag · first to ${state.capturesToWin} captures wins`
-        : 'Build on your half (left) · switch to Troops to dispatch',
-      w / 2,
-      top / 2 + 28,
-    )
-    if (compact) {
-      ctx.fillStyle = '#7f8c9a'
-      ctx.fillText('Use Start Bout below when ready', w / 2, top / 2 + 50)
-    }
-    return
-  }
-  ctx.fillText('BUILD', w / 2, top / 2 - 22)
-  ctx.fillStyle = '#5dade2'
-  ctx.font = compact ? 'bold 22px system-ui, sans-serif' : 'bold 20px system-ui, sans-serif'
-  ctx.fillText(`Wave ${state.wave + 1} in ${state.waveTimer.toFixed(1)}s`, w / 2, top / 2 + 4)
-  ctx.fillStyle = '#9aa3b5'
-  ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
-  const sellNote = isBuildPhase(state)
-    ? 'Higher sell refund (*) · lengthen route for wave bonus'
-    : 'Rearrange towers · bend the maze route'
-  ctx.fillText(sellNote, w / 2, top / 2 + 28)
+  ctx.fillStyle = accent
+  ctx.font = titleFont
+  ctx.fillText(title, cx, cy - 22)
+  ctx.fillStyle = '#e8ecd8'
+  ctx.font = countFont
+  ctx.fillText(countdown, cx, cy + 6)
+  ctx.fillStyle = '#a4ad98'
+  ctx.font = noteFont
+  ctx.fillText(note, cx, cy + 30, chipW - 24)
   if (compact) {
-    ctx.fillStyle = '#7f8c9a'
-    ctx.fillText('Tap Start Wave below when ready', w / 2, top / 2 + 50)
+    ctx.fillStyle = '#8d9684'
+    ctx.fillText(action, cx, cy + 52, chipW - 24)
   }
+  ctx.restore()
 }
 
 function roundRect(
@@ -966,12 +983,12 @@ function drawStatPill(
   const labelSize = ph >= 60 ? 15 : ph >= 30 ? 12 : ph >= 26 ? 10 : 9
   const valueSize = ph >= 60 ? 22 : ph >= 30 ? 16 : ph >= 26 ? 13 : 12
   ctx.fillStyle = '#7f8c9a'
-  ctx.font = `${labelSize}px system-ui, sans-serif`
+  ctx.font = `${labelSize}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillText(label.toUpperCase(), x + 8, y + ph / 2)
   ctx.fillStyle = accent
-  ctx.font = `bold ${valueSize}px system-ui, sans-serif`
+  ctx.font = `bold ${valueSize}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'right'
   ctx.fillText(value, x + pw - 8, y + ph / 2, Math.max(28, pw - 52))
 }
@@ -989,7 +1006,7 @@ function drawSettingsChip(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#9aa3b5'
-  ctx.font = `${h >= 48 ? Math.round(h * 0.42) : h >= 28 ? 14 : 10}px system-ui, sans-serif`
+  ctx.font = `${h >= 48 ? Math.round(h * 0.42) : h >= 28 ? 14 : 10}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('⚙', x + w / 2, y + h / 2 + 1)
@@ -1009,7 +1026,7 @@ function drawMuteChip(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = muted ? '#a07070' : '#5dade2'
-  ctx.font = `${h >= 48 ? Math.round(h * 0.34) : h >= 28 ? 13 : 10}px system-ui, sans-serif`
+  ctx.font = `${h >= 48 ? Math.round(h * 0.34) : h >= 28 ? 13 : 10}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(muted ? 'M*' : 'M', x + w / 2, y + h / 2 + 1)
@@ -1030,7 +1047,7 @@ function drawSelectedTowerPanel(
   roundRect(ctx, x, y, w, h, 6)
   ctx.fill()
   ctx.stroke()
-  ctx.font = `${h >= 48 ? 18 : 11}px system-ui, sans-serif`
+  ctx.font = `${h >= 48 ? 18 : 11}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#e8eaef'
@@ -1061,7 +1078,7 @@ function drawBtn(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = enabled ? '#e8eaef' : '#666'
-  ctx.font = `${Math.max(11, Math.round(h * 0.34))}px system-ui, sans-serif`
+  ctx.font = `${Math.max(11, Math.round(h * 0.34))}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(label, x + w / 2, y + h / 2, Math.max(16, w - 8))
@@ -1083,7 +1100,7 @@ function drawPanelTab(
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = active ? '#e8eaef' : '#8b93a8'
-  ctx.font = `bold ${Math.max(10, Math.round(h * 0.36))}px system-ui, sans-serif`
+  ctx.font = `bold ${Math.max(10, Math.round(h * 0.36))}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(label, x + w / 2, y + h / 2)
