@@ -1,5 +1,6 @@
 import { ENEMIES, waveCountScale } from '../content/enemies'
 import { canBuild, MAP_FOR_MODE, MAPS, tileAt } from '../content/maps'
+import { isTowerUnlocked } from '../content/unlocks'
 import { DIFFICULTIES, DIFFICULTY_ORDER } from '../content/difficulty'
 import { getWave, MODE_ORDER, MODES } from '../content/modes'
 import { tutorialTip } from '../content/tutorial'
@@ -9,6 +10,7 @@ import { occupiedSet } from './economy'
 import {
   canPlaceWithoutBlocking,
   computeRoute,
+  emptyBlockSet,
   findSpawnExit,
   tileCenter,
   towerBlockSetWithExtra,
@@ -18,6 +20,7 @@ import {
   drawEnemyShape,
   drawLaserBeam,
   drawProjectileShape,
+  drawSplashRing,
   drawTowerIcon,
 } from './silhouettes'
 import { drawHud } from '../ui/hud'
@@ -30,8 +33,18 @@ import {
 } from '../ui/layout'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
+import { takeSuppressedSplash } from './juice'
 import { effectiveComboMul } from '../content/duel'
-import { isCtf, isVersus } from './duel'
+import { canBuildOnSide, isCtf, isVersus } from './duel'
+import {
+  drawAirCorridor,
+  drawPortal,
+  drawRouteChevrons,
+  drawStaticTerrain,
+  hexA,
+  pathPalette,
+  type PathPalette,
+} from './terrain'
 import { ACHIEVEMENTS, achievementProgress, type AchievementId } from '../ui/achievements'
 import { waveMatchupHints, type MatchupHintKind } from './damage'
 import type { DifficultyId, EnemyId, FlagState, GameState, MapDef, ModeId } from '../core/types'
@@ -51,57 +64,6 @@ export function clearFrame(ctx: CanvasRenderingContext2D, width: number, height:
   ctx.fillRect(0, 0, width, height)
 }
 
-/** Blocked tiles read as intentional terrain (rock / wall / water), not missing cells. */
-function drawBlockedTerrain(
-  ctx: CanvasRenderingContext2D,
-  map: MapDef,
-  _col: number,
-  _row: number,
-  x: number,
-  y: number,
-  tileSize: number,
-): void {
-  const rock = map.id === 'openYard'
-
-  if (rock) {
-    ctx.fillStyle = '#14120f'
-    ctx.fillRect(x, y, tileSize, tileSize)
-    ctx.fillStyle = '#2c2820'
-    ctx.fillRect(x + 2, y + 4, tileSize - 6, tileSize - 8)
-    ctx.strokeStyle = '#4a4438'
-    ctx.strokeRect(x + 2.5, y + 4.5, tileSize - 7, tileSize - 9)
-    ctx.fillStyle = '#3d3830'
-    ctx.beginPath()
-    ctx.moveTo(x + tileSize * 0.35, y + tileSize * 0.3)
-    ctx.lineTo(x + tileSize * 0.7, y + tileSize * 0.25)
-    ctx.lineTo(x + tileSize * 0.75, y + tileSize * 0.65)
-    ctx.lineTo(x + tileSize * 0.3, y + tileSize * 0.7)
-    ctx.closePath()
-    ctx.fill()
-    ctx.fillStyle = 'rgba(180, 160, 120, 0.65)'
-    ctx.font = '7px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('ROCK', x + tileSize / 2, y + tileSize - 5)
-  } else {
-    ctx.fillStyle = '#12141a'
-    ctx.fillRect(x, y, tileSize, tileSize)
-    ctx.fillStyle = '#1e2230'
-    ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 2)
-    ctx.strokeStyle = '#3d4560'
-    ctx.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1)
-    ctx.fillStyle = '#252b3a'
-    for (let i = 0; i < 3; i++) {
-      const bx = x + 6 + i * 12
-      ctx.fillRect(bx, y + 8, 8, tileSize - 16)
-    }
-    ctx.fillStyle = 'rgba(140, 150, 175, 0.7)'
-    ctx.font = '7px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('WALL', x + tileSize / 2, y + tileSize - 5)
-  }
-  ctx.lineWidth = 1
-}
-
 /** Path stroke on build tiles only — avoids thick bars through IN/OUT portal art. */
 function routePolylineOnBuildTiles(map: MapDef, cells: GridCell[]): { x: number; y: number }[] {
   const buildCells = cells.filter((c) => tileAt(map, c.col, c.row) === 'build')
@@ -112,55 +74,6 @@ function routePolylineOnBuildTiles(map: MapDef, cells: GridCell[]): { x: number;
     return cells.map((c) => tileCenter(map, c.col, c.row))
   }
   return []
-}
-
-function drawPortalTile(
-  ctx: CanvasRenderingContext2D,
-  map: MapDef,
-  col: number,
-  row: number,
-  kind: 'spawn' | 'exit',
-  duel = false,
-): void {
-  const { tileSize } = map
-  const x = col * tileSize
-  const y = row * tileSize
-  const isSpawn = kind === 'spawn'
-  const label = duel ? (isSpawn ? 'YOU' : 'AI') : isSpawn ? 'IN' : 'OUT'
-  const accent = isSpawn ? '#27ae60' : '#c0392b'
-  const accentDark = isSpawn ? '#1e8449' : '#922b21'
-  const base = isSpawn ? '#14241c' : '#241418'
-
-  ctx.fillStyle = base
-  ctx.fillRect(x, y, tileSize, tileSize)
-  ctx.fillStyle = isSpawn ? 'rgba(39,174,96,0.16)' : 'rgba(192,57,43,0.16)'
-  ctx.fillRect(x + 3, y + 3, tileSize - 6, tileSize - 6)
-  ctx.strokeStyle = accent
-  ctx.lineWidth = 2
-  ctx.strokeRect(x + 2, y + 2, tileSize - 4, tileSize - 4)
-  ctx.lineWidth = 1
-
-  const cx = x + tileSize / 2
-  const cy = y + tileSize * 0.38
-  ctx.fillStyle = accent
-  ctx.beginPath()
-  if (isSpawn) {
-    ctx.moveTo(cx - tileSize * 0.1, cy)
-    ctx.lineTo(cx + tileSize * 0.12, cy - tileSize * 0.12)
-    ctx.lineTo(cx + tileSize * 0.12, cy + tileSize * 0.12)
-  } else {
-    ctx.moveTo(cx + tileSize * 0.1, cy)
-    ctx.lineTo(cx - tileSize * 0.12, cy - tileSize * 0.12)
-    ctx.lineTo(cx - tileSize * 0.12, cy + tileSize * 0.12)
-  }
-  ctx.closePath()
-  ctx.fill()
-
-  ctx.fillStyle = accentDark
-  ctx.font = 'bold 9px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(label, cx, y + tileSize * 0.76)
 }
 
 export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
@@ -177,7 +90,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   drawLaserBeams(ctx, state)
   drawEnemies(ctx, state)
   drawFlags(ctx, state)
-  drawProjectiles(ctx, state)
+  drawProjectiles(ctx, state, map)
   drawParticles(ctx, state)
   drawFloatTexts(ctx, state)
   drawWaveBanner(ctx, map, state)
@@ -219,7 +132,7 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#6a738a'
-  ctx.font = '10px system-ui, sans-serif'
+  ctx.font = '10px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.fillText('NEXT', bx + 8, by + 12)
   let x = bx + 42
@@ -231,7 +144,7 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.arc(x, by + 20, 7, 0, Math.PI * 2)
     ctx.fill()
     ctx.fillStyle = '#c5cad6'
-    ctx.font = '11px system-ui, sans-serif'
+    ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(`×${n}`, x + 10, by + 24)
     x += 52
   }
@@ -261,7 +174,7 @@ function drawMatchupChips(
   const chipH = compact ? 26 : 18
   const padX = compact ? 10 : 7
   const gap = 6
-  ctx.font = compact ? 'bold 15px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 15px "IBM Plex Sans", system-ui, sans-serif' : 'bold 11px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   const y = bottom - chipH
@@ -292,7 +205,7 @@ function drawComboChip(ctx: CanvasRenderingContext2D, map: MapDef, state: GameSt
   roundRect(ctx, w / 2 - 40, 8, 80, 22, 6)
   ctx.fill()
   ctx.fillStyle = '#1a1200'
-  ctx.font = 'bold 12px system-ui, sans-serif'
+  ctx.font = 'bold 12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(`COMBO x${shown % 1 ? shown.toFixed(2) : shown}`, w / 2, 19)
@@ -413,12 +326,12 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 24px system-ui, sans-serif' : 'bold 18px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 24px "IBM Plex Sans", system-ui, sans-serif' : 'bold 18px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.fillText('Settings', bx + boxW / 2, by + (compact ? 36 : 32))
 
   const volTop = by + titleH
-  const font = compact ? '16px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  const font = compact ? '16px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
   const rows: { label: string; top: number }[] = [
     {
       label: `Volume ${Math.round(s.masterVolume * 100)}%  (− / +)`,
@@ -450,7 +363,7 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 16px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  ctx.font = compact ? 'bold 16px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textBaseline = 'middle'
   ctx.fillText(compact ? 'Close' : 'Click rows to cycle · Close', bx + boxW / 2, closeTop + footerH / 2)
   ctx.textBaseline = 'alphabetic'
@@ -518,13 +431,13 @@ function drawTutorialBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#d6e4f5'
-  ctx.font = compact ? '14px system-ui, sans-serif' : '13px system-ui, sans-serif'
+  ctx.font = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   const tipY = compact ? r.y + r.h / 2 - 8 : r.y + r.h / 2
   ctx.fillText(tip, r.x + 12, tipY, r.w - 24)
   ctx.fillStyle = '#6a738a'
-  ctx.font = compact ? '12px system-ui, sans-serif' : '11px system-ui, sans-serif'
+  ctx.font = compact ? '12px "IBM Plex Sans", system-ui, sans-serif' : '11px "IBM Plex Sans", system-ui, sans-serif'
   if (compact) {
     ctx.textAlign = 'left'
     ctx.fillText('Tap tip to dismiss', r.x + 12, r.y + r.h - 14)
@@ -549,7 +462,7 @@ function drawCombatPhaseChip(ctx: CanvasRenderingContext2D, map: MapDef, state: 
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = '#fff'
-  ctx.font = 'bold 12px system-ui, sans-serif'
+  ctx.font = 'bold 12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('DEFEND', px + pw / 2, py + ph / 2)
@@ -562,7 +475,7 @@ function drawFloatTexts(ctx: CanvasRenderingContext2D, state: GameState): void {
     ctx.save()
     ctx.globalAlpha = a
     ctx.fillStyle = f.color
-    ctx.font = `bold ${Math.round(13 * f.scale)}px system-ui, sans-serif`
+    ctx.font = `bold ${Math.round(13 * f.scale)}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.shadowColor = 'rgba(0,0,0,0.85)'
@@ -586,85 +499,93 @@ function drawWaveBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.fillStyle = 'rgba(0,0,0,0.35)'
   ctx.fillRect(0, mapH * 0.22, w, mapH * 0.18)
   ctx.fillStyle = '#e8eaef'
-  ctx.font = `bold ${Math.round(36 * scale)}px system-ui, sans-serif`
+  ctx.font = `700 ${Math.round(44 * scale)}px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.shadowColor = '#3498db'
-  ctx.shadowBlur = 12
+  ctx.shadowColor = 'rgba(0,0,0,0.7)'
+  ctx.shadowBlur = 10
   ctx.fillText(`Wave ${state.waveBannerNum}`, w / 2, mapH * 0.31)
-  ctx.fillStyle = '#5dade2'
-  ctx.font = '14px system-ui, sans-serif'
+  ctx.fillStyle = '#d9c27a'
+  ctx.font = '14px "IBM Plex Sans", system-ui, sans-serif'
   ctx.shadowBlur = 0
   ctx.fillText('Enemies incoming', w / 2, mapH * 0.36)
   ctx.restore()
 }
 
 function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
-  const { cols, rows, tileSize, tiles } = map
+  const { tileSize } = map
   const versus = isVersus(state)
-  const mid = Math.floor(cols / 2)
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const t = tiles[row * cols + col]
-      const x = col * tileSize
-      const y = row * tileSize
-      if (t === 'build') {
-        ctx.fillStyle = '#141c19'
-        ctx.fillRect(x, y, tileSize, tileSize)
-        ctx.fillStyle = '#1c2824'
-        ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
-        if (versus) {
-          ctx.fillStyle = col < mid ? 'rgba(52, 152, 219, 0.06)' : 'rgba(230, 126, 34, 0.06)'
-          ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 3)
-        }
-        ctx.strokeStyle = '#2a3832'
-        ctx.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1)
-        if ((col + row) % 2 === 0) {
-          ctx.fillStyle = 'rgba(255,255,255,0.02)'
-          ctx.fillRect(x + 4, y + 4, 2, 2)
-        }
-      } else if (t === 'blocked') {
-        drawBlockedTerrain(ctx, map, col, row, x, y, tileSize)
-      }
+  const pal = pathPalette(getSettings().pathStyle)
+
+  drawStaticTerrain(ctx, map, versus)
+  drawPathHeatmap(ctx, map, state, pal)
+
+  const ends = findSpawnExit(map)
+  if (ends && state.enemies.some((e) => e.hp > 0 && ENEMIES[e.type].traits?.flying)) {
+    // Flyers ignore towers but still path around rocks — follow the terrain-only route.
+    const air = computeRoute(map, emptyBlockSet())
+    if (air && air.path.length >= 2) {
+      drawAirCorridor(ctx, air.path, state.elapsed)
     }
   }
 
-  if (versus) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)'
-    ctx.setLineDash([4, 6])
-    ctx.beginPath()
-    ctx.moveTo(mid * tileSize + 0.5, 0)
-    ctx.lineTo(mid * tileSize + 0.5, rows * tileSize)
-    ctx.stroke()
-    ctx.setLineDash([])
-  }
-
-  drawPathHeatmap(ctx, map, state)
   const routeStroke = routePolylineOnBuildTiles(map, state.routeCells)
-  const pathStyle = getSettings().pathStyle
-  const pathColor =
-    pathStyle === 'colorblind' ? 'rgba(230, 126, 34, 0.7)' : 'rgba(52, 152, 219, 0.55)'
-  drawRoutePolyline(ctx, routeStroke, pathColor, tileSize * 0.12)
+  drawRoutePolyline(ctx, routeStroke, pal.route, tileSize * 0.12, {
+    dashed: pal.dashed,
+    elapsed: state.elapsed,
+    chevron: 'rgba(238, 244, 222, 0.7)',
+  })
 
-  const ends = findSpawnExit(map)
   if (ends) {
-    drawPortalTile(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', versus)
-    drawPortalTile(ctx, map, ends.exit.col, ends.exit.row, 'exit', versus)
+    drawPortal(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', state.elapsed, pal, versus)
+    drawPortal(ctx, map, ends.exit.col, ends.exit.row, 'exit', state.elapsed, pal, versus)
   }
 }
 
-function drawPathHeatmap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+/** Coverage-aware route tint: warm gaps where no tower reaches, faint cool wash where covered. */
+function drawPathHeatmap(
+  ctx: CanvasRenderingContext2D,
+  map: MapDef,
+  state: GameState,
+  pal: PathPalette,
+): void {
   if (!getSettings().showHeatmap) return
   const cells = state.routeCells
   if (cells.length < 2) return
   const ts = map.tileSize
-  for (let i = 0; i < cells.length; i++) {
-    const t = i / (cells.length - 1)
-    const a = 0.06 + t * 0.18
-    const c = cells[i]!
-    ctx.fillStyle = `rgba(231, 76, 60, ${a})`
-    ctx.fillRect(c.col * ts + 2, c.row * ts + 2, ts - 4, ts - 4)
+  const guns: { x: number; y: number; r2: number }[] = []
+  for (const t of state.towers) {
+    const def = TOWERS[t.type]
+    if (def.kind === 'support' || t.hp <= 0) continue
+    // Heatmap is ground-route coverage — air-only guns (Flak) do not cover it.
+    if (def.targeting === 'air') continue
+    const r = towerStats(def, t.level, t.upgradePath).range
+    guns.push({ x: t.x, y: t.y, r2: r * r })
   }
+  ctx.save()
+  for (const c of cells) {
+    if (tileAt(map, c.col, c.row) !== 'build') continue
+    const cx = c.col * ts + ts / 2
+    const cy = c.row * ts + ts / 2
+    let cover = 0
+    for (const g of guns) {
+      if ((g.x - cx) ** 2 + (g.y - cy) ** 2 <= g.r2) cover++
+    }
+    if (cover === 0) {
+      ctx.fillStyle = `rgba(${pal.heat}, 0.13)`
+      ctx.fillRect(c.col * ts + 4, c.row * ts + 4, ts - 8, ts - 8)
+      if (guns.length > 0) {
+        ctx.fillStyle = `rgba(${pal.heat}, 0.5)`
+        ctx.beginPath()
+        ctx.arc(cx, cy, 1.6, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    } else {
+      ctx.fillStyle = `rgba(132, 196, 224, ${Math.min(0.14, 0.04 + cover * 0.022)})`
+      ctx.fillRect(c.col * ts + 4, c.row * ts + 4, ts - 8, ts - 8)
+    }
+  }
+  ctx.restore()
 }
 
 function drawPlacementToast(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
@@ -678,7 +599,7 @@ function drawPlacementToast(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const text = state.placementToast
   ctx.save()
   ctx.globalAlpha = alpha
-  ctx.font = 'bold 13px system-ui, sans-serif'
+  ctx.font = 'bold 13px "IBM Plex Sans", system-ui, sans-serif'
   const tw = ctx.measureText(text).width + 28
   const th = 30
   const tx = (w - tw) / 2
@@ -705,9 +626,11 @@ function drawTileFlash(ctx: CanvasRenderingContext2D, map: MapDef, state: GameSt
   const grow = (1 - t) * ts * 0.18
   ctx.save()
   ctx.globalAlpha = Math.min(1, t * 1.4)
-  ctx.fillStyle = f.ok ? 'rgba(46, 204, 113, 0.28)' : 'rgba(231, 76, 60, 0.32)'
+  const pal = pathPalette(getSettings().pathStyle)
+  const tone = f.ok ? pal.ok : pal.bad
+  ctx.fillStyle = hexA(tone, 0.3)
   ctx.fillRect(f.col * ts, f.row * ts, ts, ts)
-  ctx.strokeStyle = f.ok ? '#2ecc71' : '#e74c3c'
+  ctx.strokeStyle = tone
   ctx.lineWidth = 3
   ctx.strokeRect(f.col * ts - grow, f.row * ts - grow, ts + grow * 2, ts + grow * 2)
   ctx.restore()
@@ -718,51 +641,87 @@ function drawPlacementGhost(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   if (state.hoverCol < 0 || state.hoverRow < 0) return
   const def = TOWERS[state.selectedTower]
   const stats = towerStats(def, 1, null)
-  const x = state.hoverCol * map.tileSize + map.tileSize / 2
-  const y = state.hoverRow * map.tileSize + map.tileSize / 2
-  const onBuild = canBuild(map, state.hoverCol, state.hoverRow, occupiedSet(state))
-  const routeOk = onBuild && canPlaceWithoutBlocking(map, state, state.hoverCol, state.hoverRow)
-  const ok = state.gold >= def.cost && routeOk
-
   const ts = map.tileSize
+  const col = state.hoverCol
+  const row = state.hoverRow
+  const x = col * ts + ts / 2
+  const y = row * ts + ts / 2
+  const pal = pathPalette(getSettings().pathStyle)
+  const unlocked = isTowerUnlocked(state.unlockedTowers, state.selectedTower)
+  const sideOk = !isVersus(state) || canBuildOnSide('player', col)
+  const onBuild = canBuild(map, col, row, occupiedSet(state))
+  const routeOk = onBuild && sideOk && canPlaceWithoutBlocking(map, state, col, row)
+  const ok = unlocked && state.gold >= def.cost && routeOk
+  const tone = ok ? pal.ok : pal.bad
+
   ctx.save()
-  ctx.fillStyle = ok ? 'rgba(46, 204, 113, 0.16)' : 'rgba(231, 76, 60, 0.14)'
-  ctx.fillRect(state.hoverCol * ts, state.hoverRow * ts, ts, ts)
-  ctx.strokeStyle = ok ? 'rgba(46, 204, 113, 0.85)' : 'rgba(231, 76, 60, 0.8)'
-  ctx.lineWidth = 2
-  ctx.strokeRect(state.hoverCol * ts + 1, state.hoverRow * ts + 1, ts - 2, ts - 2)
+  ctx.fillStyle = hexA(tone, ok ? 0.16 : 0.17)
+  ctx.fillRect(col * ts, row * ts, ts, ts)
+  if (onBuild && sideOk && !routeOk) {
+    ctx.fillStyle = hexA(pal.bad, 0.26)
+    ctx.fillRect(col * ts, row * ts, ts, ts)
+  }
+  ctx.strokeStyle = hexA(tone, 0.9)
+  ctx.lineWidth = 1.5
+  if (pal.dashed && !ok) ctx.setLineDash([5, 3])
+  ctx.strokeRect(col * ts + 1.5, row * ts + 1.5, ts - 3, ts - 3)
+  ctx.setLineDash([])
+  const k = 8
+  const x0 = col * ts + 2
+  const y0 = row * ts + 2
+  const x1 = col * ts + ts - 2
+  const y1 = row * ts + ts - 2
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  if (ok) {
+    ctx.moveTo(x0, y0 + k)
+    ctx.lineTo(x0, y0)
+    ctx.lineTo(x0 + k, y0)
+    ctx.moveTo(x1 - k, y0)
+    ctx.lineTo(x1, y0)
+    ctx.lineTo(x1, y0 + k)
+    ctx.moveTo(x0, y1 - k)
+    ctx.lineTo(x0, y1)
+    ctx.lineTo(x0 + k, y1)
+    ctx.moveTo(x1 - k, y1)
+    ctx.lineTo(x1, y1)
+    ctx.lineTo(x1, y1 - k)
+  } else {
+    ctx.moveTo(x0 + 6, y0 + 6)
+    ctx.lineTo(x1 - 6, y1 - 6)
+    ctx.moveTo(x1 - 6, y0 + 6)
+    ctx.lineTo(x0 + 6, y1 - 6)
+  }
+  ctx.stroke()
   ctx.restore()
 
-  drawTowerIcon(ctx, state.selectedTower, x, y, 28, def.color, def.accentColor, ok ? 0.85 : 0.45, {
+  drawTowerIcon(ctx, state.selectedTower, x, y, 28, def.color, def.accentColor, ok ? 0.85 : 0.42, {
     level: 1,
   })
 
-  ctx.strokeStyle = ok ? 'rgba(91, 141, 239, 0.5)' : 'rgba(231, 76, 60, 0.5)'
+  ctx.save()
+  ctx.strokeStyle = hexA(ok ? '#9bb8ff' : pal.bad, 0.5)
   ctx.lineWidth = 1
+  if (pal.dashed) ctx.setLineDash([6, 4])
   ctx.beginPath()
   ctx.arc(x, y, stats.range, 0, Math.PI * 2)
   ctx.stroke()
+  ctx.restore()
 
-  if (onBuild && !routeOk) {
-    ctx.fillStyle = 'rgba(231, 76, 60, 0.35)'
-    ctx.fillRect(
-      state.hoverCol * map.tileSize,
-      state.hoverRow * map.tileSize,
-      map.tileSize,
-      map.tileSize,
-    )
-  }
-
-  if (routeOk) {
-    const preview = computeRoute(
-      map,
-      towerBlockSetWithExtra(state, { col: state.hoverCol, row: state.hoverRow }),
-    )
+  if (ok) {
+    const preview = computeRoute(map, towerBlockSetWithExtra(state, { col, row }))
     if (preview) {
       const previewStroke = routePolylineOnBuildTiles(map, preview.cells)
-      drawRoutePolyline(ctx, previewStroke, 'rgba(46, 204, 113, 0.55)', map.tileSize * 0.1)
+      drawRoutePolyline(ctx, previewStroke, pal.preview, ts * 0.1, { dashed: pal.dashed })
     }
   }
+}
+
+interface RouteStrokeOpts {
+  dashed?: boolean
+  /** When set, chevrons march along the path (state.elapsed). */
+  elapsed?: number
+  chevron?: string
 }
 
 /** Orthogonal maze path stroke — matches grid waypoints enemies follow. */
@@ -771,27 +730,30 @@ function drawRoutePolyline(
   path: { x: number; y: number }[],
   color: string,
   width: number,
+  opts: RouteStrokeOpts = {},
 ): void {
   if (path.length < 2) return
+  ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.beginPath()
-  ctx.moveTo(path[0].x, path[0].y)
-  for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y)
+  ctx.moveTo(path[0]!.x, path[0]!.y)
+  for (let i = 1; i < path.length; i++) ctx.lineTo(path[i]!.x, path[i]!.y)
 
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)'
-  ctx.lineWidth = width + 5
+  ctx.strokeStyle = 'rgba(0,0,0,0.38)'
+  ctx.lineWidth = width + 4
   ctx.stroke()
 
   ctx.strokeStyle = color
   ctx.lineWidth = width
-  ctx.stroke()
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)'
-  ctx.lineWidth = Math.max(1, width * 0.35)
-  ctx.setLineDash([width * 0.8, width * 1.2])
+  if (opts.dashed) ctx.setLineDash([width * 2.2, width * 1.4])
   ctx.stroke()
   ctx.setLineDash([])
+  ctx.restore()
+
+  if (opts.elapsed != null) {
+    drawRouteChevrons(ctx, path, opts.elapsed, Math.max(3.4, width * 0.78), opts.chevron ?? 'rgba(255,255,255,0.6)')
+  }
 }
 
 function drawSupportAuras(ctx: CanvasRenderingContext2D, state: GameState): void {
@@ -884,7 +846,7 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
       ctx.fillStyle = '#0d0f14'
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'
       ctx.lineWidth = 1
-      ctx.font = 'bold 9px system-ui, sans-serif'
+      ctx.font = 'bold 9px "IBM Plex Sans", system-ui, sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       const ly = tower.y + size * 0.42
@@ -917,21 +879,67 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
   }
 }
 
+const enemyAim = new WeakMap<object, number>()
+
+/** Heading from the same waypoint the pathing step is walking toward, eased frame-to-frame. */
+function enemyAimAngle(e: GameState['enemies'][number]): number {
+  const path = e.waypoints
+  let target: { x: number; y: number } | null = null
+  if (path.length > 0) {
+    const at = path[Math.min(e.pathIndex, path.length - 1)]!
+    const onCorner = Math.abs(e.x - at.x) < 0.5 && Math.abs(e.y - at.y) < 0.5
+    const start = onCorner ? e.pathIndex + 1 : e.pathIndex
+    for (let i = start; i < Math.min(path.length, start + 3); i++) {
+      const w = path[i]!
+      if (Math.hypot(w.x - e.x, w.y - e.y) > 1.5) {
+        target = w
+        break
+      }
+    }
+  }
+  const prev = enemyAim.get(e)
+  if (!target) return prev ?? 0
+  const goal = Math.atan2(target.y - e.y, target.x - e.x)
+  if (prev == null) {
+    enemyAim.set(e, goal)
+    return goal
+  }
+  let d = goal - prev
+  while (d > Math.PI) d -= Math.PI * 2
+  while (d < -Math.PI) d += Math.PI * 2
+  const next = prev + d * 0.3
+  enemyAim.set(e, next)
+  return next
+}
+
+function hpBarColor(frac: number): string {
+  if (frac > 0.6) return '#79c85a'
+  if (frac > 0.3) return '#e0b13c'
+  return '#d9573f'
+}
+
 function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const versus = isVersus(state)
   for (const e of state.enemies) {
     if (e.hp <= 0) continue
     const def = ENEMIES[e.type]
+    const flying = !!def.traits?.flying
     const flash = e.hitFlash > 0
     const slowed = state.elapsed < e.slowUntil && e.slowFactor < 0.95
     const poisoned = e.poisonUntil > state.elapsed && e.poisonDps > 0
     const burning = e.burnUntil > state.elapsed && e.burnDps > 0
-    const tint =
-      isVersus(state) ? (e.owner === 'player' ? '#5dade2' : '#e67e22') : def.color
-    drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, tint, flash, e.armor, e.maxArmor, {
+    const aim = enemyAimAngle(e)
+    const sideColor = e.owner === 'player' ? '#5dade2' : '#e67e22'
+    const lift = flying ? e.radius * 0.85 : 0
+    drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, def.color, flash, e.armor, e.maxArmor, {
       slowed,
       poisoned,
       burning,
-      flying: !!def.traits?.flying,
+      flying,
+      aim,
+      time: state.elapsed + e.id * 0.37,
+      bossPhase: e.bossPhase,
+      pennant: versus ? sideColor : undefined,
     })
     if (state.elapsed < e.shieldUntil) {
       const left = e.shieldUntil - state.elapsed
@@ -942,34 +950,39 @@ function drawEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
       ctx.fillStyle = 'rgba(133, 193, 233, 0.16)'
       ctx.lineWidth = 3
       ctx.beginPath()
-      ctx.arc(e.x, e.y, e.radius + 7, 0, Math.PI * 2)
+      ctx.arc(e.x, e.y - lift, e.radius + 7, 0, Math.PI * 2)
       ctx.fill()
       ctx.stroke()
       ctx.restore()
     }
     if (e.carryingFlag) {
-      drawCarriedFlagBanner(ctx, e.x, e.y - e.radius - 10, e.owner === 'player' ? '#e67e22' : '#5dade2')
+      drawCarriedFlagBanner(ctx, e.x, e.y - lift - e.radius - 10, e.owner === 'player' ? '#e67e22' : '#5dade2')
     }
 
-    const barW = e.radius * 2.6
-    const barH = 4
-    const bx = e.x - barW / 2
-    const by = e.y - e.radius - (def.isBoss ? 16 : 12) - (def.traits?.flying ? 4 : 0)
     const hpFrac = Math.max(0, e.hp / e.maxHp)
-    drawHealthBar(ctx, bx, by, barW, barH, hpFrac, '#2ecc71', '#1a1a1a')
+    const damaged = hpFrac < 0.999
+    const armorDamaged = e.maxArmor > 0 && e.armor < e.maxArmor
+    const showBars = !!def.isBoss || damaged || armorDamaged || poisoned || burning
+    if (!showBars) continue
+
+    const barW = e.radius * 2.6
+    const barH = def.isBoss ? 5 : 4
+    const bx = e.x - barW / 2
+    const by = e.y - lift - e.radius - (def.isBoss ? 16 : 12) - (versus ? 6 : 0) - (flying ? 2 : 0)
+    drawHealthBar(ctx, bx, by, barW, barH, hpFrac, hpBarColor(hpFrac), '#14170f')
 
     if (e.maxArmor > 0) {
-      drawHealthBar(ctx, bx, by - 6, barW, 3, Math.max(0, e.armor / e.maxArmor), '#5dade2', '#1a2530')
+      drawHealthBar(ctx, bx, by - 6, barW, 3, Math.max(0, e.armor / e.maxArmor), '#7fb8dd', '#16212a')
     }
     let statusY = by - (e.maxArmor > 0 ? 11 : 6)
     if (poisoned) {
       const pFrac = Math.min(1, (e.poisonUntil - state.elapsed) / 3)
-      drawHealthBar(ctx, bx, statusY, barW, 2, pFrac, '#9b59b6', '#2a1a30')
+      drawHealthBar(ctx, bx, statusY, barW, 2, pFrac, '#8fc24a', '#1c2a12')
       statusY -= 5
     }
     if (burning) {
       const bFrac = Math.min(1, (e.burnUntil - state.elapsed) / 3)
-      drawHealthBar(ctx, bx, statusY, barW, 2, bFrac, '#e74c3c', '#2a1510')
+      drawHealthBar(ctx, bx, statusY, barW, 2, bFrac, '#e5683a', '#2a1510')
     }
   }
 }
@@ -1045,12 +1058,114 @@ function towerAimAngle(
   return Math.atan2(targetY - tower.y, targetX - tower.x)
 }
 
-function drawProjectiles(ctx: CanvasRenderingContext2D, state: GameState): void {
+interface SplashSeen {
+  x: number
+  y: number
+  r: number
+  color: string
+}
+
+interface SplashRingFx extends SplashSeen {
+  t0: number
+}
+
+const SPLASH_RING_SECONDS = 0.38
+const splashSeen = new Map<number, SplashSeen>()
+let splashRings: SplashRingFx[] = []
+let splashClock = 0
+
+/** Trail length (px) behind a projectile, by weapon feel. */
+function trailLength(type: GameState['projectiles'][number]['sourceTower'], speed: number): number {
+  const base = Math.min(24, Math.max(6, speed * 0.045))
+  switch (type) {
+    case 'flame':
+      return base * 0.6
+    case 'sniper':
+      return base * 1.5
+    case 'laser':
+      return 0
+    default:
+      return base
+  }
+}
+
+/**
+ * Splash detonations are inferred from splash projectiles vanishing inside the map, so the
+ * ring needs no extra simulation state.
+ */
+function trackSplashRings(state: GameState, w: number, h: number): void {
+  if (state.elapsed < splashClock - 0.5) {
+    splashSeen.clear()
+    splashRings = []
+  }
+  splashClock = state.elapsed
+  const live = new Set<number>()
+  for (const p of state.projectiles) {
+    if (!p.alive || p.splashRadius <= 0) continue
+    live.add(p.id)
+    splashSeen.set(p.id, { x: p.x, y: p.y, r: p.splashRadius, color: p.color })
+  }
+  for (const [id, seen] of splashSeen) {
+    if (live.has(id)) continue
+    splashSeen.delete(id)
+    // Cancelled shots (sell/undo) must not spawn a phantom detonation ring.
+    if (takeSuppressedSplash(id) || seen.r <= 0) continue
+    if (seen.x < 0 || seen.y < 0 || seen.x > w || seen.y > h) continue
+    splashRings.push({ ...seen, t0: state.elapsed })
+  }
+  if (splashRings.length > 24) splashRings.splice(0, splashRings.length - 24)
+}
+
+function drawSplashRings(ctx: CanvasRenderingContext2D, state: GameState): void {
+  if (!splashRings.length) return
+  splashRings = splashRings.filter((r) => state.elapsed - r.t0 < SPLASH_RING_SECONDS)
+  for (const r of splashRings) {
+    const t = (state.elapsed - r.t0) / SPLASH_RING_SECONDS
+    const ease = 1 - (1 - t) * (1 - t)
+    ctx.save()
+    ctx.globalAlpha = Math.max(0, 0.9 * (1 - t))
+    drawSplashRing(ctx, r.x, r.y, r.r * (0.3 + 0.7 * ease), r.color)
+    ctx.restore()
+  }
+}
+
+function drawProjectiles(ctx: CanvasRenderingContext2D, state: GameState, map: MapDef): void {
+  ctx.save()
+  ctx.lineCap = 'round'
+  for (const p of state.projectiles) {
+    if (!p.alive) continue
+    const speed = Math.hypot(p.vx, p.vy)
+    const len = trailLength(p.sourceTower, speed)
+    if (len > 0 && speed > 1) {
+      const ux = p.vx / speed
+      const uy = p.vy / speed
+      const heavy = p.sourceTower === 'splash' || p.sourceTower === 'bomb'
+      ctx.strokeStyle = heavy ? 'rgba(170, 160, 140, 0.35)' : p.color
+      ctx.globalAlpha = heavy ? 1 : 0.28
+      ctx.lineWidth = heavy ? 4 : 3
+      ctx.beginPath()
+      ctx.moveTo(p.x - ux * len * 1.7, p.y - uy * len * 1.7)
+      ctx.lineTo(p.x, p.y)
+      ctx.stroke()
+      ctx.globalAlpha = heavy ? 0.5 : 0.7
+      ctx.strokeStyle = heavy ? '#f0d9a8' : '#ffffff'
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.moveTo(p.x - ux * len, p.y - uy * len)
+      ctx.lineTo(p.x, p.y)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
   for (const p of state.projectiles) {
     if (!p.alive) continue
     const accent = TOWERS[p.sourceTower]?.accentColor ?? 'rgba(255,255,255,0.5)'
     drawProjectileShape(ctx, p.sourceTower, p.x, p.y, p.vx, p.vy, p.color, accent)
   }
+  const w = map.cols * map.tileSize
+  const h = map.rows * map.tileSize
+  trackSplashRings(state, w, h)
+  drawSplashRings(ctx, state)
 }
 
 function drawParticles(ctx: CanvasRenderingContext2D, state: GameState): void {
@@ -1078,11 +1193,11 @@ const DIFF_CHIP_H_COMPACT = 52
 const DIFF_CHIP_W_COMPACT = 112
 
 const MODE_ACCENTS: Record<string, string> = {
-  classic: '#5b8def',
-  survival: '#1abc9c',
-  bossRush: '#e67e22',
-  duel: '#9b59b6',
-  ctf: '#27ae60',
+  classic: '#6fa8d6',
+  survival: '#6cc3a0',
+  bossRush: '#d9803a',
+  duel: '#c9a24a',
+  ctf: '#7cc26a',
 }
 
 function drawCarriedFlagBanner(
@@ -1142,18 +1257,65 @@ function drawFlagStand(ctx: CanvasRenderingContext2D, flag: FlagState): void {
 }
 
 function drawMenuBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const g = ctx.createRadialGradient(width / 2, height * 0.35, 40, width / 2, height * 0.4, width * 0.75)
-  g.addColorStop(0, '#161c28')
-  g.addColorStop(1, '#0a0c10')
+  const g = ctx.createRadialGradient(width / 2, height * 0.3, 40, width / 2, height * 0.45, Math.max(width, height) * 0.8)
+  g.addColorStop(0, '#1d241a')
+  g.addColorStop(0.6, '#10150f')
+  g.addColorStop(1, '#080a07')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, width, height)
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)'
-  for (let i = 0; i < width; i += 48) {
-    ctx.beginPath()
-    ctx.moveTo(i, 0)
-    ctx.lineTo(i, height)
-    ctx.stroke()
+  ctx.strokeStyle = 'rgba(214, 226, 170, 0.045)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  for (let i = 0; i <= width; i += 42) {
+    ctx.moveTo(i + 0.5, 0)
+    ctx.lineTo(i + 0.5, height)
   }
+  for (let j = 0; j <= height; j += 42) {
+    ctx.moveTo(0, j + 0.5)
+    ctx.lineTo(width, j + 0.5)
+  }
+  ctx.stroke()
+  const v = ctx.createLinearGradient(0, 0, 0, height)
+  v.addColorStop(0, 'rgba(0,0,0,0.25)')
+  v.addColorStop(0.2, 'rgba(0,0,0,0)')
+  v.addColorStop(0.8, 'rgba(0,0,0,0)')
+  v.addColorStop(1, 'rgba(0,0,0,0.35)')
+  ctx.fillStyle = v
+  ctx.fillRect(0, 0, width, height)
+}
+
+/** Raised panel: vertical gradient, top highlight, inner bevel and an accent edge. */
+function drawPanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  accent: string,
+  hot: boolean,
+): void {
+  const g = ctx.createLinearGradient(0, y, 0, y + h)
+  g.addColorStop(0, hot ? 'rgba(44, 54, 40, 0.98)' : 'rgba(30, 37, 28, 0.97)')
+  g.addColorStop(1, hot ? 'rgba(26, 32, 24, 0.98)' : 'rgba(17, 21, 16, 0.97)')
+  ctx.fillStyle = g
+  ctx.strokeStyle = hot ? accent : 'rgba(150, 164, 120, 0.28)'
+  ctx.lineWidth = hot ? 2 : 1
+  roundRect(ctx, x, y, w, h, r)
+  ctx.fill()
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(255, 255, 240, 0.07)'
+  ctx.lineWidth = 1
+  roundRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, Math.max(2, r - 1.5))
+  ctx.stroke()
+  ctx.save()
+  ctx.beginPath()
+  roundRect(ctx, x, y, w, h, r)
+  ctx.clip()
+  ctx.fillStyle = accent
+  ctx.globalAlpha = hot ? 0.95 : 0.7
+  ctx.fillRect(x, y, w, 3)
+  ctx.restore()
 }
 
 export function drawMapSchematic(
@@ -1221,9 +1383,10 @@ interface MenuCardMetrics {
 }
 
 function menuCardMetrics(cardW: number, cardH: number, compact: boolean, hasMap: boolean): MenuCardMetrics {
-  const showSchematic = hasMap && (!compact ? cardW > 140 : cardW >= 280)
-  const schemW = showSchematic ? Math.min(84, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
-  const schemH = Math.min(56, cardH - 28)
+  const showSchematic = hasMap && (!compact ? cardW > 140 : cardW >= 176)
+  const schemCap = compact ? 64 : 84
+  const schemW = showSchematic ? Math.min(schemCap, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
+  const schemH = compact ? Math.min(34, cardH - 28) : Math.min(56, cardH - 28)
   const padX = cardW < 170 ? 12 : 16
   const textMaxW = showSchematic ? cardW - schemW - padX - 16 : cardW - padX * 2
   return { showSchematic, schemW, schemH, padX, textMaxW }
@@ -1269,14 +1432,14 @@ export function drawMenu(
   drawMenuBackdrop(ctx, width, height)
   const compact = isCompactLayout()
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#5dade2'
-  ctx.font = compact ? 'bold 12px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif'
-  ctx.fillText('MAZE TOWER DEFENSE', width / 2, compact ? 32 : 42)
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 34px system-ui, sans-serif' : 'bold 40px system-ui, sans-serif'
-  ctx.fillText('Lane Defense', width / 2, compact ? 68 : 82)
+  ctx.fillStyle = '#c9b66a'
+  ctx.font = compact ? '600 13px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif' : '600 12px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillText('M A Z E   T O W E R   D E F E N S E', width / 2, compact ? 32 : 42)
+  ctx.fillStyle = '#eef0e0'
+  ctx.font = compact ? '700 44px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif' : '700 54px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillText('Lane Defense', width / 2, compact ? 72 : 88)
 
-  ctx.font = compact ? '14px system-ui, sans-serif' : '15px system-ui, sans-serif'
+  ctx.font = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '15px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillStyle = '#8b93a8'
   ctx.fillText(
     compact ? 'Pick difficulty, then a mode' : 'Choose difficulty, then a mode — build the maze, bend the route',
@@ -1295,14 +1458,9 @@ export function drawMenu(
     const hot = hover === i
     const { x, y } = cards.cardAt(i)
     const { cardW, cardH } = cards
-    ctx.fillStyle = hot ? 'rgba(30, 38, 56, 0.98)' : 'rgba(18, 22, 34, 0.96)'
-    ctx.strokeStyle = hot ? accent : '#333a4d'
-    ctx.lineWidth = hot ? 2 : 1
-    roundRect(ctx, x, y, cardW, cardH, 12)
-    ctx.fill()
-    ctx.stroke()
+    drawPanel(ctx, x, y, cardW, cardH, 12, accent, hot)
     if (hot) {
-      ctx.fillStyle = accent + '18'
+      ctx.fillStyle = accent + '14'
       roundRect(ctx, x + 1, y + 1, cardW - 2, cardH - 2, 11)
       ctx.fill()
     }
@@ -1312,7 +1470,7 @@ export function drawMenu(
     }
     ctx.fillStyle = accent
     const titlePx = compact ? (cardH < 110 ? 15 : 17) : cardW < 170 ? 15 : 20
-    ctx.font = `bold ${titlePx}px system-ui, sans-serif`
+    ctx.font = `700 ${titlePx + 3}px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif`
     ctx.textAlign = 'left'
     ctx.fillText(mode.name, x + padX, y + (compact ? 26 : 32), textMaxW)
     const pill = isClassic ? classicMapPillRect(width) : null
@@ -1324,7 +1482,7 @@ export function drawMenu(
       ctx.fill()
       ctx.stroke()
       ctx.fillStyle = '#c8d4f0'
-      ctx.font = 'bold 10px system-ui, sans-serif'
+      ctx.font = 'bold 10px "IBM Plex Sans", system-ui, sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(`‹ ${map?.name ?? ''} ›`, pill.x + pill.w / 2, pill.y + pill.h / 2 + 0.5, pill.w - 8)
@@ -1332,26 +1490,26 @@ export function drawMenu(
       ctx.textBaseline = 'alphabetic'
     } else {
       ctx.fillStyle = '#6a738a'
-      ctx.font = '10px system-ui, sans-serif'
+      ctx.font = '10px "IBM Plex Sans", system-ui, sans-serif'
       ctx.fillText(map?.name ?? '', x + padX, y + (compact ? 42 : 48), textMaxW)
     }
     ctx.fillStyle = '#9aa3b5'
-    ctx.font = compact ? '11px system-ui, sans-serif' : '12px system-ui, sans-serif'
-    const descMax = showSchematic ? Math.max(60, cardW - schemW - padX - 16) : cardW - padX * 2
-    const descLimit = compact ? (cardH < 110 ? 34 : 52) : cardW < 170 ? 28 : 42
+    ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
+    const descMax = textMaxW
+    const descLimit = compact ? (cardH < 110 ? 34 : 52) : cardW < 170 ? 56 : 80
     const desc =
       mode.description.length > descLimit
         ? `${mode.description.slice(0, descLimit - 2)}…`
         : mode.description
     wrapText(ctx, desc, x + padX, y + (compact ? 58 : 72), descMax, compact ? 13 : 14)
     ctx.fillStyle = '#5a6278'
-    ctx.font = '11px system-ui, sans-serif'
+    ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     const hint = compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`
     ctx.fillText(hint, x + padX, y + cardH - 12)
     const best = meta?.bests[modeId] ?? 0
     if (best > 0) {
       const label = `Best ${best}`
-      ctx.font = 'bold 11px system-ui, sans-serif'
+      ctx.font = 'bold 11px "IBM Plex Sans", system-ui, sans-serif'
       const sameLine = ctx.measureText(hint).width + ctx.measureText(label).width + 12 <= cardW - padX * 2
       ctx.fillStyle = '#c9a227'
       ctx.textAlign = 'right'
@@ -1374,19 +1532,19 @@ export function drawMenu(
     const def = DIFFICULTIES[id]
     const selected = difficulty === id
     const hot = hoverDiff === i
-    ctx.fillStyle = selected ? 'rgba(40, 55, 78, 0.98)' : hot ? 'rgba(28, 34, 48, 0.95)' : 'rgba(16, 20, 30, 0.92)'
-    ctx.strokeStyle = selected ? '#5dade2' : '#333a4d'
+    ctx.fillStyle = selected ? 'rgba(52, 62, 40, 0.98)' : hot ? 'rgba(34, 41, 30, 0.95)' : 'rgba(17, 21, 16, 0.92)'
+    ctx.strokeStyle = selected ? '#c9b66a' : 'rgba(150, 164, 120, 0.28)'
     ctx.lineWidth = selected ? 2 : 1
     roundRect(ctx, dx, diffY, chipW, chipH, 8)
     ctx.fill()
     ctx.stroke()
     ctx.fillStyle = selected ? '#e8eaef' : '#9aa3b5'
-    ctx.font = 'bold 13px system-ui, sans-serif'
+    ctx.font = 'bold 13px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(def.name, dx + chipW / 2, diffY + (compact ? 16 : 13))
     ctx.fillStyle = '#6a738a'
-    ctx.font = compact ? '11px system-ui, sans-serif' : '10px system-ui, sans-serif'
+    ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '10px "IBM Plex Sans", system-ui, sans-serif'
     const blurb = def.blurb.split('·')[0]!.trim()
     const short = compact && blurb.length > 18 ? `${blurb.slice(0, 16)}…` : blurb
     ctx.fillText(short, dx + chipW / 2, diffY + (compact ? 34 : 26))
@@ -1400,7 +1558,7 @@ export function drawMenu(
   // Compact menus give the footer's space to the achievement strip.
   if (!compact) {
     ctx.fillStyle = '#5a6278'
-    ctx.font = '12px system-ui, sans-serif'
+    ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText(
       `E/N/H difficulty · 1–${n} modes · [ ] Classic map · A achievements · U upgrade · M mute · Esc pause`,
@@ -1446,8 +1604,8 @@ function drawAchievementStrip(
   const r = menuAchievementStripRect(width)
   if (!stripVisible(r, height)) return
   const compact = isCompactLayout()
-  ctx.fillStyle = hot ? 'rgba(34, 40, 58, 0.98)' : 'rgba(16, 20, 30, 0.92)'
-  ctx.strokeStyle = hot ? '#f1c40f' : '#333a4d'
+  ctx.fillStyle = hot ? 'rgba(44, 50, 34, 0.98)' : 'rgba(17, 21, 16, 0.92)'
+  ctx.strokeStyle = hot ? '#f1c40f' : 'rgba(150, 164, 120, 0.28)'
   ctx.lineWidth = hot ? 2 : 1
   roundRect(ctx, r.x, r.y, r.w, r.h, 10)
   ctx.fill()
@@ -1457,11 +1615,11 @@ function drawAchievementStrip(
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.fillStyle = '#f1c40f'
-  ctx.font = 'bold 12px system-ui, sans-serif'
+  ctx.font = 'bold 12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(`★ Achievements ${count}/${ACHIEVEMENTS.length}`, r.x + 12, r.y + 15)
   ctx.textAlign = 'right'
   ctx.fillStyle = hot ? '#e8eaef' : '#8b93a8'
-  ctx.font = '12px system-ui, sans-serif'
+  ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(compact ? 'View ›' : 'View all (A) ›', r.x + r.w - 12, r.y + 15)
 
   const pipGap = Math.min(14, (r.w - 24) / ACHIEVEMENTS.length)
@@ -1515,7 +1673,7 @@ function drawAchievementGallery(
   const px = (width - pw) / 2
   const py = Math.max(12, (height - ph) / 2)
 
-  ctx.fillStyle = 'rgba(16, 20, 30, 0.98)'
+  ctx.fillStyle = 'rgba(20, 25, 17, 0.98)'
   ctx.strokeStyle = '#f1c40f88'
   ctx.lineWidth = 2
   roundRect(ctx, px, py, pw, ph, 14)
@@ -1526,11 +1684,11 @@ function drawAchievementGallery(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 20px system-ui, sans-serif'
+  ctx.font = 'bold 20px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText('Achievements', px + 18, py + 34)
   ctx.textAlign = 'right'
   ctx.fillStyle = '#f1c40f'
-  ctx.font = 'bold 14px system-ui, sans-serif'
+  ctx.font = 'bold 14px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(`${count}/${ACHIEVEMENTS.length} unlocked`, px + pw - 18, py + 34)
 
   const gridX = px + 14
@@ -1556,7 +1714,7 @@ function drawAchievementGallery(
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = on ? '#1a1406' : '#5a6278'
-    ctx.font = `bold ${Math.round(badgeR * 1.1)}px system-ui, sans-serif`
+    ctx.font = `bold ${Math.round(badgeR * 1.1)}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(on ? '★' : '?', cx + badgeR + 4, mid + 1)
 
     const tx = cx + badgeR * 2 + 14
@@ -1564,18 +1722,18 @@ function drawAchievementGallery(
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
     ctx.fillStyle = on ? '#e8eaef' : '#7a8296'
-    ctx.font = `bold ${tight ? 12 : 13}px system-ui, sans-serif`
+    ctx.font = `bold ${tight ? 12 : 13}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(ellipsize(ctx, a.name, textW), tx, mid - (tight ? 1 : 2))
     const progress = on ? null : achievementProgress(a.id)
     const desc = progress ? `${a.description} (${progress})` : a.description
     ctx.fillStyle = on ? '#9aa3b5' : '#565e72'
-    ctx.font = `${tight ? 10 : 11}px system-ui, sans-serif`
+    ctx.font = `${tight ? 10 : 11}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(ellipsize(ctx, desc, textW), tx, mid + (tight ? 11 : 14))
   })
 
   ctx.textAlign = 'center'
   ctx.fillStyle = '#5a6278'
-  ctx.font = '12px system-ui, sans-serif'
+  ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(compact ? 'Tap anywhere to close' : 'Click, Esc or A to close', width / 2, py + ph - 12)
 }
 
@@ -1647,31 +1805,41 @@ export function drawResults(
   const accent = opts.won ? '#2ecc71' : '#e74c3c'
   const boxW = Math.min(400, width - 24)
   const boxH = 320
-  ctx.fillStyle = accent + '33'
-  roundRect(ctx, (width - boxW) / 2, 48, boxW, boxH, 16)
+  const boxX = (width - boxW) / 2
+  drawPanel(ctx, boxX, 48, boxW, boxH, 16, accent, true)
+  const glow = ctx.createRadialGradient(width / 2, 48, 10, width / 2, 48, boxW * 0.7)
+  glow.addColorStop(0, accent + '30')
+  glow.addColorStop(1, accent + '00')
+  ctx.fillStyle = glow
+  roundRect(ctx, boxX + 1, 49, boxW - 2, boxH - 2, 15)
   ctx.fill()
-  ctx.strokeStyle = accent + '88'
-  ctx.lineWidth = 2
+  ctx.strokeStyle = 'rgba(214, 226, 170, 0.14)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(boxX + 28, 136)
+  ctx.lineTo(boxX + boxW - 28, 136)
+  ctx.moveTo(boxX + 28, 262)
+  ctx.lineTo(boxX + boxW - 28, 262)
   ctx.stroke()
 
   ctx.fillStyle = accent
-  ctx.font = 'bold 42px system-ui, sans-serif'
+  ctx.font = '700 56px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(opts.won ? 'Victory' : 'Defeat', width / 2, 100)
+  ctx.fillText(opts.won ? 'VICTORY' : 'DEFEAT', width / 2, 104)
 
   ctx.fillStyle = '#8b93a8'
-  ctx.font = '13px system-ui, sans-serif'
+  ctx.font = '13px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(opts.modeName.toUpperCase(), width / 2, 126)
 
   ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 28px system-ui, sans-serif'
-  ctx.fillText(String(opts.score), width / 2, 180)
+  ctx.font = '700 42px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillText(String(opts.score), width / 2, 194)
   ctx.fillStyle = '#9aa3b5'
-  ctx.font = '12px system-ui, sans-serif'
-  ctx.fillText('SCORE', width / 2, 160)
+  ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillText('SCORE', width / 2, 156)
 
   ctx.fillStyle = '#c5cad6'
-  ctx.font = '18px system-ui, sans-serif'
+  ctx.font = '18px "IBM Plex Sans", system-ui, sans-serif'
   const tally = opts.captures ? ` ${opts.captures.player}–${opts.captures.ai}` : ''
   const waveLine =
     opts.modeName.toLowerCase().includes('capture')
@@ -1683,22 +1851,22 @@ export function drawResults(
 
   if (opts.isNewHigh) {
     ctx.fillStyle = '#f1c40f'
-    ctx.font = 'bold 16px system-ui, sans-serif'
+    ctx.font = 'bold 16px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(`★ New record: ${opts.highScore}`, width / 2, 250)
   } else {
     ctx.fillStyle = '#6a738a'
-    ctx.font = '15px system-ui, sans-serif'
+    ctx.font = '15px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(`Personal best: ${opts.highScore}`, width / 2, 250)
   }
 
   const unlocked = opts.unlockedCount ?? 0
   const total = opts.totalAchievements ?? 0
   ctx.fillStyle = '#8b93a8'
-  ctx.font = '12px system-ui, sans-serif'
+  ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(`Achievements ${unlocked}/${total}`, width / 2, 278)
   if (opts.newAchievements && opts.newAchievements.length) {
     ctx.fillStyle = '#f1c40f'
-    ctx.font = 'bold 13px system-ui, sans-serif'
+    ctx.font = 'bold 13px "IBM Plex Sans", system-ui, sans-serif'
     wrapText(ctx, `Unlocked: ${opts.newAchievements.join(' · ')}`, width / 2, 300, boxW - 24, 18)
   }
 
@@ -1706,7 +1874,7 @@ export function drawResults(
   const b = resultsButtonLayout(width, height)
   const buttons: [number, string, string, string][] = [
     [b.replayX, compact ? 'Replay' : 'Replay (R)', '#1f3a2c', '#2ecc71'],
-    [b.menuX, compact ? 'Menu' : 'Menu (Esc)', '#1a2438', '#5b8def'],
+    [b.menuX, compact ? 'Menu' : 'Menu (Esc)', '#262b1e', '#c9b66a'],
   ]
   for (const [bx, label, fill, stroke] of buttons) {
     ctx.fillStyle = fill
@@ -1716,7 +1884,7 @@ export function drawResults(
     ctx.fill()
     ctx.stroke()
     ctx.fillStyle = '#e8eaef'
-    ctx.font = compact ? '600 17px system-ui, sans-serif' : '600 15px system-ui, sans-serif'
+    ctx.font = compact ? '600 17px "IBM Plex Sans", system-ui, sans-serif' : '600 15px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(label, bx + b.btnW / 2, b.y + b.btnH / 2, b.btnW - 12)

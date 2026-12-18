@@ -206,8 +206,12 @@ function dispatchDuelSingle(
 
   const want = DUEL_MIX[mem.mixIndex % DUEL_MIX.length]!
   if (!affordable.includes(want)) {
-    // Hold gold for the next composition slot instead of dumping it on fillers.
-    return gold < 160
+    // Skip unaffordable mix slots so gold can flow into towers / the next unit.
+    if (gold >= 160) {
+      mem.mixIndex += 1
+      return false
+    }
+    return true
   }
   mem.mixIndex += 1
   return tryDispatchTroop(state, map, 'ai', want)
@@ -319,6 +323,12 @@ function dispatchCtf(
     if (can(want)) {
       mem.mixIndex += 1
       return tryDispatchTroop(state, map, 'ai', want)
+    }
+    // Advance past tanks the AI cannot afford yet; prefer a flyer when the maze is long.
+    mem.mixIndex += 1
+    const mazeExtra = state.routeTileCount - state.baselineRouteTiles
+    if (mazeExtra >= 8 && can('flyer')) {
+      return tryDispatchTroop(state, map, 'ai', 'flyer')
     }
     if (gold < 160) return true
   }

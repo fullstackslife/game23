@@ -3,6 +3,9 @@ export class Input {
   mouse = { x: 0, y: 0, down: false, button: 0 }
   private canvas: HTMLCanvasElement
   private activePointerId: number | null = null
+  /** Logical (draw-space) size; the backing buffer may be larger on HiDPI screens. */
+  private logicalW = 0
+  private logicalH = 0
   private listeners: {
     keydown: (e: KeyboardEvent) => void
     keyup: (e: KeyboardEvent) => void
@@ -87,6 +90,11 @@ export class Input {
     )
   }
 
+  setLogicalSize(width: number, height: number): void {
+    this.logicalW = width
+    this.logicalH = height
+  }
+
   private releasePointer(pointerId: number): void {
     this.activePointerId = null
     try {
@@ -100,8 +108,8 @@ export class Input {
 
   private toLocal(e: PointerEvent) {
     const rect = this.canvas.getBoundingClientRect()
-    const scaleX = this.canvas.width / rect.width
-    const scaleY = this.canvas.height / rect.height
+    const scaleX = (this.logicalW || this.canvas.width) / rect.width
+    const scaleY = (this.logicalH || this.canvas.height) / rect.height
     return {
       x: (e.clientX - rect.left) * scaleX,
       y: (e.clientY - rect.top) * scaleY,

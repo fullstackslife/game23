@@ -50,6 +50,7 @@ export function createTower(
     hp,
     maxHp: hp,
     owner,
+    engaged: false,
   }
 }
 
@@ -71,7 +72,12 @@ export function createEnemy(
     speedMul: diff.speedMul * (ctf ? CTF_TROOP_SPEED_MUL : 1),
   })
   const path = state.routePath
-  const armor = def.traits?.armor ?? 0
+  // Armor scales with wave so late Armored/Tank stay relevant vs flat mitigation.
+  const baseArmor = def.traits?.armor ?? 0
+  const armor =
+    baseArmor > 0
+      ? Math.round(baseArmor * (1 + Math.max(0, wave - 1) * 0.12))
+      : 0
   // PvE waves default to AI-owned attackers. Versus modes pass an explicit spawn + owner.
   const x = at?.x ?? path[0]?.x ?? 0
   const y = at?.y ?? path[0]?.y ?? 0

@@ -12,7 +12,7 @@ import {
 } from './pathfind'
 import { sfxPlace, sfxSell, sfxUndo, sfxUpgrade } from './audio'
 import { placementPop, sellPuff, showToast } from './juice'
-import { sellRefundMultiplier } from './mazing'
+import { isBuildPhase, sellRefundMultiplier } from './mazing'
 import { canBuildOnSide, isVersus } from './duel'
 import { cancelProjectilesTargetingTower, refreshTowerHpForLevel } from './siege'
 
@@ -60,16 +60,30 @@ export function tryPlaceTower(state: GameState, map: MapDef, col: number, row: n
   return true
 }
 
-/** Undo last placement (BUILD preferred). Refunds gold and recomputes route. */
+/**
+ * Undo last placement during BUILD / versus misclick window.
+ * Full cost refund only for untouched level-1 towers that have not fired or taken damage.
+ * Otherwise refunds sell value (same as intentional sell) so combat cannot be free-rolled.
+ */
 export function undoLastPlacement(state: GameState, map: MapDef): boolean {
+  if (!isBuildPhase(state) && !isVersus(state)) {
+    showToast(state, 'Undo only during BUILD', 'info', 0.9)
+    return false
+  }
   while (state.placeUndoStack.length) {
     const id = state.placeUndoStack.pop()!
     const idx = state.towers.findIndex((t) => t.id === id)
     if (idx < 0) continue
     const tower = state.towers[idx]!
     const def = TOWERS[tower.type]
-    // Undo refunds the placement cost only — sell bonus applies to intentional sells.
-    const refund = def.cost
+    const pristine =
+      tower.level === 1 &&
+      tower.upgradePath == null &&
+      !tower.engaged &&
+      tower.hp >= tower.maxHp - 0.5
+    const refund = pristine
+      ? def.cost
+      : sellValueFor(state, id) || Math.floor(def.cost * 0.65)
     state.gold += refund
     state.towers.splice(idx, 1)
     if (state.selectedTowerId === id) state.selectedTowerId = null

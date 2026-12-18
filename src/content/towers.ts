@@ -352,8 +352,22 @@ export function towerStats(def: TowerDef, level: number, upgradePath: UpgradePat
     burnDuration: flameBurnDur,
     shots: path?.shots ?? (def.id === 'multishot' ? 2 : def.id === 'flak' && upgradePath === 'a' && level >= 2 ? 2 : 1),
     buffRadius: path?.buffRadius ?? (def.kind === 'support' ? 85 : 0),
-    buffDamageMul: path?.buffDamageMul ?? (def.kind === 'support' ? 1.2 : 1),
-    buffFireRateMul: path?.fireRateMul && def.kind === 'support' && path.label === 'Overclock' ? path.fireRateMul : 1,
+    buffDamageMul: (() => {
+      let mul = path?.buffDamageMul ?? (def.kind === 'support' ? 1.2 : 1)
+      if (l3 && path?.buffDamageMul) mul *= path.level3DamageMul
+      return mul
+    })(),
+    buffFireRateMul: (() => {
+      if (def.kind !== 'support') return 1
+      let mul =
+        path?.fireRateMul && path.label === 'Overclock'
+          ? path.fireRateMul
+          : path?.label === 'War Cry'
+            ? 1
+            : 1
+      if (l3 && path?.label === 'Overclock') mul *= path.level3FireRateMul
+      return mul
+    })(),
     beamWidth: path?.beamWidth ?? (def.kind === 'laser' ? 5 : 0),
     upgradeCost,
     sellValue: Math.floor(def.cost * 0.65 + upgradesPaid * 0.5),

@@ -99,7 +99,11 @@ export function chokePressure(
   }
 }
 
-/** Runner speed multiplier from personal path length vs open baseline. */
+/**
+ * Runner speed multiplier from full-route length vs open baseline.
+ * Prefer `fullRouteTiles` (tiles walked + remaining) so a repath near the goal
+ * does not treat a short remaining stub as a "short maze" surge.
+ */
 export function runnerSpeedMul(waypointTiles: number, baselineTiles: number): number {
   if (baselineTiles < 4) return 1
   const ratio = waypointTiles / baselineTiles
@@ -107,4 +111,11 @@ export function runnerSpeedMul(waypointTiles: number, baselineTiles: number): nu
   if (ratio >= 1.18) return 0.84
   const t = (ratio - 0.88) / 0.3
   return 1.32 - t * (1.32 - 0.84)
+}
+
+/** Estimate full personal route length in tiles for runner pacing. */
+export function runnerRouteTiles(e: { pathIndex: number; waypoints: { x: number; y: number }[] }, baselineTiles: number): number {
+  if (e.waypoints.length < 2) return baselineTiles
+  // Travelled ≈ index; remaining ≈ length - 1 - index. Cap at baseline when longer.
+  return Math.max(baselineTiles, e.waypoints.length)
 }

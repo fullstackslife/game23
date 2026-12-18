@@ -8,7 +8,7 @@ import {
   towerBlockSet,
   worldToCell,
 } from './pathfind'
-import { runnerSpeedMul } from './mazing'
+import { runnerRouteTiles, runnerSpeedMul } from './mazing'
 import { addScreenShake, spawnLeakFloater, triggerLeakFlash, showToast } from './juice'
 import { damageBase, isCtf, isDuel, isVersus, oppositeSide } from './duel'
 import { dropFlagFromEnemy } from './ctf'
@@ -27,15 +27,12 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     if (path.length < 2) continue
     const def = ENEMIES[e.type]
     const flying = !!def.traits?.flying
-    const slowResist = def.traits?.slowResist ?? 0
     const slowed = state.elapsed < e.slowUntil
-    let slowMul = slowed ? e.slowFactor : 1
-    if (slowResist > 0 && slowed) {
-      slowMul = 1 - (1 - slowMul) * (1 - slowResist)
-    }
+    // slowFactor is already resistance-adjusted in applySlow — do not apply twice.
+    const slowMul = slowed ? e.slowFactor : 1
     const flyBoost = flying ? 1.18 : 1
     const runnerMul = def.traits?.runner
-      ? runnerSpeedMul(e.waypoints.length, state.baselineRouteTiles)
+      ? runnerSpeedMul(runnerRouteTiles(e, state.baselineRouteTiles), state.baselineRouteTiles)
       : 1
     const siegeMul = siegeSpeedMul(e, state.elapsed)
     // Flag carriers hurry home a touch — the objective is the run, not a stroll.
@@ -44,19 +41,41 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
     let remaining = speed * dt
 
     while (remaining > 0 && e.pathIndex < path.length - 1) {
-      const target = path[e.pathIndex + 1]
+      // pathIndex = last reached waypoint. Approach it first after a repath; once at or past
+      // it along the segment to the next waypoint, keep moving forward (never reverse).
+      const atCorner = path[e.pathIndex]!
+      const nextWp = path[e.pathIndex + 1]!
+      const distAt = Math.hypot(e.x - atCorner.x, e.y - atCorner.y)
+      const onCorner = distAt < 0.5
+      const along =
+        (nextWp.x - atCorner.x) * (e.x - atCorner.x) + (nextWp.y - atCorner.y) * (e.y - atCorner.y)
+      const pastCorner = along > 0.01
+      const target = onCorner || pastCorner ? nextWp : atCorner
+      const headingToNext = target === nextWp
       const nextCell = worldToCell(map, target.x, target.y)
       // Ground units repath if a tower blocks the next cell; flyers ignore towers.
       if (!flying && blocked.has(cellKey(nextCell.col, nextCell.row))) {
         assignEnemyWaypoints(e, map, blocked, versus)
         break
       }
+      // Reject ground steps that would enter a blocked cell mid-segment.
+      if (!flying) {
+        const stepCell = worldToCell(
+          map,
+          e.x + Math.sign(target.x - e.x) * Math.min(map.tileSize * 0.4, Math.abs(target.x - e.x) || 0),
+          e.y + Math.sign(target.y - e.y) * Math.min(map.tileSize * 0.4, Math.abs(target.y - e.y) || 0),
+        )
+        if (blocked.has(cellKey(stepCell.col, stepCell.row))) {
+          assignEnemyWaypoints(e, map, blocked, versus)
+          break
+        }
+      }
       let dx = target.x - e.x
       let dy = target.y - e.y
       if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
         e.x = target.x
         e.y = target.y
-        e.pathIndex += 1
+        if (headingToNext) e.pathIndex += 1
         continue
       }
 
@@ -86,7 +105,7 @@ export function updatePathing(state: GameState, map: MapDef, dt: number): void {
       if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
         e.x = target.x
         e.y = target.y
-        e.pathIndex += 1
+        if (headingToNext) e.pathIndex += 1
       } else if (!stepped) {
         break
       }
@@ -160,12 +179,19 @@ function updateEnemyBehaviors(state: GameState, dt: number): void {
       if (e.healCooldown <= 0) {
         e.healCooldown = def.traits.healInterval ?? 1
         const r = def.traits.healRadius
-        const amount = def.traits.healAmount ?? 5
+        // Scale heal with wave so early packs aren't immortal and late allies stay relevant.
+        const waveScale = 1 + Math.min(1.4, Math.max(0, state.wave) * 0.06)
+        const amount = (def.traits.healAmount ?? 5) * waveScale
+        let healed = 0
+        const maxTargets = 4
         for (const ally of state.enemies) {
+          if (healed >= maxTargets) break
           if (ally.id === e.id || ally.hp <= 0) continue
           if (ally.owner !== e.owner) continue
+          if (ally.hp >= ally.maxHp) continue
           if (Math.hypot(ally.x - e.x, ally.y - e.y) <= r) {
             ally.hp = Math.min(ally.maxHp, ally.hp + amount)
+            healed += 1
           }
         }
       }

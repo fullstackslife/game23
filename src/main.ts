@@ -1,6 +1,7 @@
 import './style.css'
 import { GameLoop } from './core/loop'
 import { Input } from './core/input'
+import { canvasPixelRatio } from './core/dpr'
 import type { Scene, SceneContext, SceneData, SceneId } from './core/types'
 import { MAPS } from './content/maps'
 import { canvasHeight, canvasWidth } from './ui/hud'
@@ -32,15 +33,20 @@ const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = ''
 const canvas = document.createElement('canvas')
 const initial = canvasSizeFor('menu')
-canvas.width = initial.width
-canvas.height = initial.height
+let pixelRatio = canvasPixelRatio()
+canvas.width = Math.round(initial.width * pixelRatio)
+canvas.height = Math.round(initial.height * pixelRatio)
 canvas.setAttribute('tabindex', '0')
 canvas.setAttribute('aria-label', 'Lane Defense game')
 app.appendChild(canvas)
 
+const gameCtx = canvas.getContext('2d')!
+gameCtx.imageSmoothingEnabled = true
+gameCtx.imageSmoothingQuality = 'high'
+
 const sceneCtx: SceneContext = {
   canvas,
-  ctx: canvas.getContext('2d')!,
+  ctx: gameCtx,
   width: initial.width,
   height: initial.height,
   goto: () => {},
@@ -65,23 +71,36 @@ function fitCanvas(): void {
   app.classList.toggle('compact', compact)
 }
 
+/**
+ * Canvas buffer = logical size * devicePixelRatio. Scenes and Input keep working in
+ * logical coordinates: draw() applies a dpr transform and Input maps CSS px to logical px.
+ */
 function syncCanvasBuffer(sceneId: SceneId = activeSceneId): void {
   const { width, height } = canvasSizeFor(sceneId)
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width
-    canvas.height = height
-    sceneCtx.width = width
-    sceneCtx.height = height
+  pixelRatio = canvasPixelRatio()
+  const bufW = Math.round(width * pixelRatio)
+  const bufH = Math.round(height * pixelRatio)
+  if (canvas.width !== bufW || canvas.height !== bufH) {
+    canvas.width = bufW
+    canvas.height = bufH
+    gameCtx.imageSmoothingEnabled = true
+    gameCtx.imageSmoothingQuality = 'high'
   }
+  sceneCtx.width = width
+  sceneCtx.height = height
+  input?.setLogicalSize(width, height)
   fitCanvas()
 }
 
+let input: Input | null = null
 syncCanvasBuffer('menu')
 window.addEventListener('resize', () => syncCanvasBuffer())
 window.visualViewport?.addEventListener('resize', () => syncCanvasBuffer())
 window.visualViewport?.addEventListener('scroll', fitCanvas)
 
-const input = new Input(canvas)
+const inputHandler = new Input(canvas)
+input = inputHandler
+inputHandler.setLogicalSize(sceneCtx.width, sceneCtx.height)
 
 const menuScene = new MenuScene()
 const gameScene = new GameScene()
@@ -114,26 +133,37 @@ sceneCtx.goto = goto
 loadSettings()
 initAudio()
 
-input.onKeyDown = (key) => active.onKeyDown?.(key)
-input.onPointerDown = (x, y, b, type) => {
+// Canvas text only picks up web fonts that are already requested; kick them off early.
+void Promise.all([
+  document.fonts?.load('600 16px "IBM Plex Sans"'),
+  document.fonts?.load('700 16px "Barlow Condensed"'),
+]).catch(() => undefined)
+
+inputHandler.onKeyDown = (key) => active.onKeyDown?.(key)
+inputHandler.onPointerDown = (x, y, b, type) => {
   primeAudio()
   active.onPointerDown?.(x, y, b, type)
 }
-input.onPointerMove = (x, y) => active.onPointerMove?.(x, y)
-input.onPointerUp = (x, y, b, type) => active.onPointerUp?.(x, y, b, type)
-input.onPointerCancel = (x, y, b) => active.onPointerCancel?.(x, y, b)
-input.onWheel = (dy, x, y) => active.onWheel?.(dy, x, y)
+inputHandler.onPointerMove = (x, y) => active.onPointerMove?.(x, y)
+inputHandler.onPointerUp = (x, y, b, type) => active.onPointerUp?.(x, y, b, type)
+inputHandler.onPointerCancel = (x, y, b) => active.onPointerCancel?.(x, y, b)
+inputHandler.onWheel = (dy, x, y) => active.onWheel?.(dy, x, y)
 
 goto('menu')
 
 const loop = new GameLoop(
   (dt) => active.update(dt),
-  () => active.draw(),
+  () => {
+    // DPR can change without a window resize (monitor move, browser zoom).
+    if (canvasPixelRatio() !== pixelRatio) syncCanvasBuffer()
+    gameCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    active.draw()
+  },
 )
 
 loop.start()
 
 window.addEventListener('beforeunload', () => {
   loop.stop()
-  input.dispose()
+  inputHandler.dispose()
 })
