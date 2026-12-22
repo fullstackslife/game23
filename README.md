@@ -137,13 +137,13 @@ Same mirrored build/dispatch loop as Duel on **Flag Field**, but the win conditi
 
 ## Versus AI behavior
 
-The Duel / CTF opponent is heuristic and scales with difficulty:
+The Duel / CTF opponent reads the board each think: incoming troops, air vs ground, your tower mix, maze length, and (in CTF) flag state. It builds during PREP, stretches a maze on its half, upgrades guns that already cover the lane, and banks gold for a planned push instead of spending every coin on another wall.
 
 | Difficulty | Building | Troops (Duel) | CTF |
 |------------|----------|---------------|-----|
-| Easy | Cheap towers (Basic / Slow / Splash) on random cells of its half | Random cheap spam | Short wall-up, then Courier / Raider rushes; no escort or intercept logic |
-| Normal | Chokes: samples cells beside the live route and builds where a tower covers the most path and lengthens the detour; adds Slow for every ~5 towers and Flak vs air swarms | Rotating mixed composition (Grunt, Fast, Armored, Flyer, Healer…) plus Breacher / Tank counters | Reactive escorts (Medic / Shield) and reclaim runs (Courier / Skyjack) |
-| Hard | Chokes plus long-range siege towers placed where they can trade with your mid-lane wall | Banks gold for grouped siege pushes (Breacher or Tank lead, Healer, bodies; Flyers vs long mazes) | Guards its flag stand, drops Slow + DPS towers ahead of your carrier's route home, sends Shield + Medic + Courier flag squads, and escorts its own carrier with Medic + Breaker |
+| Easy | Short maze of cheap towers beside the route; no upgrades | Single cheap units, with a Flyer if the lane gets long | Short wall-up, then Courier or Skyjack grabs; no escort squads |
+| Normal | Chokes that cover the live route and lengthen the detour; Flak as soon as a Flyer crosses, Splash vs packs, Laser/Sniper vs heavies; upgrades covering towers | Small mixed packs chosen against your wall (armor vs splash, Flyers if you have no Flak, Runners when your base is low) | Guards the flag stand, intercepts a carrier, reclaims a dropped flag, and sends Shield + Courier grabs |
+| Hard | Deeper maze, siege towers that can trade with your mid-lane wall, and upgrades | Grouped siege pushes (Breacher or Tank lead, Healer, bodies; Flyers vs long mazes) and a finishing rush when your base is low | Stand guard, intercept towers on the carrier's route home, Shield + Medic + Courier squads, and escorts its own carrier |
 
 ### Maze-focused systems
 

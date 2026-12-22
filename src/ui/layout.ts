@@ -103,9 +103,9 @@ export function getHudLayout(mapPixelH = 14 * 42, canvasW = 20 * 42): HudLayout 
   }
   return {
     height: 108,
-    visibleSlots: 5,
-    slotW: 64,
-    slotH: 44,
+    visibleSlots: 4,
+    slotW: 92,
+    slotH: 46,
     slotGap: 6,
     pad: 10,
     chipW: 28,
@@ -151,7 +151,10 @@ export function getMenuCardLayout(width: number, count: number): MenuCardLayout 
   const rowFits = count * desktopMinCardW + Math.max(0, count - 1) * gap <= avail
 
   let cols = count
-  if (compact || !rowFits) {
+  if (!compact && count === 5 && rowFits) {
+    // Five narrow cards clip their blurbs; two rows give each mode room to read.
+    cols = 3
+  } else if (compact || !rowFits) {
     cols = avail >= 260 && count > 1 ? 2 : 1
     cols = Math.min(cols, count)
   }
@@ -165,7 +168,7 @@ export function getMenuCardLayout(width: number, count: number): MenuCardLayout 
       : Math.min(156, Math.max(92, Math.floor((overlayH - 226) / Math.max(1, rows)) - gap))
     : cols === count
       ? desktopCardH
-      : Math.max(120, Math.min(desktopCardH, 132))
+      : 136
   const totalW = cols * cardW + (cols - 1) * gap
   const startX = (width - totalW) / 2
   const startY = compact ? 108 : 152

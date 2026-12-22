@@ -7,6 +7,7 @@ import { isTowerUnlocked } from '../content/unlocks'
 import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
 import { sellValueFor } from '../systems/economy'
 import { isCtf, isVersus } from '../systems/duel'
+import { tutorialTip } from '../content/tutorial'
 import { ctfCapturesLabel } from '../systems/ctf'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
@@ -596,7 +597,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const textX = sx + (hideHints ? dotR * 2 + 22 : 26)
       const textMaxW = Math.max(24, sx + slotW - textX - 6)
       ctx.fillText(`${idx + 1}`, textX, m.barTop + Math.round(slotH * 0.12), textMaxW)
-      ctx.fillText(troop.name.slice(0, hideHints ? 10 : 6), textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
+      ctx.fillText(troop.name, textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
       ctx.fillStyle = canAfford ? '#9aa3b5' : '#e74c3c'
       ctx.fillText(`$${cost}`, textX, m.barTop + Math.round(slotH * 0.67), textMaxW)
     }
@@ -664,7 +665,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const textX = sx + (hideHints ? Math.round(iconSize * 1.4) + 18 : 26)
       const textMaxW = Math.max(24, sx + slotW - textX - 6)
       ctx.fillText(`${idx + 1}`, textX, m.barTop + Math.round(slotH * 0.12), textMaxW)
-      ctx.fillText(unlocked ? def.name.slice(0, hideHints ? 10 : 6) : 'Locked', textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
+      ctx.fillText(unlocked ? def.name : 'Locked', textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
       ctx.fillStyle = !unlocked ? '#5a6278' : state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
       ctx.fillText(unlocked ? `$${def.cost}` : '—', textX, m.barTop + Math.round(slotH * 0.67), textMaxW)
     }
@@ -900,22 +901,20 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
       : 'Rearrange towers · bend the maze route'
   const action = versus ? 'Use Start Bout below when ready' : 'Tap Start Wave below when ready'
 
-  const titleFont = compact ? '700 34px "Barlow Condensed", system-ui, sans-serif' : '700 30px "Barlow Condensed", system-ui, sans-serif'
-  const countFont = compact ? 'bold 21px "IBM Plex Sans", system-ui, sans-serif' : 'bold 18px "IBM Plex Sans", system-ui, sans-serif'
+  const countFont = compact ? 'bold 16px "IBM Plex Sans", system-ui, sans-serif' : 'bold 15px "IBM Plex Sans", system-ui, sans-serif'
   const noteFont = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
   ctx.save()
   ctx.font = noteFont
   const noteW = ctx.measureText(note).width
   ctx.font = countFont
   const countW = ctx.measureText(countdown).width
-  const chipW = Math.min(w - 24, Math.max(260, noteW + 40, countW + 40))
-  const chipH = compact ? 126 : 104
+  const chipW = Math.min(w - 24, Math.max(280, noteW + 36, countW + 36))
+  const chipH = compact ? 78 : 64
   const cx = w / 2
-  const cy = top / 2
   const x = cx - chipW / 2
-  const y = cy - 44
+  const y = tutorialTip(state) ? (compact ? 92 : 84) : 10
 
-  ctx.fillStyle = 'rgba(14, 18, 12, 0.78)'
+  ctx.fillStyle = 'rgba(14, 18, 12, 0.82)'
   ctx.strokeStyle = 'rgba(214, 226, 180, 0.22)'
   ctx.lineWidth = 1
   roundRect(ctx, x, y, chipW, chipH, 10)
@@ -928,17 +927,15 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = accent
-  ctx.font = titleFont
-  ctx.fillText(title, cx, cy - 22)
-  ctx.fillStyle = '#e8ecd8'
-  ctx.font = countFont
-  ctx.fillText(countdown, cx, cy + 6)
-  ctx.fillStyle = '#a4ad98'
+  ctx.font = compact ? '700 22px "Barlow Condensed", system-ui, sans-serif' : '700 20px "Barlow Condensed", system-ui, sans-serif'
+  ctx.fillText(`${title}  ·  ${countdown}`, cx, y + (compact ? 22 : 20), chipW - 20)
+  ctx.fillStyle = '#c5cdb8'
   ctx.font = noteFont
-  ctx.fillText(note, cx, cy + 30, chipW - 24)
+  ctx.fillText(note, cx, y + (compact ? 44 : 42), chipW - 24)
   if (compact) {
     ctx.fillStyle = '#8d9684'
-    ctx.fillText(action, cx, cy + 52, chipW - 24)
+    ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.fillText(action, cx, y + 62, chipW - 24)
   }
   ctx.restore()
 }

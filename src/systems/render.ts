@@ -388,7 +388,7 @@ function drawLeakVignette(ctx: CanvasRenderingContext2D, map: MapDef, state: Gam
   if (state.leakFlash <= 0) return
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
-  const a = Math.min(0.55, state.leakFlash * 0.45)
+  const a = Math.min(0.32, state.leakFlash * 0.28)
   const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.75)
   g.addColorStop(0, 'rgba(0,0,0,0)')
   g.addColorStop(1, `rgba(180, 30, 30, ${a})`)
@@ -443,7 +443,7 @@ function drawTutorialBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: G
     ctx.fillText('Tap tip to dismiss', r.x + 12, r.y + r.h - 14)
   } else {
     ctx.textAlign = 'right'
-    ctx.fillText('Tip · Esc / click dismiss', r.x + r.w - 12, tipY)
+    ctx.fillText('Tip · Esc pauses', r.x + r.w - 12, tipY)
   }
   ctx.restore()
 }
@@ -603,7 +603,8 @@ function drawPlacementToast(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const tw = ctx.measureText(text).width + 28
   const th = 30
   const tx = (w - tw) / 2
-  const ty = map.rows * map.tileSize * 0.1
+  const tipOpen = !!tutorialTip(state)
+  const ty = tipOpen ? (isCompactLayout() ? 92 : 86) : map.rows * map.tileSize * 0.12
   ctx.fillStyle = bg
   roundRect(ctx, tx, ty, tw, th, 8)
   ctx.fill()
@@ -1496,12 +1497,13 @@ export function drawMenu(
     ctx.fillStyle = '#9aa3b5'
     ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
     const descMax = textMaxW
-    const descLimit = compact ? (cardH < 110 ? 34 : 52) : cardW < 170 ? 56 : 80
+    const descLimit = compact ? (cardH < 110 ? 42 : 64) : cardW < 170 ? 56 : 90
     const desc =
       mode.description.length > descLimit
         ? `${mode.description.slice(0, descLimit - 2)}…`
         : mode.description
-    wrapText(ctx, desc, x + padX, y + (compact ? 58 : 72), descMax, compact ? 13 : 14)
+    const descY = compact ? (isClassic ? 74 : 56) : 72
+    wrapText(ctx, desc, x + padX, y + descY, descMax, compact ? 13 : 14)
     ctx.fillStyle = '#5a6278'
     ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     const hint = compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`
@@ -1543,8 +1545,8 @@ export function drawMenu(
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(def.name, dx + chipW / 2, diffY + (compact ? 16 : 13))
-    ctx.fillStyle = '#6a738a'
-    ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '10px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.fillStyle = selected ? '#c5cdb4' : '#9aa38c'
+    ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '11px "IBM Plex Sans", system-ui, sans-serif'
     const blurb = def.blurb.split('·')[0]!.trim()
     const short = compact && blurb.length > 18 ? `${blurb.slice(0, 16)}…` : blurb
     ctx.fillText(short, dx + chipW / 2, diffY + (compact ? 34 : 26))

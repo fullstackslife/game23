@@ -155,7 +155,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   classic: {
     id: 'classic',
     name: 'Classic',
-    description: '10 waves. Learn maze bonuses — lengthen the path between fights.',
+    description: '10 waves. Bend the route to earn maze gold.',
     mapId: MAP_FOR_MODE.classic,
     startingGold: 300,
     startingLives: 20,
@@ -165,7 +165,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   survival: {
     id: 'survival',
     name: 'Survival',
-    description: 'Endless waves — maze gold bonus scales as you survive.',
+    description: 'Endless waves. The maze bonus grows as you last.',
     mapId: MAP_FOR_MODE.survival,
     startingGold: 265,
     startingLives: 15,
@@ -175,7 +175,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   bossRush: {
     id: 'bossRush',
     name: 'Boss Rush',
-    description: 'Long BUILD phases; bosses pay a fat maze bonus chunk.',
+    description: 'Long builds. Bosses pay a maze bonus.',
     mapId: MAP_FOR_MODE.bossRush,
     startingGold: 340,
     startingLives: 12,
@@ -185,7 +185,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   duel: {
     id: 'duel',
     name: 'Duel',
-    description: 'Mirrored maze vs AI — build, dispatch ground & air, smash their base.',
+    description: 'Build a maze and smash the AI base.',
     mapId: MAP_FOR_MODE.duel,
     startingGold: 280,
     startingLives: 20,
@@ -194,7 +194,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
   ctf: {
     id: 'ctf',
     name: 'Capture the Flag',
-    description: 'Steal their flag with tougher troops — first to 3 captures wins.',
+    description: 'Steal their flag. First to 3 captures wins.',
     mapId: MAP_FOR_MODE.ctf,
     startingGold: 320,
     startingLives: 1,
