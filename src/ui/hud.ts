@@ -912,7 +912,8 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   const chipH = compact ? 78 : 64
   const cx = w / 2
   const x = cx - chipW / 2
-  const y = tutorialTip(state) ? (compact ? 92 : 84) : 10
+  // Leave the strip under the tutorial free for placement toasts.
+  const y = tutorialTip(state) ? (compact ? 128 : 122) : 10
 
   ctx.fillStyle = 'rgba(14, 18, 12, 0.82)'
   ctx.strokeStyle = 'rgba(214, 226, 180, 0.22)'

@@ -6,6 +6,7 @@ import { beginDuelBout, tryDispatchTroop } from './duel'
 import { updateAiOpponent } from './aiOpponent'
 import { updateDuelEconomy } from './duel'
 import { updatePathing } from './pathing'
+import { updateCtf } from './ctf'
 import { tileCenter } from './pathfind'
 import type { DifficultyId, GameState, MapDef, ModeId } from '../core/types'
 
@@ -74,16 +75,20 @@ describe('versus AI', () => {
 
   it('goes for the flag in Capture the Flag', () => {
     const state = startBout('ctf', flags, 'normal')
-    let sawTroop = false
+    let pickedUp = false
     const dt = 0.2
-    for (let t = 0; t < 24; t += dt) {
+    for (let t = 0; t < 40; t += dt) {
       state.elapsed += dt
       updateDuelEconomy(state, dt)
       updateAiOpponent(state, flags, dt)
+      updateCtf(state, flags, dt)
       updatePathing(state, flags, dt)
-      if (state.enemies.some((e) => e.owner === 'ai')) sawTroop = true
+      const playerFlag = state.flags.find((f) => f.home === 'player')
+      const carrier = playerFlag?.carrierId != null ? state.enemies.find((e) => e.id === playerFlag.carrierId) : null
+      if (playerFlag?.status === 'carried' && carrier?.owner === 'ai') pickedUp = true
+      if (state.aiCaptures > 0) pickedUp = true
     }
-    expect(sawTroop || state.aiCaptures > 0).toBe(true)
+    expect(pickedUp).toBe(true)
   })
 
   it('still plays on Easy without upgrading immediately', () => {

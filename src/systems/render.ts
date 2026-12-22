@@ -604,7 +604,13 @@ function drawPlacementToast(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const th = 30
   const tx = (w - tw) / 2
   const tipOpen = !!tutorialTip(state)
-  const ty = tipOpen ? (isCompactLayout() ? 92 : 86) : map.rows * map.tileSize * 0.12
+  const compact = isCompactLayout()
+  let ty = tipOpen ? (compact ? 92 : 86) : map.rows * map.tileSize * 0.12
+  if (state.phase === 'betweenWaves') {
+    const chipTop = tipOpen ? (compact ? 128 : 122) : 10
+    const chipH = compact ? 78 : 64
+    ty = chipTop + chipH + 8
+  }
   ctx.fillStyle = bg
   roundRect(ctx, tx, ty, tw, th, 8)
   ctx.fill()
@@ -1502,8 +1508,10 @@ export function drawMenu(
       mode.description.length > descLimit
         ? `${mode.description.slice(0, descLimit - 2)}…`
         : mode.description
-    const descY = compact ? (isClassic ? 74 : 56) : 72
-    wrapText(ctx, desc, x + padX, y + descY, descMax, compact ? 13 : 14)
+    const descY = compact ? (isClassic ? (cardH >= 128 ? 74 : 64) : 56) : 72
+    const lineH = compact ? 13 : 14
+    const maxLines = Math.max(1, Math.floor((cardH - 28 - descY) / lineH) + 1)
+    wrapText(ctx, desc, x + padX, y + descY, descMax, lineH, maxLines)
     ctx.fillStyle = '#5a6278'
     ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     const hint = compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`
@@ -1739,21 +1747,41 @@ function drawAchievementGallery(
   ctx.fillText(compact ? 'Tap anywhere to close' : 'Click, Esc or A to close', width / 2, py + ph - 12)
 }
 
-function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): void {
+function wrapText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxW: number,
+  lineH: number,
+  maxLines = 8,
+): void {
   const words = text.split(' ')
   let line = ''
   let ly = y
+  let lines = 0
+  const flush = (value: string, last: boolean) => {
+    let out = value
+    if (last && ctx.measureText(out).width > maxW) {
+      while (out.length > 1 && ctx.measureText(`${out}…`).width > maxW) out = out.slice(0, -1)
+      out = `${out}…`
+    }
+    ctx.fillText(out, x, ly, maxW)
+    lines += 1
+    ly += lineH
+  }
   for (const word of words) {
     const test = line ? `${line} ${word}` : word
     if (ctx.measureText(test).width > maxW && line) {
-      ctx.fillText(line, x, ly)
+      const last = lines + 1 >= maxLines
+      flush(last ? `${line} ${word}` : line, last)
+      if (last) return
       line = word
-      ly += lineH
     } else {
       line = test
     }
   }
-  if (line) ctx.fillText(line, x, ly)
+  if (line && lines < maxLines) flush(line, false)
 }
 
 export function menuHitTest(x: number, y: number, width: number): number | null {

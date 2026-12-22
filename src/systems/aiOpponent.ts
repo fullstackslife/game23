@@ -348,7 +348,7 @@ function thinkCtf(
   const warmup = state.elapsed < profile.ctfWarmupSeconds
   const reserve = warmup ? 0 : troopReserve(state, board, profile, mem)
 
-  if (theyCarry && profile.ctfInterceptTowers) {
+  if (theyCarry && profile.ctfInterceptTowers && focusCellsFor(state, map, 'intercept', board).length > 0) {
     if (placeAiTower(state, map, profile, board, 'intercept', 0)) return
   }
   if (profile.ctfGuardStand && needsStandGuard(state, map)) {
@@ -362,7 +362,11 @@ function thinkCtf(
 
   if (state.phase === 'playing' && !warmup) {
     if (weCarry) {
-      if (dispatchCtfEscort(state, map, mem)) return
+      if (profile.ctfSquads) {
+        if (dispatchCtfEscort(state, map, mem)) return
+      } else if (dispatchCtfSingleEscort(state, map)) {
+        return
+      }
     } else if (dropped || theyCarry) {
       if (dispatchCtfReclaim(state, map)) return
     } else if (tryCtfGrab(state, map, profile, board, mem)) {
@@ -433,6 +437,20 @@ function planFlagSquad(state: GameState, profile: DuelAiProfile, board: BoardRea
   if (state.elapsed < 36) return ['armored', courier]
   const lead: EnemyId = state.elapsed > 80 ? 'tank' : 'armored'
   return [lead, 'healer', courier]
+}
+
+/** Easy and Normal send one escort, not a grouped squad. */
+function dispatchCtfSingleEscort(state: GameState, map: MapDef): boolean {
+  const gold = sideGold(state, 'ai')
+  const pick: EnemyId | null =
+    gold >= troopCost('healer', state.mode)
+      ? 'healer'
+      : gold >= troopCost('armored', state.mode)
+        ? 'armored'
+        : gold >= troopCost('runner', state.mode)
+          ? 'runner'
+          : null
+  return pick ? tryDispatchTroop(state, map, 'ai', pick) : false
 }
 
 function dispatchCtfEscort(state: GameState, map: MapDef, mem: AiMemory): boolean {
