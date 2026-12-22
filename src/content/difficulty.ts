@@ -22,7 +22,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   easy: {
     id: 'easy',
     name: 'Easy',
-    blurb: 'More gold & lives · softer creeps',
+    blurb: 'More gold · softer fight',
     goldMul: 1.35,
     livesDelta: 8,
     hpMul: 0.78,
@@ -32,7 +32,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   normal: {
     id: 'normal',
     name: 'Normal',
-    blurb: 'Standard maze pressure',
+    blurb: 'Standard pressure',
     goldMul: 1,
     livesDelta: 0,
     hpMul: 1,

@@ -181,7 +181,7 @@ function drawBuildTile(c: Ctx, col: number, row: number, ts: number, versus: boo
   c.fillRect(x + 1, y + 1, ts - 2, ts - 2)
 
   if (versus) {
-    c.fillStyle = col < mid ? 'rgba(96, 148, 196, 0.075)' : 'rgba(214, 152, 84, 0.075)'
+    c.fillStyle = col < mid ? 'rgba(96, 148, 196, 0.14)' : 'rgba(214, 152, 84, 0.13)'
     c.fillRect(x + 1, y + 1, ts - 2, ts - 2)
   }
 

@@ -34,6 +34,7 @@ app.innerHTML = ''
 const canvas = document.createElement('canvas')
 const initial = canvasSizeFor('menu')
 let pixelRatio = canvasPixelRatio()
+let renderRatio = pixelRatio
 canvas.width = Math.round(initial.width * pixelRatio)
 canvas.height = Math.round(initial.height * pixelRatio)
 canvas.setAttribute('tabindex', '0')
@@ -54,7 +55,8 @@ const sceneCtx: SceneContext = {
 
 let activeSceneId: SceneId = 'menu'
 
-function fitCanvas(): void {
+/** Fit the canvas in the viewport, and grow it on large screens so the board is not a small island. */
+function displayScale(): number {
   const vv = window.visualViewport
   const viewW = vv?.width ?? window.innerWidth
   const viewH = vv?.height ?? window.innerHeight
@@ -63,7 +65,13 @@ function fitCanvas(): void {
   const padY = compact ? 0 : 24
   const maxW = Math.max(240, viewW - padX)
   const maxH = Math.max(240, viewH - padY)
-  const scale = Math.min(1, maxW / sceneCtx.width, maxH / sceneCtx.height)
+  const raw = Math.min(maxW / sceneCtx.width, maxH / sceneCtx.height)
+  return Math.max(0.25, Math.min(raw, 2.2))
+}
+
+function fitCanvas(): void {
+  const compact = isCompactLayout()
+  const scale = displayScale()
   const cssW = Math.floor(sceneCtx.width * scale)
   const cssH = Math.floor(sceneCtx.height * scale)
   canvas.style.width = `${cssW}px`
@@ -77,17 +85,19 @@ function fitCanvas(): void {
  */
 function syncCanvasBuffer(sceneId: SceneId = activeSceneId): void {
   const { width, height } = canvasSizeFor(sceneId)
+  sceneCtx.width = width
+  sceneCtx.height = height
   pixelRatio = canvasPixelRatio()
-  const bufW = Math.round(width * pixelRatio)
-  const bufH = Math.round(height * pixelRatio)
+  // Keep at least the old DPR sharpness, and raise the buffer when the canvas is drawn larger than logical size.
+  renderRatio = pixelRatio * Math.max(1, displayScale())
+  const bufW = Math.round(width * renderRatio)
+  const bufH = Math.round(height * renderRatio)
   if (canvas.width !== bufW || canvas.height !== bufH) {
     canvas.width = bufW
     canvas.height = bufH
     gameCtx.imageSmoothingEnabled = true
     gameCtx.imageSmoothingQuality = 'high'
   }
-  sceneCtx.width = width
-  sceneCtx.height = height
   input?.setLogicalSize(width, height)
   fitCanvas()
 }
@@ -155,8 +165,10 @@ const loop = new GameLoop(
   (dt) => active.update(dt),
   () => {
     // DPR can change without a window resize (monitor move, browser zoom).
-    if (canvasPixelRatio() !== pixelRatio) syncCanvasBuffer()
-    gameCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    if (canvasPixelRatio() !== pixelRatio || Math.abs(pixelRatio * Math.max(1, displayScale()) - renderRatio) > 0.01) {
+      syncCanvasBuffer()
+    }
+    gameCtx.setTransform(renderRatio, 0, 0, renderRatio, 0, 0)
     active.draw()
   },
 )

@@ -445,7 +445,6 @@ export class GameScene implements Scene {
         this.state.tutorialDismissed = true
         this.state.tutorialStep = 4
         markTutorialDone()
-        return
       }
       this.togglePause()
       return

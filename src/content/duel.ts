@@ -53,7 +53,7 @@ export function duelAiAggressiveness(difficulty: DifficultyId): number {
 
 /**
  * Versus AI behavior knobs per difficulty.
- * - `spam`: random cheap walls anywhere on its half.
+ * - `spam`: legacy cheap walls; profiles now use choke placement at every difficulty.
  * - `choke`: scores cells next to the live route by coverage + detour length.
  */
 export interface DuelAiProfile {
@@ -72,43 +72,48 @@ export interface DuelAiProfile {
   ctfInterceptTowers: boolean
   /** CTF: send grouped flag squads (shield + medic + courier) and escorts. */
   ctfSquads: boolean
+  /** Spend gold upgrading towers that already cover the lane. */
+  upgrades: boolean
   /** Number of route-adjacent cells sampled per choke placement. */
   chokeSamples: number
 }
 
 export const DUEL_AI_PROFILES: Record<DifficultyId, DuelAiProfile> = {
   easy: {
-    build: 'spam',
+    build: 'choke',
     siegePacks: false,
     mixedTroops: false,
     siegeTowers: false,
-    ctfWarmupSeconds: 6,
+    upgrades: false,
+    ctfWarmupSeconds: 8,
     ctfGuardStand: false,
     ctfInterceptTowers: false,
     ctfSquads: false,
-    chokeSamples: 0,
+    chokeSamples: 10,
   },
   normal: {
     build: 'choke',
     siegePacks: false,
     mixedTroops: true,
     siegeTowers: false,
-    ctfWarmupSeconds: 14,
-    ctfGuardStand: false,
-    ctfInterceptTowers: false,
+    upgrades: true,
+    ctfWarmupSeconds: 9,
+    ctfGuardStand: true,
+    ctfInterceptTowers: true,
     ctfSquads: false,
-    chokeSamples: 18,
+    chokeSamples: 16,
   },
   hard: {
     build: 'choke',
     siegePacks: true,
     mixedTroops: true,
     siegeTowers: true,
-    ctfWarmupSeconds: 12,
+    upgrades: true,
+    ctfWarmupSeconds: 7,
     ctfGuardStand: true,
     ctfInterceptTowers: true,
     ctfSquads: true,
-    chokeSamples: 34,
+    chokeSamples: 22,
   },
 }
 
