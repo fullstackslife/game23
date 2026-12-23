@@ -85,6 +85,7 @@ export function dropFlagFromEnemy(state: GameState, _map: MapDef, enemyId: numbe
     flag.x = enemy?.x ?? flag.x
     flag.y = enemy?.y ?? flag.y
     flag.returnTimer = CTF_DROP_RETURN_SECONDS
+    if (enemy) enemy.carryingFlag = false
     showToast(state, `${flag.home === 'player' ? 'Your' : 'AI'} flag dropped!`, 'info', 1.4)
   }
 }
