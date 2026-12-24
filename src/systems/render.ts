@@ -246,17 +246,17 @@ function settingsBox(map: MapDef): {
   const h = map.rows * map.tileSize
   const compact = isCompactLayout()
   if (!compact) {
-    const boxW = 320
-    const boxH = 260
+    const boxW = 340
+    const boxH = 304
     return {
       boxW,
       boxH,
       bx: (w - boxW) / 2,
       by: (h - boxH) / 2,
       rowH: 30,
-      gap: 15,
-      titleH: 70,
-      footerH: 36,
+      gap: 12,
+      titleH: 62,
+      footerH: 38,
       compact: false,
     }
   }
@@ -266,7 +266,7 @@ function settingsBox(map: MapDef): {
   const titleH = 56
   const footerH = Math.max(touchCanvasPx(48, w), 56)
   const gap = 8
-  const rowCount = 4
+  const rowCount = 5
   const chrome = titleH + footerH + 20 + gap * (rowCount - 1)
   const idealRow = Math.max(touchCanvasPx(44, w), 64)
   const rowH = Math.max(40, Math.min(idealRow, Math.floor((maxBoxH - chrome) / rowCount)))
@@ -288,7 +288,7 @@ export function settingsHitTest(
   x: number,
   y: number,
   map: MapDef,
-): 'volumeDown' | 'volumeUp' | 'particles' | 'path' | 'heatmap' | 'close' | null {
+): 'volumeDown' | 'volumeUp' | 'autoStart' | 'particles' | 'path' | 'heatmap' | 'close' | null {
   const { boxW, boxH, bx, by, rowH, gap, titleH, footerH } = settingsBox(map)
   if (x < bx || x > bx + boxW || y < by || y > by + boxH) return 'close'
   const closeTop = by + boxH - footerH
@@ -299,10 +299,11 @@ export function settingsHitTest(
     if (x < bx + boxW / 2) return 'volumeDown'
     return 'volumeUp'
   }
-  const rows: Array<{ kind: 'particles' | 'path' | 'heatmap'; top: number }> = [
-    { kind: 'particles', top: volTop + rowH + gap },
-    { kind: 'path', top: volTop + 2 * (rowH + gap) },
-    { kind: 'heatmap', top: volTop + 3 * (rowH + gap) },
+  const rows: Array<{ kind: 'autoStart' | 'particles' | 'path' | 'heatmap'; top: number }> = [
+    { kind: 'autoStart', top: volTop + rowH + gap },
+    { kind: 'particles', top: volTop + 2 * (rowH + gap) },
+    { kind: 'path', top: volTop + 3 * (rowH + gap) },
+    { kind: 'heatmap', top: volTop + 4 * (rowH + gap) },
   ]
   for (const row of rows) {
     // Clamp hit area so it never reaches into the Close footer.
@@ -337,11 +338,15 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
       label: `Volume ${Math.round(s.masterVolume * 100)}%  (− / +)`,
       top: volTop,
     },
-    { label: `Particles: ${s.particleDensity}`, top: volTop + rowH + gap },
-    { label: `Path style: ${s.pathStyle}`, top: volTop + 2 * (rowH + gap) },
+    {
+      label: `Auto-start waves: ${s.autoStartWaves ? 'on' : 'off (manual)'}`,
+      top: volTop + rowH + gap,
+    },
+    { label: `Particles: ${s.particleDensity}`, top: volTop + 2 * (rowH + gap) },
+    { label: `Path style: ${s.pathStyle}`, top: volTop + 3 * (rowH + gap) },
     {
       label: `Route heatmap: ${s.showHeatmap ? 'on' : 'off'}`,
-      top: volTop + 3 * (rowH + gap),
+      top: volTop + 4 * (rowH + gap),
     },
   ]
   for (const row of rows) {
@@ -373,6 +378,7 @@ export function applySettingsHit(hit: ReturnType<typeof settingsHitTest>): void 
   const s = getSettings()
   if (hit === 'volumeDown') updateSettings({ masterVolume: Math.max(0, s.masterVolume - 0.1) })
   if (hit === 'volumeUp') updateSettings({ masterVolume: Math.min(1, s.masterVolume + 0.1) })
+  if (hit === 'autoStart') updateSettings({ autoStartWaves: !s.autoStartWaves })
   if (hit === 'particles') {
     const order: GameSettings['particleDensity'][] = ['high', 'low', 'off']
     const i = order.indexOf(s.particleDensity)
@@ -530,16 +536,55 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
   }
 
   const routeStroke = routePolylineOnBuildTiles(map, state.routeCells)
-  drawRoutePolyline(ctx, routeStroke, pal.route, tileSize * 0.12, {
-    dashed: pal.dashed,
-    elapsed: state.elapsed,
-    chevron: 'rgba(238, 244, 222, 0.7)',
-  })
+  drawRouteRoad(ctx, routeStroke, pal, tileSize, state.elapsed)
 
   if (ends) {
     drawPortal(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', state.elapsed, pal, versus)
     drawPortal(ctx, map, ends.exit.col, ends.exit.row, 'exit', state.elapsed, pal, versus)
   }
+}
+
+/**
+ * Main route: a warm dirt road with a dark curb and marching chevrons.
+ * Orthogonal segments stay round-joined so corners read as one continuous path.
+ */
+function drawRouteRoad(
+  ctx: CanvasRenderingContext2D,
+  path: { x: number; y: number }[],
+  pal: PathPalette,
+  ts: number,
+  elapsed: number,
+): void {
+  if (path.length < 2) return
+  const stroke = (width: number, color: string, dash: number[] = []) => {
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(path[0]!.x, path[0]!.y)
+    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i]!.x, path[i]!.y)
+    if (dash.length) ctx.setLineDash(dash)
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Drop shadow, dark curb, shaded edge, sunlit dirt, soft center highlight.
+  stroke(ts * 0.58, 'rgba(0, 0, 0, 0.42)')
+  stroke(ts * 0.5, '#211b12')
+  stroke(ts * 0.43, pal.dashed ? '#6f5c3c' : '#806a47')
+  stroke(ts * 0.37, pal.dashed ? '#7b6644' : '#a0885d')
+  stroke(ts * 0.22, pal.dashed ? 'rgba(230, 159, 0, 0.16)' : 'rgba(255, 238, 196, 0.12)')
+
+  if (pal.dashed) {
+    // Colorblind cue: bold dashed centerline in the route accent.
+    stroke(ts * 0.085, pal.routeSolid, [ts * 0.2, ts * 0.17])
+  }
+
+  // Dark under-chevrons keep direction readable on light dirt.
+  drawRouteChevrons(ctx, path, elapsed, 4.9, 'rgba(22, 15, 7, 0.6)', 27, 3.6)
+  drawRouteChevrons(ctx, path, elapsed, 4.6, pal.dashed ? '#fff4dc' : 'rgba(255, 247, 220, 0.96)', 27, 1.9)
 }
 
 /** Coverage-aware route tint: warm gaps where no tower reaches, faint cool wash where covered. */
@@ -572,16 +617,16 @@ function drawPathHeatmap(
       if ((g.x - cx) ** 2 + (g.y - cy) ** 2 <= g.r2) cover++
     }
     if (cover === 0) {
-      ctx.fillStyle = `rgba(${pal.heat}, 0.13)`
+      ctx.fillStyle = `rgba(${pal.heat}, 0.11)`
       ctx.fillRect(c.col * ts + 4, c.row * ts + 4, ts - 8, ts - 8)
       if (guns.length > 0) {
-        ctx.fillStyle = `rgba(${pal.heat}, 0.5)`
+        ctx.fillStyle = `rgba(${pal.heat}, 0.55)`
         ctx.beginPath()
-        ctx.arc(cx, cy, 1.6, 0, Math.PI * 2)
+        ctx.arc(cx, cy, 2, 0, Math.PI * 2)
         ctx.fill()
       }
     } else {
-      ctx.fillStyle = `rgba(132, 196, 224, ${Math.min(0.14, 0.04 + cover * 0.022)})`
+      ctx.fillStyle = `rgba(132, 196, 224, ${Math.min(0.11, 0.035 + cover * 0.018)})`
       ctx.fillRect(c.col * ts + 4, c.row * ts + 4, ts - 8, ts - 8)
     }
   }
@@ -651,12 +696,15 @@ function drawPlacementGhost(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const ts = map.tileSize
   const col = state.hoverCol
   const row = state.hoverRow
+  // Never draw the ghost over an existing tower or non-build terrain (e.g. right after placing).
+  if (tileAt(map, col, row) !== 'build') return
+  if (occupiedSet(state).has(`${col},${row}`)) return
   const x = col * ts + ts / 2
   const y = row * ts + ts / 2
   const pal = pathPalette(getSettings().pathStyle)
   const unlocked = isTowerUnlocked(state.unlockedTowers, state.selectedTower)
   const sideOk = !isVersus(state) || canBuildOnSide('player', col)
-  const onBuild = canBuild(map, col, row, occupiedSet(state))
+  const onBuild = canBuild(map, col, row, new Set())
   const routeOk = onBuild && sideOk && canPlaceWithoutBlocking(map, state, col, row)
   const ok = unlocked && state.gold >= def.cost && routeOk
   const tone = ok ? pal.ok : pal.bad

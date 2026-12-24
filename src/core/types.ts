@@ -3,6 +3,10 @@
 export type ModeId = 'classic' | 'survival' | 'bossRush' | 'duel' | 'ctf'
 export type SideId = 'player' | 'ai'
 export type HudPanel = 'towers' | 'troops'
+/** HUD slot whose info card is showing (desktop hover or touch tap). */
+export type HudInfoTarget =
+  | { kind: 'tower'; id: TowerId }
+  | { kind: 'troop'; id: EnemyId }
 export type DifficultyId = 'easy' | 'normal' | 'hard'
 export type DamageType = 'bullet' | 'explosive' | 'fire' | 'frost' | 'energy' | 'toxin' | 'flak'
 export type TowerId =
@@ -381,6 +385,10 @@ export interface GameState {
   aiThinkTimer: number
   /** Troop bar scroll offset (duel / CTF). */
   hudTroopScroll: number
+  /** Desktop: HUD shop slot under the pointer. */
+  hudHover: HudInfoTarget | null
+  /** Touch: info card pinned after tapping a shop slot. */
+  hudPinnedInfo: HudInfoTarget | null
   /** CTF: player / AI flags. Empty array outside CTF. */
   flags: FlagState[]
   /** CTF: successful returns by the player. */
@@ -424,6 +432,7 @@ export interface Scene {
   onPointerMove?(x: number, y: number): void
   onPointerUp?(x: number, y: number, button: number, pointerType?: string): void
   onPointerCancel?(x: number, y: number, button: number): void
+  onPointerLeave?(): void
   onKeyDown?(key: string): void
   onWheel?(deltaY: number, x: number, y: number): void
 }

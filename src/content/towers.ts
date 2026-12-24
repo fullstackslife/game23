@@ -380,6 +380,101 @@ export function needsPathChoice(level: number): boolean {
   return level === 1
 }
 
+/** Per-target damage per second (laser is continuous; support deals none). */
+export function towerDps(stats: Pick<ResolvedTowerStats, 'damage' | 'fireRate' | 'shots'>): number {
+  return Math.max(0, stats.damage) * Math.max(0, stats.fireRate) * Math.max(1, stats.shots)
+}
+
+export function formatDps(n: number): string {
+  const rounded = Math.round(n * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}
+
+function auraLabel(stats: ResolvedTowerStats, compact: boolean): string {
+  const dmg = Math.round((stats.buffDamageMul - 1) * 100)
+  const rate = Math.round((stats.buffFireRateMul - 1) * 100)
+  const parts = [compact ? `+${dmg}% dmg` : `+${dmg}% damage`]
+  if (rate > 0) parts.push(compact ? `+${rate}% rate` : `+${rate}% fire rate`)
+  if (compact) return `${parts.join('/')} R${Math.round(stats.buffRadius)}`
+  return `${parts.join(', ')} · radius ${Math.round(stats.buffRadius)}`
+}
+
+export interface TowerPathPreview {
+  /** Level 2 exact stat change, e.g. "DPS 13.2 → 18.1 · Range 120 → 120". */
+  level2Line: string
+  /** Path-defining changes that DPS/range do not show (slow, burn, splash, crit, ...). */
+  level2Note: string
+  /** Level 3 exact totals on the chosen path. */
+  level3Line: string
+}
+
+function specialPathNote(
+  def: TowerDef,
+  s1: ResolvedTowerStats,
+  s2: ResolvedTowerStats,
+): string {
+  const parts: string[] = []
+  const changed = (a: number, b: number) => Math.abs(a - b) > 1e-6
+  if (s1.slowFactor < 1 && s2.slowFactor < 1) {
+    if (changed(s1.slowFactor, s2.slowFactor)) {
+      parts.push(`Slow ${Math.round(s1.slowFactor * 100)}% → ${Math.round(s2.slowFactor * 100)}%`)
+    }
+    if (changed(s1.slowDuration, s2.slowDuration)) {
+      parts.push(`${formatDps(s1.slowDuration)}s → ${formatDps(s2.slowDuration)}s`)
+    }
+  }
+  if (def.id === 'flame') {
+    if (changed(s1.burnDps, s2.burnDps)) {
+      parts.push(`Burn ${formatDps(s1.burnDps)} → ${formatDps(s2.burnDps)}/s`)
+    }
+    if (changed(s1.burnDuration, s2.burnDuration)) {
+      parts.push(`${formatDps(s1.burnDuration)}s → ${formatDps(s2.burnDuration)}s`)
+    }
+  }
+  if (def.id === 'poison') {
+    if (changed(s1.poisonDps, s2.poisonDps)) {
+      parts.push(`Poison ${formatDps(s1.poisonDps)} → ${formatDps(s2.poisonDps)}/s`)
+    }
+    if (changed(s1.poisonDuration, s2.poisonDuration)) {
+      parts.push(`${formatDps(s1.poisonDuration)}s → ${formatDps(s2.poisonDuration)}s`)
+    }
+  }
+  if (def.splashRadius > 0 && changed(s1.splashRadius, s2.splashRadius)) {
+    parts.push(`Splash ${Math.round(s1.splashRadius)} → ${Math.round(s2.splashRadius)}`)
+  }
+  if (s2.clusterRadius > 0 && s1.clusterRadius === 0) {
+    parts.push(`Cluster ${Math.round(s2.clusterRadius)}`)
+  }
+  if (s2.shots !== s1.shots) parts.push(`Shots ${s1.shots} → ${s2.shots}`)
+  if (s2.pierce && !s1.pierce) parts.push('Pierces enemies')
+  if (s2.critChance > 0) parts.push(`Crit ${Math.round(s2.critChance * 100)}% ×${formatDps(s2.critMul)}`)
+  return parts.join(' · ')
+}
+
+/** Exact numbers shown in the upgrade-path picker, derived from the same stats combat uses. */
+export function towerPathPreview(def: TowerDef, path: UpgradePath): TowerPathPreview {
+  const s1 = towerStats(def, 1, null)
+  const s2 = towerStats(def, 2, path)
+  const s3 = towerStats(def, 3, path)
+  if (def.kind === 'support') {
+    return {
+      level2Line: `${auraLabel(s1, true)} → ${auraLabel(s2, true)}`,
+      level2Note: '',
+      level3Line: `Level 3: ${auraLabel(s3, true)}`,
+    }
+  }
+  return {
+    level2Line: `DPS ${formatDps(towerDps(s1))} → ${formatDps(towerDps(s2))} · Range ${Math.round(s1.range)} → ${Math.round(s2.range)}`,
+    level2Note: specialPathNote(def, s1, s2),
+    level3Line: `Level 3: DPS ${formatDps(towerDps(s3))} · Range ${Math.round(s3.range)}`,
+  }
+}
+
+/** Aura description for shop / selected-tower info text. */
+export function towerAuraSummary(stats: ResolvedTowerStats, compact = false): string {
+  return auraLabel(stats, compact)
+}
+
 export function damageTypeLabel(id: TowerId): string {
   return TOWERS[id].damageType
 }

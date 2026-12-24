@@ -17,10 +17,12 @@ import { waveClearPathBonus } from './mazing'
 import { beginDuelBout, duelPrepSeconds, isVersus } from './duel'
 import { createFlags } from './ctf'
 import { isCompactLayout } from '../ui/layout'
+import { getSettings } from '../ui/settings'
 
 /** End BUILD / PREP early (tap Start or press Enter). */
 export function skipPrep(state: GameState): boolean {
   if (state.phase !== 'betweenWaves' || state.paused || state.settingsOpen) return false
+  if (state.upgradeChoiceTowerId != null) return false
   state.waveTimer = 0
   if (isVersus(state)) {
     beginDuelBout(state)
@@ -33,9 +35,17 @@ export function skipPrep(state: GameState): boolean {
   return true
 }
 
-/** Phones get a bit more BUILD time; Start Wave still skips early. */
+/** Phones get a bit more auto-start time; Start Wave still skips early. */
 function prepSeconds(base: number): number {
   return isCompactLayout() ? Math.round(base * 1.55 * 10) / 10 : base
+}
+
+/** Auto-start delay used only when the player turns on Auto-start waves. */
+function autoPrepBase(modeId: GameState['mode']): number {
+  if (modeId === 'survival') return 6
+  if (modeId === 'bossRush') return 8
+  if (modeId === 'duel' || modeId === 'ctf') return duelPrepSeconds()
+  return 8
 }
 
 export function queueWave(state: GameState, mode: ModeConfig): boolean {
@@ -97,7 +107,7 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
 
   if (mode.endless) {
     state.phase = 'betweenWaves'
-    state.waveTimer = prepSeconds(2.5)
+    state.waveTimer = prepSeconds(autoPrepBase(mode.id))
     return
   }
 
@@ -108,14 +118,16 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
   }
 
   state.phase = 'betweenWaves'
-  state.waveTimer = prepSeconds(
-    mode.id === 'bossRush' ? 4.2 : mode.id === 'classic' ? 2.4 : 2.2,
-  )
+  state.waveTimer = prepSeconds(autoPrepBase(mode.id))
 }
 
 export function updateBetweenWaves(state: GameState, mode: ModeConfig, dt: number): void {
   if (state.phase !== 'betweenWaves') return
   if (isVersus(state)) return
+  // Countdown pauses while the upgrade-path picker is open.
+  if (state.upgradeChoiceTowerId != null) return
+  // Player-paced by default: BUILD waits for Start Wave / Enter.
+  if (!getSettings().autoStartWaves) return
   state.waveTimer -= dt
   if (state.waveTimer > 0) return
   if (!queueWave(state, mode)) {
@@ -157,9 +169,7 @@ export function createInitialState(
     projectiles: [],
     particles: [],
     nextEntityId: 1,
-    waveTimer: versus
-      ? prepSeconds(duelPrepSeconds())
-      : prepSeconds(modeId === 'bossRush' ? 6 : modeId === 'survival' ? 3.2 : 4),
+    waveTimer: prepSeconds(autoPrepBase(modeId)),
     spawnQueue: [],
     waveActive: false,
     wavesCompleted: 0,
@@ -203,6 +213,8 @@ export function createInitialState(
     playerDispatchCd: 0,
     aiThinkTimer: versus ? 2.2 : 0,
     hudTroopScroll: 0,
+    hudHover: null,
+    hudPinnedInfo: null,
     flags: [],
     playerCaptures: 0,
     aiCaptures: 0,

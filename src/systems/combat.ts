@@ -170,7 +170,7 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
     tower.cooldown = 1 / fireRate
     tower.muzzleFlash = 0.12
     tower.engaged = true
-    if (!isAudioMuted()) sfxShoot()
+    if (!isAudioMuted()) sfxShoot(tower.type)
   }
 
   updateProjectiles(state, map, dt)
@@ -298,6 +298,7 @@ function fireLaser(
     if (dmg > 0.5) {
       tower.muzzleFlash = 0.08
       tower.engaged = true
+      if (!isAudioMuted()) sfxShoot('laser')
     }
 
     for (const e of inCone) {
@@ -330,6 +331,7 @@ function fireLaser(
   if (dmg > 0.5) {
     tower.muzzleFlash = 0.08
     tower.engaged = true
+    if (!isAudioMuted()) sfxShoot('laser')
   }
   for (const t of structCone) {
     const d = Math.hypot(t.x - tower.x, t.y - tower.y)

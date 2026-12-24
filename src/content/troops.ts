@@ -1,6 +1,8 @@
-import type { EnemyId, ModeId } from '../core/types'
-import { CTF_TROOP_BY_ID, CTF_TROOP_ORDER, CTF_TROOPS, ctfTroopCost } from './ctf'
-import { ENEMIES } from './enemies'
+import type { DifficultyId, EnemyId, ModeId } from '../core/types'
+import { CTF_TROOP_BY_ID, CTF_TROOP_HP_MUL, CTF_TROOP_ORDER, CTF_TROOPS, CTF_TROOP_SPEED_MUL, ctfTroopCost } from './ctf'
+import { DIFFICULTIES } from './difficulty'
+import { duelTroopWave } from './duel'
+import { ENEMIES, scaledEnemy } from './enemies'
 
 export interface TroopDef {
   id: EnemyId
@@ -46,4 +48,24 @@ export function troopCost(id: EnemyId, mode: ModeId = 'duel'): number {
 export function troopLane(id: EnemyId, mode: ModeId = 'duel'): 'ground' | 'flying' {
   const table = mode === 'ctf' ? CTF_TROOP_BY_ID : TROOP_BY_ID
   return table[id]?.lane ?? (ENEMIES[id].traits?.flying ? 'flying' : 'ground')
+}
+
+/** Stats a troop will spawn with right now, matching createEnemy's versus scaling. */
+export function troopPreviewStats(
+  id: EnemyId,
+  mode: ModeId,
+  elapsed: number,
+  difficulty: DifficultyId,
+): { hp: number; speed: number; armor: number } {
+  const diff = DIFFICULTIES[difficulty]
+  const ctf = mode === 'ctf'
+  const wave = mode === 'duel' || ctf ? duelTroopWave(elapsed) : 1
+  const def = scaledEnemy(ENEMIES[id], wave, mode, false, {
+    hpMul: diff.hpMul * (ctf ? CTF_TROOP_HP_MUL : 1),
+    goldMul: diff.goldRewardMul,
+    speedMul: diff.speedMul * (ctf ? CTF_TROOP_SPEED_MUL : 1),
+  })
+  const baseArmor = ENEMIES[id].traits?.armor ?? 0
+  const armor = baseArmor > 0 ? Math.round(baseArmor * (1 + Math.max(0, wave - 1) * 0.12)) : 0
+  return { hp: def.hp, speed: def.speed, armor }
 }

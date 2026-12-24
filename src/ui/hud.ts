@@ -1,17 +1,19 @@
 import { DIFFICULTIES } from '../content/difficulty'
 import { effectiveComboMul } from '../content/duel'
 import { MODES } from '../content/modes'
-import { troopOrderForMode, troopsForMode, troopCost } from '../content/troops'
+import { troopLane, troopOrderForMode, troopPreviewStats, troopsForMode, troopCost } from '../content/troops'
 import { ENEMIES } from '../content/enemies'
-import { isTowerUnlocked } from '../content/unlocks'
-import { TOWERS, TOWER_ORDER, towerStats } from '../content/towers'
+import { isTowerUnlocked, towerUnlockRequirement } from '../content/unlocks'
+import { TOWERS, TOWER_ORDER, towerAuraSummary, towerDps, towerPathPreview, towerStats, formatDps } from '../content/towers'
+import { resistanceHint, towerMatchups } from '../systems/damage'
+import { getSettings } from './settings'
 import { sellValueFor } from '../systems/economy'
 import { isCtf, isVersus } from '../systems/duel'
 import { tutorialTip } from '../content/tutorial'
 import { ctfCapturesLabel } from '../systems/ctf'
 import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
 import { drawTowerIcon } from '../systems/silhouettes'
-import type { GameState, MapDef, TowerId, UpgradePath } from '../core/types'
+import type { EnemyId, GameState, HudInfoTarget, MapDef, TowerId, UpgradePath } from '../core/types'
 import { compactViewportFill, getHudLayout, hudHeight, touchCanvasPx } from './layout'
 
 /** Desktop HUD height; prefer `hudHeight()` for layout-aware sizing. */
@@ -73,10 +75,10 @@ export interface HudHit {
   path?: UpgradePath
 }
 
-const UPGRADE_BOX_W = 380
-const UPGRADE_BOX_H = 152
-const UPGRADE_BOX_W_COMPACT = 520
-const UPGRADE_BOX_H_COMPACT = 220
+const UPGRADE_BOX_W = 460
+const UPGRADE_BOX_H = 210
+const UPGRADE_BOX_W_COMPACT = 560
+const UPGRADE_BOX_H_COMPACT = 276
 
 interface HudMetrics {
   layout: ReturnType<typeof getHudLayout>
@@ -181,7 +183,7 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
   const upgradeX = sellX - btnGap - upW
 
   const undoW = hideHints ? Math.max(140, Math.round(finger * 1.4)) : 64
-  const startW = hideHints ? Math.max(180, Math.round(finger * 1.8)) : 88
+  const startW = hideHints ? Math.max(180, Math.round(finger * 1.8)) : 98
   const undoX = hideHints ? pad : scrollRightX + scrollBtnW + 10
   const startX = undoX + undoW + btnGap
 
@@ -235,6 +237,35 @@ function upgradeModalBox(map: MapDef): { boxW: number; boxH: number; bx: number;
   const boxW = compact ? UPGRADE_BOX_W_COMPACT : UPGRADE_BOX_W
   const boxH = compact ? UPGRADE_BOX_H_COMPACT : UPGRADE_BOX_H
   return { boxW, boxH, bx: (w - boxW) / 2, by: mapH / 2 - boxH / 2 }
+}
+
+/** Shared geometry for the A/B path buttons and close control in the upgrade picker. */
+function upgradeModalControls(map: MapDef): {
+  compact: boolean
+  box: ReturnType<typeof upgradeModalBox>
+  btnW: number
+  btnH: number
+  btnY: number
+  leftX: number
+  rightX: number
+  closeSize: number
+} {
+  const box = upgradeModalBox(map)
+  const compact = getHudLayout(mapPixelHeight(map), canvasWidth(map)).hideHints
+  const btnW = compact ? 240 : 206
+  const btnH = compact ? 60 : 38
+  const btnY = box.by + (compact ? 84 : 62)
+  const gap = compact ? 20 : 16
+  return {
+    compact,
+    box,
+    btnW,
+    btnH,
+    btnY,
+    leftX: box.bx + gap,
+    rightX: box.bx + box.boxW - btnW - gap,
+    closeSize: compact ? 36 : 20,
+  }
 }
 
 export function hitTestHud(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
@@ -385,19 +416,14 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
 
 function hitTestUpgradeModalAt(x: number, y: number, map: MapDef, state: GameState): HudHit | null {
   if (state.upgradeChoiceTowerId == null) return null
-  const { boxW, boxH, bx, by } = upgradeModalBox(map)
+  const { box } = upgradeModalControls(map)
+  const { boxW, boxH, bx, by } = box
   if (y < by || y > by + boxH || x < bx || x > bx + boxW) return null
   const tower = state.towers.find((t) => t.id === state.upgradeChoiceTowerId)
   if (!tower) return null
-  const compact = getHudLayout(mapPixelHeight(map), canvasWidth(map)).hideHints
-  const btnW = compact ? 220 : 158
-  const btnH = compact ? 56 : 38
-  const btnY = by + (compact ? 88 : 66)
-  const leftX = bx + 18
-  const rightX = bx + boxW - btnW - 18
+  const { btnW, btnH, btnY, leftX, rightX, closeSize } = upgradeModalControls(map)
   if (x >= leftX && x <= leftX + btnW && y >= btnY && y <= btnY + btnH) return { kind: 'pathA', path: 'a' }
   if (x >= rightX && x <= rightX + btnW && y >= btnY && y <= btnY + btnH) return { kind: 'pathB', path: 'b' }
-  const closeSize = compact ? 36 : 20
   if (
     x >= bx + boxW - closeSize - 10 &&
     x <= bx + boxW - 10 &&
@@ -690,7 +716,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const sellLabel = isBuildPhase(state) ? `Sell $${sellAmt}*` : `Sell $${sellAmt}`
       drawBtn(ctx, m.sellX, m.actionY, m.sellW, m.actionBtnH, sellLabel, true)
       if (!hideHints) {
-        drawSelectedTowerPanel(ctx, w / 2 - 140, m.barTop + 48, 280, 22, tower, def, stats.pathLabel)
+        drawSelectedTowerPanel(ctx, w / 2 - 190, m.barTop + 48, 380, 22, tower, def, stats.pathLabel)
       } else {
         const panelW = Math.max(180, m.upgradeX - pad - 12)
         drawSelectedTowerPanel(
@@ -722,8 +748,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
           ? 'Start Bout'
           : `Start Wave`
         : versus
-          ? 'Start'
-          : 'Start ⏎',
+          ? 'Start Bout'
+          : 'Start Wave ⏎',
       canStart,
       canStart ? '#1a3328' : undefined,
     )
@@ -731,6 +757,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
 
   if (state.upgradeChoiceTowerId != null) {
     drawUpgradeChoiceModal(ctx, map, state)
+  } else if (!state.paused) {
+    drawHudInfoCard(ctx, map, state)
   }
 
   if (state.paused) drawPauseOverlay(ctx, map)
@@ -766,63 +794,76 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   const def = TOWERS[tower.type]
   const w = canvasWidth(map)
   const mapH = mapPixelHeight(map)
-  const compact = getHudLayout(mapH, w).hideHints
+  const controls = upgradeModalControls(map)
+  const { compact, box, btnW, btnH, btnY, leftX, rightX, closeSize } = controls
+  const { boxW, boxH, bx, by } = box
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.fillRect(0, 0, w, mapH)
 
-  const { boxW, boxH, bx, by } = upgradeModalBox(map)
-  ctx.fillStyle = 'rgba(14, 18, 28, 0.96)'
+  ctx.fillStyle = 'rgba(14, 18, 28, 0.97)'
   ctx.strokeStyle = def.color
   ctx.lineWidth = 2
   roundRect(ctx, bx, by, boxW, boxH, 12)
   ctx.fill()
   ctx.stroke()
   ctx.fillStyle = def.color + '22'
-  roundRect(ctx, bx + 2, by + 2, boxW - 4, compact ? 48 : 36, 10)
+  roundRect(ctx, bx + 2, by + 2, boxW - 4, compact ? 52 : 38, 10)
   ctx.fill()
 
   ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 22px "IBM Plex Sans", system-ui, sans-serif' : 'bold 16px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.font = compact ? 'bold 25px "IBM Plex Sans", system-ui, sans-serif' : 'bold 17px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(`Upgrade path — ${def.name}`, w / 2, by + (compact ? 32 : 24))
-  ctx.font = compact ? '15px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText(`Upgrade path — ${def.name}`, w / 2, by + (compact ? 36 : 27))
+  ctx.font = compact ? '16px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillStyle = '#aab2c4'
 
   const cost = towerStats(def, 1, null).upgradeCost
-  ctx.fillText(`Level 2 · $${cost}`, w / 2, by + (compact ? 64 : 50))
-
-  const btnW = compact ? 220 : 158
-  const btnH = compact ? 56 : 38
-  const btnY = by + (compact ? 88 : 66)
-  drawBtn(
-    ctx,
-    bx + 18,
-    btnY,
-    btnW,
-    btnH,
-    `A · ${def.pathA.label}`,
-    state.gold >= cost,
-    def.pathA.label === 'Rapid' ? '#f1c40f44' : undefined,
+  const canAfford = state.gold >= cost
+  ctx.fillText(
+    `Level 2 · $${cost}${canAfford ? '' : ' · not enough gold'}`,
+    w / 2,
+    by + (compact ? 68 : 50),
   )
-  drawBtn(
-    ctx,
-    bx + boxW - btnW - 18,
-    btnY,
-    btnW,
-    btnH,
-    `B · ${def.pathB.label}`,
-    state.gold >= cost,
-    '#5dade244',
-  )
-  ctx.fillStyle = '#8b93a8'
-  ctx.font = compact ? '13px "IBM Plex Sans", system-ui, sans-serif' : '10px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText(def.pathA.description, bx + 18 + btnW / 2, btnY + btnH + (compact ? 22 : 16))
-  ctx.fillText(def.pathB.description, bx + boxW - 18 - btnW / 2, btnY + btnH + (compact ? 22 : 16))
-  ctx.fillStyle = '#666'
-  ctx.font = compact ? '12px "IBM Plex Sans", system-ui, sans-serif' : '10px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText(compact ? 'Tap a path · X to cancel' : 'Esc cancel · A / B keys', w / 2, by + boxH - 12)
 
-  const closeSize = compact ? 36 : 20
+  drawBtn(ctx, leftX, btnY, btnW, btnH, `A · ${def.pathA.label}`, canAfford, '#f1c40f33')
+  drawBtn(ctx, rightX, btnY, btnW, btnH, `B · ${def.pathB.label}`, canAfford, '#5dade233')
+
+  const previewA = towerPathPreview(def, 'a')
+  const previewB = towerPathPreview(def, 'b')
+  const statY = btnY + btnH + (compact ? 24 : 18)
+  const noteY = statY + (compact ? 23 : 14)
+  const l3Y = noteY + (compact ? 23 : 14)
+  const descY = l3Y + (compact ? 23 : 15)
+  const maxTextW = compact ? btnW + 30 : btnW + 36
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = '#eef2fa'
+  ctx.font = `${compact ? 'bold 16px' : 'bold 11px'} "IBM Plex Sans", system-ui, sans-serif`
+  ctx.fillText(previewA.level2Line, leftX + btnW / 2, statY, maxTextW)
+  ctx.fillText(previewB.level2Line, rightX + btnW / 2, statY, maxTextW)
+  if (previewA.level2Note || previewB.level2Note) {
+    ctx.fillStyle = '#e8c47a'
+    ctx.font = `${compact ? '14px' : '10.5px'} "IBM Plex Sans", system-ui, sans-serif`
+    if (previewA.level2Note) ctx.fillText(previewA.level2Note, leftX + btnW / 2, noteY, maxTextW)
+    if (previewB.level2Note) ctx.fillText(previewB.level2Note, rightX + btnW / 2, noteY, maxTextW)
+  }
+  ctx.fillStyle = '#9fd4f5'
+  ctx.font = `${compact ? '15px' : '11px'} "IBM Plex Sans", system-ui, sans-serif`
+  ctx.fillText(previewA.level3Line, leftX + btnW / 2, l3Y, maxTextW)
+  ctx.fillText(previewB.level3Line, rightX + btnW / 2, l3Y, maxTextW)
+  ctx.fillStyle = '#9aa5b8'
+  ctx.font = `${compact ? '14px' : '11px'} "IBM Plex Sans", system-ui, sans-serif`
+  ctx.fillText(def.pathA.description, leftX + btnW / 2, descY, maxTextW)
+  ctx.fillText(def.pathB.description, rightX + btnW / 2, descY, maxTextW)
+  ctx.fillStyle = '#7f889c'
+  ctx.font = compact ? '13px "IBM Plex Sans", system-ui, sans-serif' : '10.5px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillText(
+    compact ? 'Tap a path · X to cancel' : 'Pick one path · Esc cancel · A / B keys',
+    w / 2,
+    by + boxH - (compact ? 15 : 11),
+  )
+
   ctx.fillStyle = '#3a4256'
   roundRect(ctx, bx + boxW - closeSize - 10, by + 10, closeSize, closeSize, 6)
   ctx.fill()
@@ -884,22 +925,342 @@ function drawPauseOverlay(ctx: CanvasRenderingContext2D, map: MapDef): void {
   drawBtn(ctx, p.menuX, p.btnY, p.btnW, p.btnH, compact ? 'Menu' : 'Menu (Q)', true, '#3a1f24')
 }
 
+interface InfoCardLayout {
+  x: number
+  y: number
+  w: number
+  h: number
+  compact: boolean
+  target: HudInfoTarget
+}
+
+/** Geometry for the shop slot info card, shared by drawing and tap-to-close hit tests. */
+function infoCardLayout(map: MapDef, state: GameState): InfoCardLayout | null {
+  // A pinned (touch/pen) card wins over incidental hover so its close hint stays available.
+  const target = state.hudPinnedInfo ?? state.hudHover
+  if (!target) return null
+  const mapW = canvasWidth(map)
+  const mapH = mapPixelHeight(map)
+  const m = computeHudMetrics(mapH, mapW, isVersus(state))
+  const compact = m.layout.hideHints
+  const w = compact ? mapW - 24 : 384
+  const h = compact ? 240 : 170
+  let anchorX = mapW / 2
+  if (!compact) {
+    const order: readonly (TowerId | EnemyId)[] =
+      target.kind === 'troop' ? troopOrderForMode(state.mode) : TOWER_ORDER
+    const scroll = target.kind === 'troop' ? state.hudTroopScroll : state.hudTowerScroll
+    const idx = order.indexOf(target.id)
+    const visibleIdx = idx - scroll
+    if (visibleIdx >= 0 && visibleIdx < m.layout.visibleSlots) {
+      anchorX =
+        m.listStart + visibleIdx * (m.layout.slotW + m.layout.slotGap) + m.layout.slotW / 2
+    }
+  }
+  const x = Math.max(8, Math.min(mapW - w - 8, anchorX - w / 2))
+  const y = Math.max(8, mapH - h - 12)
+  return { x, y, w, h, compact, target }
+}
+
+/** True when a point lands on the visible pinned info card (mobile tap-to-close). */
+export function hudInfoCardHitTest(x: number, y: number, map: MapDef, state: GameState): boolean {
+  const r = infoCardLayout(map, state)
+  if (!r) return false
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function towerTargetingText(def: (typeof TOWERS)[TowerId]): string {
+  if (def.targeting === 'air') return 'Air only'
+  if (def.targeting === 'ground') return 'Ground only'
+  return 'Ground + air'
+}
+
+function towerDetailLine(def: (typeof TOWERS)[TowerId], stats: ReturnType<typeof towerStats>): string {
+  if (def.kind === 'support') return 'Buffs nearby towers · does not attack'
+  const parts: string[] = []
+  if (stats.slowFactor < 1 && stats.slowDuration > 0) {
+    parts.push(`Slow to ${Math.round(stats.slowFactor * 100)}% for ${formatDps(stats.slowDuration)}s`)
+  }
+  if (stats.burnDps > 0) parts.push(`Burn ${formatDps(stats.burnDps)}/s for ${formatDps(stats.burnDuration)}s`)
+  if (stats.poisonDps > 0) {
+    parts.push(`Poison ${formatDps(stats.poisonDps)}/s for ${formatDps(stats.poisonDuration)}s`)
+  }
+  if (stats.splashRadius > 0) parts.push(`Splash ${Math.round(stats.splashRadius)}`)
+  if (stats.clusterRadius > 0) parts.push(`Cluster ${Math.round(stats.clusterRadius)}`)
+  if (stats.shots > 1) parts.push(`${stats.shots} shots`)
+  if (def.kind === 'laser') parts.push('Beam hits every enemy in a line')
+  return parts.length ? parts.join(' · ') : 'Single target'
+}
+
+function troopTraitLine(id: EnemyId): string {
+  const t = ENEMIES[id].traits
+  if (!t) return 'No special traits'
+  const parts: string[] = []
+  if (t.flying) parts.push('Flies over walls')
+  if (t.healRadius) parts.push('Heals nearby allies')
+  if (t.breacher) parts.push('Siege bonus vs towers')
+  if (t.runner) parts.push('Faster on short routes')
+  if (t.armor) parts.push(`Armor ${t.armor}`)
+  if (t.regenPerSec) parts.push('Regenerates HP')
+  if (t.slowResist) parts.push('Resists slow')
+  return parts.length ? parts.join(' · ') : 'No special traits'
+}
+
+/** Hover / tap info card for a tower or troop shop slot. */
+function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
+  const layout = infoCardLayout(map, state)
+  if (!layout) return
+  const { x, y, w, h, compact, target } = layout
+  const accent =
+    target.kind === 'tower' ? TOWERS[target.id].color : ENEMIES[target.id].color
+  const pinned = !!state.hudPinnedInfo
+  const L = compact
+    ? { pad: 18, icon: 38, iconCx: 21, name: 23, cost: 21, sub: 16, headBase: 45, subY: 69, divY: 81, statY: 111, stat: 18, detY: 137, det: 15.5, m1Y: 167, m1: 16, m2Y: 191, m2: 16, footY: 223, foot: 14.5 }
+    : { pad: 14, icon: 27, iconCx: 15, name: 17, cost: 14, sub: 11.5, headBase: 28, subY: 48, divY: 58, statY: 78, stat: 12.5, detY: 97, det: 11.5, m1Y: 119, m1: 11.5, m2Y: 136, m2: 11.5, footY: 158, foot: 11 }
+
+  ctx.save()
+  // Soft shadow under the panel.
+  ctx.save()
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)'
+  ctx.shadowBlur = 18
+  ctx.shadowOffsetY = 5
+  ctx.fillStyle = 'rgba(11, 15, 22, 0.97)'
+  roundRect(ctx, x, y, w, h, 10)
+  ctx.fill()
+  ctx.restore()
+  ctx.strokeStyle = accent + '99'
+  ctx.lineWidth = 1.5
+  roundRect(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, 10)
+  ctx.stroke()
+  ctx.fillStyle = accent
+  roundRect(ctx, x + 10, y + 1.5, w - 20, 3, 1.5)
+  ctx.fill()
+
+  const pad = L.pad
+  const iconX = x + pad + L.iconCx
+  const iconY = y + L.headBase - (compact ? 1 : 0)
+  const nameX = x + pad + L.icon * 0.95 + (compact ? 16 : 10)
+  const rightX = x + w - pad
+  const textW = w - pad * 2
+
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+
+  if (target.kind === 'tower') {
+    const def = TOWERS[target.id]
+    const stats = towerStats(def, 1, null)
+    const unlocked = isTowerUnlocked(state.unlockedTowers, target.id)
+    drawTowerIcon(ctx, target.id, iconX, iconY, L.icon, def.color, def.accentColor, unlocked ? 1 : 0.5, {
+      level: 1,
+    })
+
+    ctx.fillStyle = '#f1f4fa'
+    ctx.font = `bold ${L.name}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(def.name, nameX, y + L.headBase, rightX - nameX - 56)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = unlocked ? '#f1c40f' : '#a6afc0'
+    ctx.font = `bold ${L.cost}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(unlocked ? `$${def.cost}` : 'Locked', rightX, y + L.headBase)
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = unlocked ? '#9fb0c6' : '#e0b45c'
+    ctx.font = `${L.sub}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(
+      `${capitalize(def.damageType)} · ${towerTargetingText(def)} · ${towerUnlockRequirement(state.mode, target.id)}`,
+      x + pad,
+      y + L.subY,
+      textW,
+    )
+
+    ctx.strokeStyle = 'rgba(160, 176, 200, 0.16)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + pad, y + L.divY)
+    ctx.lineTo(rightX, y + L.divY)
+    ctx.stroke()
+
+    ctx.fillStyle = '#eef2fa'
+    ctx.font = `bold ${L.stat}px "IBM Plex Sans", system-ui, sans-serif`
+    const statLine =
+      def.kind === 'support'
+        ? `Aura: ${towerAuraSummary(stats)}`
+        : `DPS ${formatDps(towerDps(stats))} · ${formatDps(stats.fireRate)} shots/s · Range ${Math.round(stats.range)}`
+    ctx.fillText(statLine, x + pad, y + L.statY, textW)
+
+    ctx.fillStyle = '#a9b6ca'
+    ctx.font = `${L.det}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(towerDetailLine(def, stats), x + pad, y + L.detY, textW)
+
+    ctx.font = `${L.m1}px "IBM Plex Sans", system-ui, sans-serif`
+    if (def.kind === 'support') {
+      ctx.fillStyle = '#8fdd9c'
+      ctx.fillText('Pairs with: Splash, Flame, Laser kill zones', x + pad, y + L.m1Y, textW)
+      ctx.fillStyle = '#9fb0c6'
+      ctx.fillText('Place beside your main choke — never on the front line', x + pad, y + L.m2Y, textW)
+    } else {
+      const mu = towerMatchups(def.damageType, def.targeting)
+      ctx.fillStyle = mu.strong.length ? '#8fdd9c' : '#a9b6ca'
+      ctx.fillText(
+        `Strong vs: ${mu.strong.length ? mu.strong.map((id) => ENEMIES[id].name).join(', ') : 'none'}`,
+        x + pad,
+        y + L.m1Y,
+        textW,
+      )
+      ctx.fillStyle = mu.resisted.length ? '#f29a86' : '#a9b6ca'
+      ctx.fillText(
+        `Resisted by: ${mu.resisted.length ? mu.resisted.map((id) => ENEMIES[id].name).join(', ') : 'none'}`,
+        x + pad,
+        y + L.m2Y,
+        textW,
+      )
+    }
+
+    ctx.fillStyle = '#7f8ca2'
+    ctx.font = `${L.foot}px "IBM Plex Sans", system-ui, sans-serif`
+    const pathsTxt = `Level 2 paths: ${def.pathA.label} (A) · ${def.pathB.label} (B)`
+    if (pinned) {
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#a9b6ca'
+      ctx.fillText(compact ? 'Tap to close' : 'Tap card to close', rightX, y + L.footY)
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#7f8ca2'
+      ctx.fillText(pathsTxt, x + pad, y + L.footY, rightX - x - pad - (compact ? 100 : 84))
+    } else {
+      ctx.fillText(pathsTxt, x + pad, y + L.footY, textW)
+    }
+  } else {
+    const def = ENEMIES[target.id]
+    const roster = troopsForMode(state.mode).find((t) => t.id === target.id)
+    const lane = troopLane(target.id, state.mode)
+    const live = troopPreviewStats(target.id, state.mode, state.elapsed, state.difficulty)
+    const cost = troopCost(target.id, state.mode)
+
+    // Simple side-coloured unit badge.
+    const r = L.icon * 0.4
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'
+    ctx.beginPath()
+    ctx.ellipse(iconX, iconY + r * 0.85, r * 0.95, r * 0.34, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = def.color
+    ctx.beginPath()
+    ctx.arc(iconX, iconY, r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'
+    ctx.beginPath()
+    ctx.arc(iconX - r * 0.28, iconY - r * 0.3, r * 0.32, 0, Math.PI * 2)
+    ctx.fill()
+    if (lane === 'flying') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'
+      ctx.lineWidth = 1.4
+      ctx.beginPath()
+      ctx.moveTo(iconX - r * 0.9, iconY - r * 0.95)
+      ctx.lineTo(iconX - r * 1.75, iconY - r * 0.55)
+      ctx.moveTo(iconX + r * 0.9, iconY - r * 0.95)
+      ctx.lineTo(iconX + r * 1.75, iconY - r * 0.55)
+      ctx.stroke()
+    }
+
+    ctx.fillStyle = '#f1f4fa'
+    ctx.font = `bold ${L.name}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(roster?.name ?? def.name, nameX, y + L.headBase, rightX - nameX - 56)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = state.gold >= cost ? '#f1c40f' : '#f29a86'
+    ctx.font = `bold ${L.cost}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(`$${cost}`, rightX, y + L.headBase)
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#9fb0c6'
+    ctx.font = `${L.sub}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(
+      `${lane === 'flying' ? 'Air unit' : 'Ground unit'} · ${roster?.blurb ?? (lane === 'flying' ? 'Flying troop' : 'Ground troop')}`,
+      x + pad,
+      y + L.subY,
+      textW,
+    )
+
+    ctx.strokeStyle = 'rgba(160, 176, 200, 0.16)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + pad, y + L.divY)
+    ctx.lineTo(rightX, y + L.divY)
+    ctx.stroke()
+
+    ctx.fillStyle = '#eef2fa'
+    ctx.font = `bold ${L.stat}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(
+      `HP ${live.hp} · Speed ${Math.round(live.speed)}${live.armor > 0 ? ` · Armor ${live.armor}` : ''}`,
+      x + pad,
+      y + L.statY,
+      textW,
+    )
+
+    ctx.fillStyle = '#a9b6ca'
+    ctx.font = `${L.det}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(troopTraitLine(target.id), x + pad, y + L.detY, textW)
+
+    ctx.fillStyle = '#d6deea'
+    ctx.font = `${L.m1}px "IBM Plex Sans", system-ui, sans-serif`
+    const hint = resistanceHint(def.traits?.resistances)
+    ctx.fillText(`Matchups: ${hint || 'even damage'}`, x + pad, y + L.m1Y, textW)
+    ctx.fillStyle = '#9fb0c6'
+    ctx.font = `${L.m2}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillText(`Role: ${roster?.blurb ?? 'Dispatched troop'}`, x + pad, y + L.m2Y, textW)
+
+    ctx.fillStyle = '#7f8ca2'
+    ctx.font = `${L.foot}px "IBM Plex Sans", system-ui, sans-serif`
+    const footTxt = 'Troops panel: pick a slot, then press Send'
+    if (pinned) {
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#a9b6ca'
+      ctx.fillText(compact ? 'Tap to close' : 'Tap card to close', rightX, y + L.footY)
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#7f8ca2'
+      ctx.fillText(footTxt, x + pad, y + L.footY, rightX - x - pad - (compact ? 100 : 84))
+    } else {
+      ctx.fillText(footTxt, x + pad, y + L.footY, textW)
+    }
+  }
+  ctx.restore()
+}
+
 function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number, state: GameState): void {
   const compact = getHudLayout(top, w).hideHints
   const versus = isVersus(state)
+  const auto = getSettings().autoStartWaves
   const accent = versus ? (isCtf(state) ? '#6bbf74' : '#d9a441') : '#7cc4e8'
   const title = versus ? 'PREP' : 'BUILD'
   const countdown = versus
-    ? `Bout starts in ${state.waveTimer.toFixed(1)}s`
-    : `Wave ${state.wave + 1} in ${state.waveTimer.toFixed(1)}s`
-  const note = versus
-    ? isCtf(state)
-      ? `Build left · steal their flag · first to ${state.capturesToWin} captures wins`
-      : 'Build on your half (left) · switch to Troops to dispatch'
-    : isBuildPhase(state)
-      ? 'Higher sell refund (*) · lengthen route for wave bonus'
-      : 'Rearrange towers · bend the maze route'
-  const action = versus ? 'Use Start Bout below when ready' : 'Tap Start Wave below when ready'
+    ? `Bout starts in ${Math.max(0, state.waveTimer).toFixed(1)}s`
+    : `Wave ${state.wave + 1} in ${Math.max(0, state.waveTimer).toFixed(1)}s`
+  const ctfNote = `Build left · steal their flag · first to ${state.capturesToWin} captures wins`
+  const manualBuildNote = 'Place towers, then start when ready · sell refund (*) in BUILD'
+  const autoBuildNote = isBuildPhase(state)
+    ? 'Higher sell refund (*) · lengthen route for wave bonus'
+    : 'Rearrange towers · bend the maze route'
+  const heading = auto ? `${title}  ·  ${countdown}` : `${title}  ·  READY`
+  const note = auto
+    ? versus
+      ? isCtf(state)
+        ? ctfNote
+        : 'Build on your half (left) · switch to Troops to dispatch'
+      : autoBuildNote
+    : versus
+      ? isCtf(state)
+        ? ctfNote
+        : 'Build on your left half, then start the bout when ready'
+      : manualBuildNote
+  const action = auto
+    ? 'Or press Start below to begin early'
+    : versus
+      ? 'Use Start Bout below when ready'
+      : 'Tap Start Wave below when ready'
 
   const countFont = compact ? 'bold 16px "IBM Plex Sans", system-ui, sans-serif' : 'bold 15px "IBM Plex Sans", system-ui, sans-serif'
   const noteFont = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
@@ -907,7 +1268,7 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   ctx.font = noteFont
   const noteW = ctx.measureText(note).width
   ctx.font = countFont
-  const countW = ctx.measureText(countdown).width
+  const countW = ctx.measureText(heading).width
   const chipW = Math.min(w - 24, Math.max(280, noteW + 36, countW + 36))
   const chipH = compact ? 78 : 64
   const cx = w / 2
@@ -915,8 +1276,8 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   // Leave the strip under the tutorial free for placement toasts.
   const y = tutorialTip(state) ? (compact ? 128 : 122) : 10
 
-  ctx.fillStyle = 'rgba(14, 18, 12, 0.82)'
-  ctx.strokeStyle = 'rgba(214, 226, 180, 0.22)'
+  ctx.fillStyle = 'rgba(14, 18, 12, 0.86)'
+  ctx.strokeStyle = auto ? 'rgba(214, 226, 180, 0.22)' : 'rgba(214, 226, 180, 0.36)'
   ctx.lineWidth = 1
   roundRect(ctx, x, y, chipW, chipH, 10)
   ctx.fill()
@@ -929,7 +1290,7 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   ctx.textBaseline = 'middle'
   ctx.fillStyle = accent
   ctx.font = compact ? '700 22px "Barlow Condensed", system-ui, sans-serif' : '700 20px "Barlow Condensed", system-ui, sans-serif'
-  ctx.fillText(`${title}  ·  ${countdown}`, cx, y + (compact ? 22 : 20), chipW - 20)
+  ctx.fillText(heading, cx, y + (compact ? 22 : 20), chipW - 20)
   ctx.fillStyle = '#c5cdb8'
   ctx.font = noteFont
   ctx.fillText(note, cx, y + (compact ? 44 : 42), chipW - 24)
@@ -1040,24 +1401,41 @@ function drawSelectedTowerPanel(
   def: (typeof TOWERS)[TowerId],
   pathLabel: string | null | undefined,
 ): void {
+  const stats = towerStats(def, tower.level, tower.upgradePath)
   ctx.fillStyle = '#1a2030'
   ctx.strokeStyle = def.color + '66'
   roundRect(ctx, x, y, w, h, 6)
   ctx.fill()
   ctx.stroke()
-  ctx.font = `${h >= 48 ? 18 : 11}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#e8eaef'
-  const targetTxt = def.targeting === 'air' ? ' · AA' : def.targeting === 'ground' ? ' · ground' : ''
-  const pathTxt = pathLabel ? ` · ${pathLabel}` : tower.level === 1 ? ` · paths: ${def.pathA.label} / ${def.pathB.label}` : ''
-  const hpTxt = tower.maxHp > 0 ? ` · ${Math.ceil(Math.max(0, tower.hp))}/${tower.maxHp} HP` : ''
-  ctx.fillText(
-    `${def.name}  Lv${tower.level} · ${def.damageType}${targetTxt}${pathTxt}${hpTxt}`,
-    x + 10,
-    y + h / 2,
-    Math.max(40, w - 20),
-  )
+  const twoLine = h >= 40
+  const pathTxt = pathLabel
+    ? ` · ${pathLabel}`
+    : tower.level === 1
+      ? ` · ${def.pathA.label}/${def.pathB.label}`
+      : ''
+  const hpTxt = tower.maxHp > 0 ? ` · HP ${Math.ceil(Math.max(0, tower.hp))}/${tower.maxHp}` : ''
+  const statTxt =
+    def.kind === 'support'
+      ? `Aura ${towerAuraSummary(stats, true)}`
+      : `DPS ${formatDps(towerDps(stats))} · Range ${Math.round(stats.range)}`
+  if (twoLine) {
+    ctx.font = 'bold 17px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.fillText(`${def.name} Lv${tower.level}${pathTxt}`, x + 14, y + h * 0.32, w - 28)
+    ctx.fillStyle = '#aab2c4'
+    ctx.font = '15px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.fillText(`${statTxt}${hpTxt}`, x + 14, y + h * 0.68, w - 28)
+  } else {
+    ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.fillText(
+      `${def.name} L${tower.level}${pathTxt} · ${statTxt}${hpTxt}`,
+      x + 10,
+      y + h / 2,
+      Math.max(40, w - 20),
+    )
+  }
 }
 
 function drawBtn(

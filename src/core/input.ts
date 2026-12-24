@@ -13,6 +13,7 @@ export class Input {
     pointermove: (e: PointerEvent) => void
     pointerup: (e: PointerEvent) => void
     pointercancel: (e: PointerEvent) => void
+    pointerleave: () => void
   }
 
   onKeyDown: ((key: string) => void) | null = null
@@ -20,6 +21,7 @@ export class Input {
   onPointerMove: ((x: number, y: number) => void) | null = null
   onPointerUp: ((x: number, y: number, button: number, pointerType: string) => void) | null = null
   onPointerCancel: ((x: number, y: number, button: number) => void) | null = null
+  onPointerLeave: (() => void) | null = null
   onWheel: ((deltaY: number, x: number, y: number) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
@@ -72,6 +74,9 @@ export class Input {
         this.mouse.down = false
         this.onPointerCancel?.(p.x, p.y, e.button)
       },
+      pointerleave: () => {
+        this.onPointerLeave?.()
+      },
     }
     window.addEventListener('keydown', this.listeners.keydown)
     window.addEventListener('keyup', this.listeners.keyup)
@@ -79,6 +84,7 @@ export class Input {
     canvas.addEventListener('pointermove', this.listeners.pointermove, { passive: false })
     window.addEventListener('pointerup', this.listeners.pointerup)
     window.addEventListener('pointercancel', this.listeners.pointercancel)
+    canvas.addEventListener('pointerleave', this.listeners.pointerleave)
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -123,5 +129,6 @@ export class Input {
     this.canvas.removeEventListener('pointermove', this.listeners.pointermove)
     window.removeEventListener('pointerup', this.listeners.pointerup)
     window.removeEventListener('pointercancel', this.listeners.pointercancel)
+    this.canvas.removeEventListener('pointerleave', this.listeners.pointerleave)
   }
 }

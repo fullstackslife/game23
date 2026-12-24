@@ -12,6 +12,7 @@ import type { EnemyId, GameState, MapDef, SideId } from '../core/types'
 import { findSpawnExit, tileCenter } from './pathfind'
 import { showToast, spawnGoldFloater } from './juice'
 import { isAudioMuted, sfxDispatch, sfxWaveStart } from './audio'
+import { getSettings } from '../ui/settings'
 
 export function isDuel(state: GameState): boolean {
   return state.mode === 'duel'
@@ -157,6 +158,10 @@ export function beginDuelBout(state: GameState): void {
 
 export function updateDuelPrep(state: GameState, dt: number): void {
   if (!isVersus(state) || state.phase !== 'betweenWaves') return
+  // Countdown pauses while the upgrade-path picker is open.
+  if (state.upgradeChoiceTowerId != null) return
+  // Player-paced by default: PREP waits for Start Bout / Enter.
+  if (!getSettings().autoStartWaves) return
   state.waveTimer -= dt
   if (state.waveTimer > 0) return
   beginDuelBout(state)

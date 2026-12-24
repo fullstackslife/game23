@@ -125,7 +125,7 @@ function paintStatic(c: Ctx, map: MapDef, versus: boolean): void {
   const mid = Math.floor(cols / 2)
   const style = terrainStyle(map.id)
 
-  c.fillStyle = '#131810'
+  c.fillStyle = '#0d120c'
   c.fillRect(0, 0, cols * ts, rows * ts)
 
   for (let row = 0; row < rows; row++) {
@@ -158,7 +158,7 @@ function paintStatic(c: Ctx, map: MapDef, versus: boolean): void {
   const h = rows * ts
   const vig = c.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, w * 0.62)
   vig.addColorStop(0, 'rgba(0,0,0,0)')
-  vig.addColorStop(1, 'rgba(0,0,0,0.32)')
+  vig.addColorStop(1, 'rgba(0,0,0,0.26)')
   c.fillStyle = vig
   c.fillRect(0, 0, w, h)
 }
@@ -167,43 +167,40 @@ function drawBuildTile(c: Ctx, col: number, row: number, ts: number, versus: boo
   const x = col * ts
   const y = row * ts
   const checker = (col + row) & 1
-  c.fillStyle = '#1b2117'
+  // Dark joints separate plots; buildable ground is clearly lighter than blocked earth.
+  c.fillStyle = '#0f140d'
   c.fillRect(x, y, ts, ts)
 
-  c.fillStyle = checker ? '#2a3326' : '#2e382a'
+  c.fillStyle = checker ? '#34432f' : '#374732'
   c.fillRect(x + 1, y + 1, ts - 2, ts - 2)
 
   const g = c.createLinearGradient(0, y, 0, y + ts)
-  g.addColorStop(0, 'rgba(222, 236, 190, 0.07)')
+  g.addColorStop(0, 'rgba(228, 244, 198, 0.12)')
   g.addColorStop(0.45, 'rgba(0,0,0,0)')
-  g.addColorStop(1, 'rgba(0,0,0,0.22)')
+  g.addColorStop(1, 'rgba(0,0,0,0.24)')
   c.fillStyle = g
   c.fillRect(x + 1, y + 1, ts - 2, ts - 2)
 
   if (versus) {
-    c.fillStyle = col < mid ? 'rgba(96, 148, 196, 0.14)' : 'rgba(214, 152, 84, 0.13)'
+    c.fillStyle = col < mid ? 'rgba(96, 158, 214, 0.17)' : 'rgba(222, 156, 84, 0.16)'
     c.fillRect(x + 1, y + 1, ts - 2, ts - 2)
   }
 
-  c.fillStyle = 'rgba(232, 242, 206, 0.16)'
-  c.fillRect(x + 1, y + 1, ts - 2, 1)
-  c.fillStyle = 'rgba(232, 242, 206, 0.07)'
-  c.fillRect(x + 1, y + 2, 1, ts - 4)
-  c.fillStyle = 'rgba(0,0,0,0.34)'
+  // Raised top lip and shaded foot give each plot a readable edge.
+  c.fillStyle = 'rgba(236, 246, 210, 0.2)'
+  c.fillRect(x + 1, y + 1, ts - 2, 1.5)
+  c.fillStyle = 'rgba(232, 242, 206, 0.09)'
+  c.fillRect(x + 1, y + 2, 1.5, ts - 4)
+  c.fillStyle = 'rgba(0,0,0,0.4)'
   c.fillRect(x + 1, y + ts - 3, ts - 2, 2)
-  c.fillStyle = 'rgba(0,0,0,0.18)'
-  c.fillRect(x + ts - 2, y + 2, 1, ts - 4)
+  c.fillStyle = 'rgba(0,0,0,0.22)'
+  c.fillRect(x + ts - 2, y + 2, 1.5, ts - 4)
 
-  const n = 2 + Math.floor(hash(col, row, 3) * 3)
-  for (let i = 0; i < n; i++) {
-    const px = x + 4 + hash(col, row, 10 + i) * (ts - 9)
-    const py = y + 4 + hash(col, row, 20 + i) * (ts - 11)
-    c.fillStyle = i % 2 ? 'rgba(236, 244, 210, 0.06)' : 'rgba(0, 0, 0, 0.12)'
-    c.fillRect(px, py, 2, 1.5)
-  }
-
-  c.strokeStyle = 'rgba(206, 218, 168, 0.18)'
+  // Inset plot outline + brighter corner brackets mark every tile as buildable.
+  c.strokeStyle = 'rgba(226, 240, 196, 0.08)'
   c.lineWidth = 1
+  c.strokeRect(x + 4.5, y + 4.5, ts - 9, ts - 9)
+  c.strokeStyle = 'rgba(220, 236, 190, 0.3)'
   c.beginPath()
   const k = 5
   for (const [cx, cy, dx, dy] of [
@@ -217,18 +214,44 @@ function drawBuildTile(c: Ctx, col: number, row: number, ts: number, versus: boo
     c.lineTo(cx, cy + dy * k)
   }
   c.stroke()
+
+  const n = 2 + Math.floor(hash(col, row, 3) * 3)
+  for (let i = 0; i < n; i++) {
+    const px = x + 6 + hash(col, row, 10 + i) * (ts - 13)
+    const py = y + 6 + hash(col, row, 20 + i) * (ts - 15)
+    c.fillStyle = i % 2 ? 'rgba(236, 244, 210, 0.09)' : 'rgba(0, 0, 0, 0.14)'
+    c.fillRect(px, py, 2.5, 1.5)
+  }
+  // A few grass strokes break up the flat fill.
+  const tufts = 1 + Math.floor(hash(col, row, 31) * 2)
+  for (let i = 0; i < tufts; i++) {
+    const gx = x + 8 + hash(col, row, 32 + i) * (ts - 16)
+    const gy = y + 10 + hash(col, row, 36 + i) * (ts - 20)
+    c.strokeStyle = i % 2 ? 'rgba(178, 204, 142, 0.22)' : 'rgba(160, 188, 124, 0.16)'
+    c.lineWidth = 1
+    c.beginPath()
+    c.moveTo(gx, gy + 2.5)
+    c.lineTo(gx - 1.5, gy - 1)
+    c.moveTo(gx, gy + 2.5)
+    c.lineTo(gx + 1.5, gy - 1.5)
+    c.stroke()
+  }
 }
 
 function drawGround(c: Ctx, col: number, row: number, ts: number): void {
   const x = col * ts
   const y = row * ts
-  c.fillStyle = '#1a2016'
+  // Impassable earth: much darker than build plots so rock blocks read immediately.
+  c.fillStyle = '#0f140c'
   c.fillRect(x, y, ts, ts)
-  c.fillStyle = 'rgba(0,0,0,0.18)'
+  c.fillStyle = 'rgba(0,0,0,0.34)'
   c.fillRect(x, y, ts, ts)
   const h = hash(col, row, 5)
   c.fillStyle = 'rgba(210, 224, 170, 0.04)'
   c.fillRect(x + 4 + h * (ts - 12), y + 4 + hash(col, row, 6) * (ts - 12), 3, 2)
+  c.strokeStyle = 'rgba(0,0,0,0.35)'
+  c.lineWidth = 1
+  c.strokeRect(x + 0.5, y + 0.5, ts - 1, ts - 1)
 }
 
 function drawBlockedTile(c: Ctx, style: TerrainStyle, map: MapDef, col: number, row: number, ts: number): void {
@@ -619,6 +642,7 @@ export function drawRouteChevrons(
   size: number,
   color: string,
   spacing = 30,
+  lineWidth = 1.7,
 ): void {
   if (path.length < 2) return
   const offset = (elapsed * 28) % spacing
@@ -626,7 +650,7 @@ export function drawRouteChevrons(
   let travelled = 0
   ctx.save()
   ctx.strokeStyle = color
-  ctx.lineWidth = 1.7
+  ctx.lineWidth = lineWidth
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (let i = 1; i < path.length; i++) {

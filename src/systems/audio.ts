@@ -1,3 +1,4 @@
+import type { TowerId } from '../core/types'
 import { getSettings, loadSettings } from '../ui/settings'
 
 const MUTE_KEY = 'laneDefenseMute'
@@ -50,6 +51,69 @@ export function primeAudio(): void {
   }
 }
 
+const lastPlayed = new Map<string, number>()
+
+/** Drops repeats inside `minGap` seconds so mass events (leaks, dispatch spam) don't stack into noise. */
+function throttled(key: string, minGap: number): boolean {
+  const now = typeof performance !== 'undefined' ? performance.now() / 1000 : Date.now() / 1000
+  const last = lastPlayed.get(key) ?? -Infinity
+  if (now - last < minGap) return true
+  lastPlayed.set(key, now)
+  return false
+}
+
+let noiseBuffer: AudioBuffer | null = null
+
+function getNoiseBuffer(ac: AudioContext): AudioBuffer | null {
+  if (noiseBuffer && noiseBuffer.sampleRate === ac.sampleRate) return noiseBuffer
+  try {
+    const length = Math.floor(ac.sampleRate * 0.6)
+    const buf = ac.createBuffer(1, length, ac.sampleRate)
+    const data = buf.getChannelData(0)
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1
+    noiseBuffer = buf
+    return buf
+  } catch {
+    return null
+  }
+}
+
+/** Filtered noise burst for blasts, flames and metallic cracks. */
+function playNoise(
+  duration: number,
+  gain: number,
+  filterType: BiquadFilterType,
+  freq: number,
+  when = 0,
+  freqEnd?: number,
+  q = 1,
+): void {
+  if (muted || !ctx) return
+  if (ctx.state === 'suspended') void ctx.resume()
+  const buf = getNoiseBuffer(ctx)
+  if (!buf) return
+  const t0 = ctx.currentTime + when
+  const src = ctx.createBufferSource()
+  src.buffer = buf
+  const filter = ctx.createBiquadFilter()
+  filter.type = filterType
+  filter.frequency.setValueAtTime(freq, t0)
+  filter.Q.value = q
+  if (freqEnd != null) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration)
+  }
+  const g = ctx.createGain()
+  const amp = Math.max(0.0002, gain * getSettings().masterVolume)
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(amp, t0 + 0.006)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
+  src.connect(filter)
+  filter.connect(g)
+  g.connect(ctx.destination)
+  src.start(t0)
+  src.stop(t0 + duration + 0.02)
+}
+
 function playTone(
   freq: number,
   duration: number,
@@ -83,12 +147,73 @@ export function sfxPlace(): void {
   playTone(780, 0.08, 'sine', 0.04, 0.03)
 }
 
-export function sfxShoot(): void {
+/** Minimum real-time gap between repeats of each weapon's fire sound. */
+const SHOT_GAPS: Record<TowerId, number> = {
+  basic: 0.055,
+  sniper: 0.085,
+  splash: 0.11,
+  slow: 0.075,
+  laser: 0.12,
+  poison: 0.085,
+  multishot: 0.06,
+  support: 0.2,
+  flame: 0.11,
+  bomb: 0.12,
+  flak: 0.07,
+}
+
+/** Per-weapon fire sounds: each tower family gets its own pitch, shape and noise texture. */
+export function sfxShoot(tower: TowerId): void {
+  if (tower === 'support') return
+  if (throttled(`shot:${tower}`, SHOT_GAPS[tower])) return
   primeAudio()
-  playTone(180 + Math.random() * 40, 0.04, 'square', 0.025)
+  switch (tower) {
+    case 'sniper':
+      playNoise(0.06, 0.055, 'highpass', 1700, 0, undefined, 0.8)
+      playTone(170, 0.09, 'sine', 0.055, 0, 55)
+      playTone(940, 0.03, 'square', 0.018, 0, 300)
+      break
+    case 'splash':
+      playTone(122, 0.14, 'sine', 0.065, 0, 46)
+      playNoise(0.08, 0.032, 'lowpass', 420, 0.01, 220)
+      break
+    case 'slow':
+      playTone(1180, 0.07, 'sine', 0.03, 0, 820)
+      playTone(1680, 0.09, 'sine', 0.022, 0.025, 1240)
+      break
+    case 'laser':
+      playTone(940, 0.06, 'sawtooth', 0.018, 0, 560)
+      playTone(1880, 0.04, 'triangle', 0.012, 0, 1120)
+      break
+    case 'poison':
+      playTone(360, 0.07, 'sine', 0.032, 0, 210)
+      playTone(540, 0.06, 'triangle', 0.014, 0.035, 330)
+      break
+    case 'multishot':
+      for (let i = 0; i < 3; i++) playTone(520 + i * 70, 0.028, 'square', 0.015, i * 0.032, 300 + i * 40)
+      break
+    case 'flame':
+      playNoise(0.14, 0.038, 'bandpass', 760, 0, 380, 0.7)
+      playNoise(0.08, 0.02, 'lowpass', 300, 0.02, 180)
+      break
+    case 'bomb':
+      playTone(88, 0.18, 'sine', 0.085, 0, 36)
+      playNoise(0.12, 0.042, 'lowpass', 260, 0, 120)
+      break
+    case 'flak':
+      playNoise(0.05, 0.042, 'bandpass', 1500, 0, 900, 0.9)
+      playTone(250, 0.06, 'square', 0.022, 0, 520)
+      break
+    case 'basic':
+    default:
+      playTone(640, 0.035, 'square', 0.018, 0, 300)
+      playTone(1040, 0.045, 'sine', 0.012, 0.012, 520)
+      break
+  }
 }
 
 export function sfxKill(): void {
+  if (throttled('kill', 0.035)) return
   primeAudio()
   playTone(280, 0.05, 'triangle', 0.035)
   playTone(420, 0.07, 'triangle', 0.025, 0.02)
@@ -133,17 +258,6 @@ export function sfxUndo(): void {
   primeAudio()
   playTone(360, 0.05, 'triangle', 0.03)
   playTone(300, 0.08, 'triangle', 0.025, 0.03)
-}
-
-const lastPlayed = new Map<string, number>()
-
-/** Drops repeats inside `minGap` seconds so mass events (leaks, dispatch spam) don't stack into noise. */
-function throttled(key: string, minGap: number): boolean {
-  const now = typeof performance !== 'undefined' ? performance.now() / 1000 : Date.now() / 1000
-  const last = lastPlayed.get(key) ?? -Infinity
-  if (now - last < minGap) return true
-  lastPlayed.set(key, now)
-  return false
 }
 
 /** Level-up shimmer; level 3 adds a top note. */

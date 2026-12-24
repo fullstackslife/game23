@@ -3,6 +3,8 @@ export type PathStyle = 'default' | 'colorblind'
 
 export interface GameSettings {
   masterVolume: number
+  /** When off (default), BUILD/PREP waits for the player to start the wave. */
+  autoStartWaves: boolean
   particleDensity: ParticleDensity
   pathStyle: PathStyle
   showHeatmap: boolean
@@ -12,9 +14,10 @@ const KEY = 'game23-settings-v1'
 
 const DEFAULTS: GameSettings = {
   masterVolume: 0.7,
+  autoStartWaves: false,
   particleDensity: 'high',
   pathStyle: 'default',
-  showHeatmap: true,
+  showHeatmap: false,
 }
 
 let settings: GameSettings = { ...DEFAULTS }
@@ -26,6 +29,7 @@ export function loadSettings(): GameSettings {
     const parsed = JSON.parse(raw) as Partial<GameSettings>
     settings = {
       masterVolume: clamp01(parsed.masterVolume ?? DEFAULTS.masterVolume),
+      autoStartWaves: parsed.autoStartWaves ?? DEFAULTS.autoStartWaves,
       particleDensity: parsed.particleDensity ?? DEFAULTS.particleDensity,
       pathStyle: parsed.pathStyle ?? DEFAULTS.pathStyle,
       showHeatmap: parsed.showHeatmap ?? DEFAULTS.showHeatmap,

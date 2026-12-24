@@ -49,7 +49,7 @@ import {
   achievementName,
   evaluateEndRunAchievements,
 } from '../ui/achievements'
-import { hitTestHud, hitTestPauseMenu, isInHud, screenToTile } from '../ui/hud'
+import { hitTestHud, hitTestPauseMenu, hudInfoCardHitTest, isInHud, screenToTile } from '../ui/hud'
 import { isCompactLayout, maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
@@ -105,6 +105,8 @@ export class GameScene implements Scene {
     this.state.paused = !this.state.paused
     this.paintDragging = false
     this.lastPaintKey = ''
+    this.state.hudPinnedInfo = null
+    this.state.hudHover = null
   }
 
   private flashTile(col: number, row: number, ok: boolean): void {
@@ -121,13 +123,15 @@ export class GameScene implements Scene {
     if (this.state.phase !== 'won' && this.state.phase !== 'lost' && !this.state.paused) {
       const step = dt * this.state.speed
       this.state.elapsed += step
+      // Auto-start countdowns pause while the upgrade-path picker is open.
+      const prepPaused = this.state.upgradeChoiceTowerId != null
       if (isVersus(this.state)) {
-        updateDuelPrep(this.state, step)
+        if (!prepPaused) updateDuelPrep(this.state, step)
         updateDuelEconomy(this.state, step)
         updateAiOpponent(this.state, this.map, step)
         updateCtf(this.state, this.map, step)
       } else {
-        updateBetweenWaves(this.state, MODES[this.state.mode], step)
+        if (!prepPaused) updateBetweenWaves(this.state, MODES[this.state.mode], step)
         updateWaves(this.state, this.map, MODES[this.state.mode], step)
       }
       updatePathing(this.state, this.map, step)
@@ -207,11 +211,26 @@ export class GameScene implements Scene {
       this.state.hoverRow = -1
       return
     }
-    if (isInHud(y, this.map)) {
+    if (this.state.settingsOpen || this.state.paused) {
+      this.state.hudHover = null
       this.state.hoverCol = -1
       this.state.hoverRow = -1
       return
     }
+    if (isInHud(y, this.map)) {
+      this.state.hoverCol = -1
+      this.state.hoverRow = -1
+      const hit = hitTestHud(x, y, this.map, this.state)
+      if (hit?.kind === 'towerType' && hit.towerType) {
+        this.state.hudHover = { kind: 'tower', id: hit.towerType }
+      } else if (hit?.kind === 'troopType' && hit.troopType) {
+        this.state.hudHover = { kind: 'troop', id: hit.troopType }
+      } else {
+        this.state.hudHover = null
+      }
+      return
+    }
+    this.state.hudHover = null
     const { col, row } = screenToTile(this.map, x, y)
     this.state.hoverCol = col
     this.state.hoverRow = row
@@ -224,10 +243,29 @@ export class GameScene implements Scene {
     }
   }
 
-  onPointerDown(x: number, y: number, _button: number): void {
+  onPointerLeave(): void {
+    this.state.hudHover = null
+    if (!this.paintDragging) {
+      this.state.hoverCol = -1
+      this.state.hoverRow = -1
+    }
+  }
+
+  onPointerDown(x: number, y: number, _button: number, pointerType?: string): void {
     void _button
     primeAudio()
     if (this.state.phase === 'won' || this.state.phase === 'lost') return
+
+    // Touch info card: tapping the card closes it instead of placing / selecting underneath.
+    if (
+      !this.state.settingsOpen &&
+      this.state.upgradeChoiceTowerId == null &&
+      this.state.hudPinnedInfo &&
+      hudInfoCardHitTest(x, y, this.map, this.state)
+    ) {
+      this.state.hudPinnedInfo = null
+      return
+    }
 
     if (this.state.settingsOpen) {
       const hit = settingsHitTest(x, y, this.map)
@@ -243,7 +281,10 @@ export class GameScene implements Scene {
       return
     }
 
-    if (tutorialBannerHitTest(x, y, this.map, this.state)) {
+    if (
+      this.state.upgradeChoiceTowerId == null &&
+      tutorialBannerHitTest(x, y, this.map, this.state)
+    ) {
       this.state.tutorialDismissed = true
       this.state.tutorialStep = 4
       markTutorialDone()
@@ -252,12 +293,16 @@ export class GameScene implements Scene {
 
     const hudHit = hitTestHud(x, y, this.map, this.state)
     if (hudHit) {
+      // The upgrade picker is modal: HUD controls below the map must not react behind it.
+      if (this.state.upgradeChoiceTowerId != null && isInHud(y, this.map)) return
       if (hudHit.kind === 'mute') {
         this.state.audioMuted = toggleAudioMuted()
         return
       }
       if (hudHit.kind === 'settings') {
         this.state.settingsOpen = true
+        this.state.hudHover = null
+        this.state.hudPinnedInfo = null
         this.paintDragging = false
         this.lastPaintKey = ''
         return
@@ -291,14 +336,19 @@ export class GameScene implements Scene {
         this.hudSwipeStartX = x
         this.hudSwipeScrollAtStart =
           this.state.hudPanel === 'troops' ? this.state.hudTroopScroll : this.state.hudTowerScroll
+        this.state.hudPinnedInfo = null
+        this.state.hudHover = null
         return
       }
 
-      this.applyHudHit(hudHit)
+      this.applyHudHit(hudHit, pointerType)
       return
     }
 
     if (this.state.upgradeChoiceTowerId != null) return
+    // A map tap dismisses a pinned info card and proceeds with normal map input.
+    this.state.hudPinnedInfo = null
+    this.state.hudHover = null
 
     const { col, row } = screenToTile(this.map, x, y)
     this.state.hoverCol = col
@@ -330,11 +380,12 @@ export class GameScene implements Scene {
     void _y
     void _button
     if (this.pendingHudHit && !this.hudSwipeMoved) {
-      this.applyHudHit(this.pendingHudHit)
+      this.applyHudHit(this.pendingHudHit, pointerType)
     }
     this.clearPointerGesture()
-    // Touch has no hover: drop the ghost once the finger lifts so it doesn't sit on the new tower.
+    // Touch has no hover: drop the ghost and hover state once the finger lifts.
     if (pointerType === 'touch' || pointerType === 'pen') {
+      this.state.hudHover = null
       this.state.hoverCol = -1
       this.state.hoverRow = -1
     }
@@ -356,7 +407,14 @@ export class GameScene implements Scene {
     this.hudSwipeMoved = false
   }
 
-  private applyHudHit(hudHit: NonNullable<ReturnType<typeof hitTestHud>>): void {
+  private applyHudHit(hudHit: NonNullable<ReturnType<typeof hitTestHud>>, pointerType?: string): void {
+    const itemHit = hudHit.kind === 'towerType' || hudHit.kind === 'troopType'
+    const sheet = hudHit.kind === 'scrollLeft' || hudHit.kind === 'scrollRight'
+    const switchPanel = hudHit.kind === 'panelTowers' || hudHit.kind === 'panelTroops'
+    if (!itemHit || (pointerType !== 'touch' && pointerType !== 'pen')) {
+      this.state.hudPinnedInfo = null
+    }
+    if (sheet || switchPanel) this.state.hudHover = null
     if (hudHit.kind === 'panelTowers') {
       setHudPanel(this.state, 'towers')
     } else if (hudHit.kind === 'panelTroops') {
@@ -394,10 +452,19 @@ export class GameScene implements Scene {
     } else if (hudHit.kind === 'sell' && this.state.selectedTowerId != null) {
       trySellTower(this.state, this.map, this.state.selectedTowerId)
     }
+    if (itemHit && (pointerType === 'touch' || pointerType === 'pen')) {
+      if (hudHit.kind === 'towerType' && hudHit.towerType) {
+        this.state.hudPinnedInfo = { kind: 'tower', id: hudHit.towerType }
+      } else if (hudHit.kind === 'troopType' && hudHit.troopType) {
+        this.state.hudPinnedInfo = { kind: 'troop', id: hudHit.troopType }
+      }
+    }
   }
 
   onWheel(deltaY: number, _x: number, y: number): void {
     if (!isInHud(y, this.map)) return
+    this.state.hudHover = null
+    this.state.hudPinnedInfo = null
     const troops = isVersus(this.state) && this.state.hudPanel === 'troops'
     if (deltaY > 0) {
       if (troops) {
@@ -432,6 +499,7 @@ export class GameScene implements Scene {
   }
 
   onKeyDown(key: string): void {
+    this.state.hudPinnedInfo = null
     if (key === 'Escape') {
       if (this.state.settingsOpen) {
         this.state.settingsOpen = false
@@ -460,6 +528,14 @@ export class GameScene implements Scene {
       return
     }
     if (this.state.settingsOpen) return
+    if (this.state.upgradeChoiceTowerId != null) {
+      // Modal owns A / B; Enter and Start must not bypass the picker.
+      if (key === 'a' || key === 'A') applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, 'a')
+      else if (key === 'b' || key === 'B') {
+        applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, 'b')
+      }
+      return
+    }
     if ((key === 'z' || key === 'Z') && (isBuildPhase(this.state) || this.state.phase === 'betweenWaves')) {
       undoLastPlacement(this.state, this.map)
       return
@@ -487,10 +563,14 @@ export class GameScene implements Scene {
     }
     if (isVersus(this.state)) {
       if (key === 't' || key === 'T') {
+        this.state.hudHover = null
+        this.state.hudPinnedInfo = null
         setHudPanel(this.state, 'towers')
         return
       }
       if (key === 'r' || key === 'R') {
+        this.state.hudHover = null
+        this.state.hudPinnedInfo = null
         setHudPanel(this.state, 'troops')
         return
       }
@@ -510,10 +590,6 @@ export class GameScene implements Scene {
         selectBuildTower(this.state, TOWER_ORDER[num - 1])
         return
       }
-    }
-    if (this.state.upgradeChoiceTowerId != null) {
-      if (key === 'a' || key === 'A') applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, 'a')
-      if (key === 'b' || key === 'B') applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, 'b')
     }
   }
 

@@ -28,18 +28,50 @@ export function canTargetEnemy(
   return !flying
 }
 
+/** Shared matchup cutoffs so cards and wave hints agree on what counts as a weakness or resist. */
+const RESIST_MUL = 0.75
+const WEAK_MUL = 1.25
+
 export function resistanceHint(resistances: DamageResistances | undefined): string {
   if (!resistances) return ''
   const parts: string[] = []
   for (const [k, v] of Object.entries(resistances) as [DamageType, number][]) {
     if (v == null || v === 1) continue
-    if (v < 0.75) parts.push(`resists ${k}`)
-    else if (v > 1.25) parts.push(`weak to ${k}`)
+    if (v <= RESIST_MUL) parts.push(`resists ${k}`)
+    else if (v >= WEAK_MUL) parts.push(`weak to ${k}`)
   }
   return parts.slice(0, 2).join(', ')
 }
 
 export type MatchupHintKind = 'use' | 'air' | 'resist'
+
+export interface TowerMatchupSummary {
+  /** Enemies this tower's damage type hits harder than normal (best first). */
+  strong: EnemyId[]
+  /** Enemies that shrug off this damage type (worst first). */
+  resisted: EnemyId[]
+}
+
+/** Enemies the tower can actually hit that are weak or resistant to its damage channel. */
+export function towerMatchups(
+  damageType: DamageType,
+  targeting?: TowerTargeting,
+): TowerMatchupSummary {
+  const rows = (Object.keys(ENEMIES) as EnemyId[])
+    .filter((id) => canTargetEnemy(targeting, !!ENEMIES[id].traits?.flying))
+    .map((id) => ({ id, mul: damageMultiplier(id, damageType) }))
+  const strong = rows
+    .filter((r) => r.mul >= WEAK_MUL)
+    .sort((a, b) => b.mul - a.mul)
+    .slice(0, 3)
+    .map((r) => r.id)
+  const resisted = rows
+    .filter((r) => r.mul <= RESIST_MUL)
+    .sort((a, b) => a.mul - b.mul)
+    .slice(0, 3)
+    .map((r) => r.id)
+  return { strong, resisted }
+}
 
 export interface MatchupHint {
   kind: MatchupHintKind

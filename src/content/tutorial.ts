@@ -5,7 +5,7 @@ export const TUTORIAL_STORAGE_KEY = 'game23-tutorial-v1'
 export type TutorialStep = 0 | 1 | 2 | 3 | 4
 
 export const TUTORIAL_COPY: Record<Exclude<TutorialStep, 4>, string> = {
-  0: 'BUILD: place cheap Basics to bend the yellow path — don’t seal IN→OUT',
+  0: 'BUILD: place cheap Basics to bend the dirt road — don’t seal IN→OUT',
   1: 'Watch Route (+N). Longer mazes pay a maze bonus when the wave clears',
   2: 'Put DPS at the choke. A thin ring means the choke buff is active',
   3: 'Upgrade / Sell on the HUD (U / S). Better sell refund during BUILD',

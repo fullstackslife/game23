@@ -157,6 +157,7 @@ inputHandler.onPointerDown = (x, y, b, type) => {
 inputHandler.onPointerMove = (x, y) => active.onPointerMove?.(x, y)
 inputHandler.onPointerUp = (x, y, b, type) => active.onPointerUp?.(x, y, b, type)
 inputHandler.onPointerCancel = (x, y, b) => active.onPointerCancel?.(x, y, b)
+inputHandler.onPointerLeave = () => active.onPointerLeave?.()
 inputHandler.onWheel = (dy, x, y) => active.onWheel?.(dy, x, y)
 
 goto('menu')

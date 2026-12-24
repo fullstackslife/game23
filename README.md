@@ -66,7 +66,8 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | `A` / `B` | Pick upgrade path when modal is open |
 | `S` / Sell button | Sell selected tower |
 | `Z` / Undo button | Undo last placement during BUILD |
-| Start Wave / `Enter` | End BUILD / PREP early |
+| Start Wave / Start Bout / `Enter` | Begin the next wave or bout (manual mode skips the auto-start countdown) |
+| Hover / tap shop slot | Show tower or troop info card (touch pins it; tap the card to close, or tap elsewhere on the map) |
 | Pause button / `Esc` | Pause / resume |
 | Pause menu **Resume** / **Menu** (`Q`) | Resume, or quit the run to the menu (no result or high score is recorded) |
 | Results **Replay** (`R` / `Enter`) | Restart the same mode and difficulty |
@@ -81,6 +82,8 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 - **Tutorial tips** (Classic, first runs) — guided BUILD → Route → choke → upgrade; Esc dismisses permanently.
 - **Tower unlocks** (Classic) — start with Basic/Slow/Splash; Flame/Flak/Bomb and others unlock as waves clear.
 - **Damage types** — towers deal bullet / explosive / fire / frost / energy / toxin / flak; enemies resist or melt to specific channels.
+- **Info cards** — hover a shop tower or troop slot (or tap on touch) to see cost, unlock timing, DPS / range or aura, traits, matchups, and upgrade path labels. The upgrade picker shows computed DPS, range, and key path effects (slow, burn, poison, splash, cluster, shots, pierce, crit) for level 2 and level 3.
+- **Weapon sounds** — each tower family fires with its own synthesized sound; laser pulses and kill bursts are throttled so dense mazes stay clean.
 - **Damage numbers** + **leak flash** when creeps reach OUT.
 - **Boss phases** — at ~66% / ~33% HP bosses speed up, harden, and use abilities (toasts + shake):
   - **Phase II · Brood Call** — spawns adds around the boss (Easy 2 Swarm · Normal 3 Swarm · Hard 3 Grunt).
@@ -93,11 +96,11 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 3. **Kill streak combo** — rapid kills raise score/gold up to **x2**; resets on leak/timeout.
 4. **Particle pooling** + density setting (high/low/off) for dense mazes.
 5. **Boss telegraph flash** on phase changes.
-6. **Settings (⚙ / O)** — volume, particles, colorblind path, route heatmap.
+6. **Settings (⚙ / O)** — volume, auto-start waves (off = manual BUILD / PREP), particles, colorblind path, route heatmap (off by default).
 7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, Pause / Undo / Start Wave buttons, swipeable tower bar, and larger settings/upgrade targets; touch-friendly drag-paint walls. On short (landscape) phone screens the HUD trims to its controls so the map is larger. While a finger is down the placement ghost and route preview follow it.
 8. **Drag-paint** — hold and drag to place multiple wall towers.
 9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, Duelist, Flag Runner, Grand Tour, …), browsable from the menu gallery with locked placeholders.
-10. **Path heatmap** — red intensity along the forced route (toggle in Settings).
+10. **Path heatmap** — optional route coverage overlay: red tiles are outside tower range, blue tiles are covered (off by default; toggle in Settings).
 
 ### Upgrade paths
 
@@ -117,7 +120,7 @@ At **level 2**, every tower chooses **Path A** or **Path B** (e.g. Basic: Rapid 
 
 ## Maze pathing (Desktop TD style)
 
-Enemies follow the **shortest walkable route** from the green **IN** spawn to the red **OUT** exit. There is no fixed serpentine road — most tiles are buildable. **Towers block their tile** for pathing; selling or moving layout recomputes the route. A faint yellow line shows the current shortest path.
+Enemies follow the **shortest walkable route** from the green **IN** spawn to the red **OUT** exit. There is no fixed serpentine road — most tiles are buildable. **Towers block their tile** for pathing; selling or moving layout recomputes the route. A layered dirt road with chevrons shows the current shortest path (brighter build tiles mark legal plots).
 
 You **cannot place a tower** that would fully seal spawn from exit (placement shows **Blocks path** and a red ghost). A **green path preview** appears on valid placements so you can see how the route will bend.
 
@@ -148,7 +151,7 @@ The Duel / CTF opponent reads the board each think: incoming troops, air vs grou
 ### Maze-focused systems
 
 - **Route (HUD):** Tile count of the forced spawn→exit path; `(+N)` is how many tiles you added vs the empty map. Clearing a wave grants a **capped gold bonus** from that extra length (Survival scales the rate with waves; Classic bumps early waves).
-- **BUILD / DEFEND:** Countdown overlays say **BUILD**; combat shows a **DEFEND** chip. Reshape the maze and watch the route line update.
+- **BUILD / DEFEND:** BUILD and PREP wait for you by default — press Start Wave / Start Bout (or Enter) when ready. Turn on **Auto-start waves** in Settings for countdowns (Classic / Boss Rush 8s, Survival 6s, Duel / CTF 5.5s; phones get about 1.55× longer, and the countdown pauses while the upgrade picker is open). Reshape the maze and watch the route update.
 - **Choke bonus:** Towers get a small damage/fire-rate bump when **3+** enemies on the current route are in range (thin ring when active).
 - **Runner / Breacher:** Runners surge on **short** routes and slow on **long** mazes; Breachers are bulky, leak **2** lives, and show up in later Classic/Survival/Boss waves.
 - **Wagon / Hauler:** Type-matchup ground threats — bring Flame for wagons, Bomb/Splash for haulers.
