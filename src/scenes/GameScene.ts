@@ -1,6 +1,10 @@
 import { canBuild, MAPS, resolveRunMapId } from '../content/maps'
 import { MODES } from '../content/modes'
 import { advanceTutorial, markTutorialDone } from '../content/tutorial'
+import { isBriefingMode, markBriefingSeen } from '../content/briefings'
+import { castAbility, updateAbilities } from '../systems/abilities'
+import { cycleTowerPriority, TARGET_PRIORITY_LABELS } from '../systems/targeting'
+import { hitTestAbilityBar } from '../ui/abilityBar'
 import { TOWER_ORDER, TOWERS, towerStats } from '../content/towers'
 import type { Scene, SceneContext, SceneData } from '../core/types'
 import {
@@ -20,6 +24,7 @@ import {
   occupiedSet,
   selectBuildTower,
   tryPlaceTower,
+  tryRepairTower,
   trySellTower,
   undoLastPlacement,
 } from '../systems/economy'
@@ -97,11 +102,19 @@ export class GameScene implements Scene {
     this.finished = true
     this.state.paused = false
     this.state.settingsOpen = false
+    this.state.briefingOpen = false
     this.ctx.goto('menu')
+  }
+
+  private dismissBriefing(): void {
+    if (!this.state.briefingOpen) return
+    this.state.briefingOpen = false
+    if (isBriefingMode(this.state.mode)) markBriefingSeen(this.state.mode)
   }
 
   private togglePause(): void {
     if (this.state.phase === 'won' || this.state.phase === 'lost') return
+    if (this.state.briefingOpen) return
     this.state.paused = !this.state.paused
     this.paintDragging = false
     this.lastPaintKey = ''
@@ -119,7 +132,7 @@ export class GameScene implements Scene {
       flash.life -= dt
       if (flash.life <= 0) this.state.tileFlash = null
     }
-    if (this.state.settingsOpen) return
+    if (this.state.settingsOpen || this.state.briefingOpen) return
     if (this.state.phase !== 'won' && this.state.phase !== 'lost' && !this.state.paused) {
       const step = dt * this.state.speed
       this.state.elapsed += step
@@ -136,6 +149,7 @@ export class GameScene implements Scene {
       }
       updatePathing(this.state, this.map, step)
       updateCombat(this.state, this.map, step)
+      updateAbilities(this.state, step)
       updateParticles(this.state, step)
       updateJuice(this.state, step)
       this.tickTutorialHints()
@@ -211,7 +225,7 @@ export class GameScene implements Scene {
       this.state.hoverRow = -1
       return
     }
-    if (this.state.settingsOpen || this.state.paused) {
+    if (this.state.settingsOpen || this.state.paused || this.state.briefingOpen) {
       this.state.hudHover = null
       this.state.hoverCol = -1
       this.state.hoverRow = -1
@@ -256,6 +270,12 @@ export class GameScene implements Scene {
     primeAudio()
     if (this.state.phase === 'won' || this.state.phase === 'lost') return
 
+    // First-time Duel / CTF briefing is modal: any click, Enter, or Esc dismisses it.
+    if (this.state.briefingOpen) {
+      this.dismissBriefing()
+      return
+    }
+
     // Touch info card: tapping the card closes it instead of placing / selecting underneath.
     if (
       !this.state.settingsOpen &&
@@ -289,6 +309,14 @@ export class GameScene implements Scene {
       this.state.tutorialStep = 4
       markTutorialDone()
       return
+    }
+
+    if (this.state.upgradeChoiceTowerId == null) {
+      const ability = hitTestAbilityBar(x, y, this.map, this.state)
+      if (ability) {
+        castAbility(this.state, this.map, ability)
+        return
+      }
     }
 
     const hudHit = hitTestHud(x, y, this.map, this.state)
@@ -449,6 +477,11 @@ export class GameScene implements Scene {
       cancelUpgradeChoice(this.state)
     } else if (hudHit.kind === 'upgrade' && this.state.selectedTowerId != null) {
       beginUpgrade(this.state, this.state.selectedTowerId)
+    } else if (hudHit.kind === 'repair' && this.state.selectedTowerId != null) {
+      tryRepairTower(this.state, this.state.selectedTowerId)
+    } else if (hudHit.kind === 'priority' && this.state.selectedTowerId != null) {
+      const next = cycleTowerPriority(this.state, this.state.selectedTowerId)
+      if (next) showToast(this.state, `Target: ${TARGET_PRIORITY_LABELS[next]}`, 'info', 0.8)
     } else if (hudHit.kind === 'sell' && this.state.selectedTowerId != null) {
       trySellTower(this.state, this.map, this.state.selectedTowerId)
     }
@@ -462,6 +495,7 @@ export class GameScene implements Scene {
   }
 
   onWheel(deltaY: number, _x: number, y: number): void {
+    if (this.state.briefingOpen || this.state.settingsOpen || this.state.paused) return
     if (!isInHud(y, this.map)) return
     this.state.hudHover = null
     this.state.hudPinnedInfo = null
@@ -500,6 +534,12 @@ export class GameScene implements Scene {
 
   onKeyDown(key: string): void {
     this.state.hudPinnedInfo = null
+    if (this.state.briefingOpen) {
+      if (key === 'Escape' || key === 'Enter' || key === 'Return' || key === ' ') {
+        this.dismissBriefing()
+      }
+      return
+    }
     if (key === 'Escape') {
       if (this.state.settingsOpen) {
         this.state.settingsOpen = false
@@ -536,6 +576,18 @@ export class GameScene implements Scene {
       }
       return
     }
+    if (key === 'q' || key === 'Q') {
+      castAbility(this.state, this.map, 'rally')
+      return
+    }
+    if (key === 'w' || key === 'W') {
+      castAbility(this.state, this.map, 'frost')
+      return
+    }
+    if (key === 'e' || key === 'E') {
+      castAbility(this.state, this.map, 'strike')
+      return
+    }
     if ((key === 'z' || key === 'Z') && (isBuildPhase(this.state) || this.state.phase === 'betweenWaves')) {
       undoLastPlacement(this.state, this.map)
       return
@@ -559,6 +611,13 @@ export class GameScene implements Scene {
     }
     if (key === 's' || key === 'S') {
       if (this.state.selectedTowerId != null) trySellTower(this.state, this.map, this.state.selectedTowerId)
+      return
+    }
+    if (key === 'f' || key === 'F') {
+      if (this.state.selectedTowerId != null) {
+        const next = cycleTowerPriority(this.state, this.state.selectedTowerId)
+        if (next) showToast(this.state, `Target: ${TARGET_PRIORITY_LABELS[next]}`, 'info', 0.8)
+      }
       return
     }
     if (isVersus(this.state)) {

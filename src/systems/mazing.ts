@@ -1,4 +1,7 @@
+import { MAPS } from '../content/maps'
+import { TOWERS, towerStats } from '../content/towers'
 import type { GameState, MapDef, ModeId, TowerInstance } from '../core/types'
+import { canTargetEnemy } from './damage'
 import { cellKey, computeRoute, worldToCell } from './pathfind'
 
 /** Gold per extra path tile beyond the open-map baseline (wave clear). */
@@ -46,9 +49,58 @@ export function pathBonusCap(mode: ModeId): number {
   return PATH_BONUS_CAP_CLASSIC
 }
 
+const baselineCellsCache = new WeakMap<MapDef, Set<string>>()
+
+function openBaselineCells(map: MapDef): Set<string> {
+  let cells = baselineCellsCache.get(map)
+  if (!cells) {
+    const route = computeRoute(map, new Set())
+    cells = new Set((route?.cells ?? []).map((c) => cellKey(c.col, c.row)))
+    baselineCellsCache.set(map, cells)
+  }
+  return cells
+}
+
+/**
+ * Extra route tiles (beyond the open-map baseline) covered by at least one living,
+ * ground-capable damaging tower. Cheap walls that add length without tower cover pay nothing.
+ */
+export function coveredExtraRouteCells(state: GameState, explicitMap?: MapDef): Set<string> {
+  const map = explicitMap ?? MAPS[state.mapId]
+  if (!map || extraPathTiles(state) <= 0) return new Set()
+  const baseline = openBaselineCells(map)
+  const ts = map.tileSize
+  const coverTowers = state.towers.filter((t) => {
+    if (t.hp <= 0 || t.owner !== 'player') return false
+    const def = TOWERS[t.type]
+    if (def.kind === 'support') return false
+    return canTargetEnemy(def.targeting, false)
+  })
+  if (coverTowers.length === 0) return new Set()
+  const ranges = coverTowers.map((t) => ({
+    x: t.x,
+    y: t.y,
+    range: towerStats(TOWERS[t.type], t.level, t.upgradePath).range,
+  }))
+  const covered = new Set<string>()
+  for (const cell of state.routeCells) {
+    const key = cellKey(cell.col, cell.row)
+    if (baseline.has(key)) continue
+    const cx = cell.col * ts + ts / 2
+    const cy = cell.row * ts + ts / 2
+    if (ranges.some((t) => Math.hypot(cx - t.x, cy - t.y) <= t.range)) covered.add(key)
+  }
+  return covered
+}
+
+/** Paid extra tiles: covered detour tiles, capped by the route's extra length. */
+export function coveredExtraPathTiles(state: GameState, explicitMap?: MapDef): number {
+  return Math.min(extraPathTiles(state), coveredExtraRouteCells(state, explicitMap).size)
+}
+
 export function waveClearPathBonus(state: GameState, mode: ModeId, wavesCompleted: number): number {
-  const extra = extraPathTiles(state)
-  if (extra <= 0) return 0
+  const covered = coveredExtraPathTiles(state)
+  if (covered <= 0) return 0
   let perTile = PATH_BONUS_GOLD_PER_TILE
   if (mode === 'survival') {
     perTile *= 1 + Math.min(1.25, wavesCompleted * 0.04)
@@ -56,7 +108,7 @@ export function waveClearPathBonus(state: GameState, mode: ModeId, wavesComplete
   if (mode === 'classic' && wavesCompleted <= 2) {
     perTile *= 1.15
   }
-  return Math.min(pathBonusCap(mode), Math.floor(extra * perTile))
+  return Math.min(pathBonusCap(mode), Math.floor(covered * perTile))
 }
 
 export function sellRefundMultiplier(state: GameState): number {

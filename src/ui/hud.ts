@@ -7,11 +7,12 @@ import { isTowerUnlocked, towerUnlockRequirement } from '../content/unlocks'
 import { TOWERS, TOWER_ORDER, towerAuraSummary, towerDps, towerPathPreview, towerStats, formatDps } from '../content/towers'
 import { resistanceHint, towerMatchups } from '../systems/damage'
 import { getSettings } from './settings'
-import { sellValueFor } from '../systems/economy'
+import { repairCostFor, sellValueFor } from '../systems/economy'
 import { isCtf, isVersus } from '../systems/duel'
 import { tutorialTip } from '../content/tutorial'
 import { ctfCapturesLabel } from '../systems/ctf'
-import { extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
+import { coveredExtraPathTiles, extraPathTiles, isBuildPhase, isDefendPhase } from '../systems/mazing'
+import { TARGET_PRIORITY_LABELS } from '../systems/targeting'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { EnemyId, GameState, HudInfoTarget, MapDef, TowerId, UpgradePath } from '../core/types'
 import { compactViewportFill, getHudLayout, hudHeight, touchCanvasPx } from './layout'
@@ -59,6 +60,8 @@ export interface HudHit {
     | 'panelTroops'
     | 'upgrade'
     | 'sell'
+    | 'repair'
+    | 'priority'
     | 'scrollLeft'
     | 'scrollRight'
     | 'pathA'
@@ -113,8 +116,8 @@ interface HudMetrics {
   actionBtnH: number
   upW: number
   sellW: number
-  upgradeX: number
-  sellX: number
+  priorityW: number
+  repairW: number
   undoX: number
   undoW: number
   startX: number
@@ -176,11 +179,11 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
   const sendW = hideHints ? 220 : 72
   const sendH = hideHints ? actionBtnH : 40
 
-  const upW = hideHints ? 160 : 82
-  const sellW = hideHints ? 148 : 74
-  const btnGap = hideHints ? 12 : 12
-  const sellX = w - pad - sellW
-  const upgradeX = sellX - btnGap - upW
+  const upW = hideHints ? 118 : 82
+  const sellW = hideHints ? 110 : 74
+  const priorityW = hideHints ? 120 : 116
+  const repairW = hideHints ? 106 : 88
+  const btnGap = hideHints ? 10 : 12
 
   const undoW = hideHints ? Math.max(140, Math.round(finger * 1.4)) : 64
   const startW = hideHints ? Math.max(180, Math.round(finger * 1.8)) : 98
@@ -220,14 +223,58 @@ function computeHudMetrics(top: number, w: number, versus: boolean): HudMetrics 
     actionBtnH,
     upW,
     sellW,
-    upgradeX,
-    sellX,
+    priorityW,
+    repairW,
     undoX,
     undoW,
     startX,
     startW,
     showUtilityRow,
   }
+}
+
+interface ActionRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Selected-tower action row, laid out right-to-left from Sell. Shared by draw + hit test. */
+function towerActionRects(
+  state: GameState,
+  tower: GameState['towers'][number],
+  m: HudMetrics,
+  w: number,
+): {
+  repair: ActionRect | null
+  priority: ActionRect | null
+  upgrade: ActionRect
+  sell: ActionRect
+  left: number
+} {
+  const gap = m.layout.hideHints ? 10 : 12
+  const y = m.actionY
+  const h = m.actionBtnH
+  const sell: ActionRect = { x: w - m.layout.pad - m.sellW, y, w: m.sellW, h }
+  const upgrade: ActionRect = { x: sell.x - gap - m.upW, y, w: m.upW, h }
+  const def = TOWERS[tower.type]
+  let left = upgrade.x
+  let priority: ActionRect | null = null
+  if (def.kind !== 'support') {
+    priority = { x: left - gap - m.priorityW, y, w: m.priorityW, h }
+    left = priority.x
+  }
+  let repair: ActionRect | null = null
+  if (isVersus(state) && tower.owner === 'player') {
+    repair = { x: left - gap - m.repairW, y, w: m.repairW, h }
+    left = repair.x
+  }
+  return { repair, priority, upgrade, sell, left }
+}
+
+function inRect(x: number, y: number, r: ActionRect): boolean {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 }
 
 function upgradeModalBox(map: MapDef): { boxW: number; boxH: number; bx: number; by: number } {
@@ -394,23 +441,15 @@ export function hitTestHud(x: number, y: number, map: MapDef, state: GameState):
   if (!tower) return null
   const def = TOWERS[tower.type]
   const stats = towerStats(def, tower.level, tower.upgradePath)
-  if (
-    tower.level < 3 &&
-    x >= m.upgradeX &&
-    x <= m.upgradeX + m.upW &&
-    y >= m.actionY &&
-    y <= m.actionY + m.actionBtnH
-  ) {
+  const rects = towerActionRects(state, tower, m, w)
+  if (rects.repair && tower.hp < tower.maxHp && inRect(x, y, rects.repair)) {
+    return { kind: 'repair' }
+  }
+  if (rects.priority && inRect(x, y, rects.priority)) return { kind: 'priority' }
+  if (tower.level < 3 && inRect(x, y, rects.upgrade)) {
     if (state.gold >= stats.upgradeCost) return { kind: 'upgrade' }
   }
-  if (
-    x >= m.sellX &&
-    x <= m.sellX + m.sellW &&
-    y >= m.actionY &&
-    y <= m.actionY + m.actionBtnH
-  ) {
-    return { kind: 'sell' }
-  }
+  if (inRect(x, y, rects.sell)) return { kind: 'sell' }
   return null
 }
 
@@ -466,12 +505,23 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       'Troops',
       state.hudPanel === 'troops',
     )
+    const incomeVal =
+      state.phase === 'betweenWaves'
+        ? '—'
+        : `${Math.max(0, state.duelIncomeTimer).toFixed(1)}s`
+    const incomePill: [string, string, string, string] = [
+      'Income',
+      incomeVal,
+      '#f39c12',
+      '#2a2010',
+    ]
     const versusPills: [string, string, string, string][] = isCtf(state)
       ? [
           ['Caps', ctfCapturesLabel(state, 'player'), '#5dade2', '#142028'],
           ['AI', ctfCapturesLabel(state, 'ai'), '#e67e22', '#281810'],
           ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
           ['AI$', String(state.aiGold), '#bdc3c7', '#1c1e28'],
+          incomePill,
           ['Score', String(state.score), '#c5cad6', '#1c1e28'],
         ]
       : [
@@ -479,18 +529,20 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
           ['AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810'],
           ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
           ['AI$', String(state.aiGold), '#bdc3c7', '#1c1e28'],
+          incomePill,
           ['Score', String(state.score), '#c5cad6', '#1c1e28'],
         ]
     const vStartX = hideHints ? pad : 154
     const vStartY = hideHints ? m.chipY : top + 4
-    const vPillW = hideHints ? pillW : 94
-    const vGap = hideHints ? slotGap : 6
+    const vPillW = hideHints ? pillW : 86
+    const vGap = hideHints ? slotGap : 5
     drawPillRow(ctx, vStartX, vStartY, versusPills, vPillW, pillH, vGap, m.statsRight, hideHints)
   } else {
     const waveLabel = mode.endless
       ? `Wave ${state.wave + 1}`
       : `Wave ${Math.min(state.wave + 1, mode.waves.length)}/${mode.waves.length}`
     const extra = extraPathTiles(state)
+    const covered = extra > 0 ? coveredExtraPathTiles(state) : 0
     const routeVal = extra > 0 ? `${state.routeTileCount} (+${extra})` : `${state.routeTileCount}`
     const diff = DIFFICULTIES[state.difficulty]
     const pvePills: [string, string, string, string][] = [
@@ -498,7 +550,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       ['Lives', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#2ecc71', '#1a2820'],
       ['Wave', waveLabel.replace('Wave ', ''), '#5dade2', '#142028'],
       ['Score', String(state.score), '#c5cad6', '#1c1e28'],
-      ['Route', routeVal, extra > 0 ? '#2ecc71' : '#8b93a8', '#172018'],
+      ['Route', routeVal, covered > 0 ? '#2ecc71' : '#8b93a8', '#172018'],
       ['Diff', diff.name, '#b8a0e8', '#221830'],
     ]
     drawPillRow(
@@ -702,23 +754,52 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
     if (tower) {
       const def = TOWERS[tower.type]
       const stats = towerStats(def, tower.level, tower.upgradePath)
+      const rects = towerActionRects(state, tower, m, w)
+      if (rects.priority) {
+        const label = TARGET_PRIORITY_LABELS[tower.priority]
+        drawBtn(
+          ctx,
+          rects.priority.x,
+          rects.priority.y,
+          rects.priority.w,
+          rects.priority.h,
+          hideHints ? `Tgt: ${label}` : `Target: ${label}`,
+          true,
+        )
+      }
+      if (rects.repair) {
+        const damaged = tower.hp < tower.maxHp
+        const repairCost = repairCostFor(state, tower.id)
+        const prep = state.phase === 'betweenWaves'
+        const repairLabel = damaged ? `Repair $${repairCost}${prep ? '*' : ''}` : 'Repair'
+        drawBtn(
+          ctx,
+          rects.repair.x,
+          rects.repair.y,
+          rects.repair.w,
+          rects.repair.h,
+          repairLabel,
+          damaged && state.gold >= repairCost,
+          damaged && state.gold >= repairCost ? '#1f3a2c' : undefined,
+        )
+      }
       const upLabel = tower.level >= 3 ? 'MAX' : `Up $${stats.upgradeCost}`
       drawBtn(
         ctx,
-        m.upgradeX,
-        m.actionY,
-        m.upW,
-        m.actionBtnH,
+        rects.upgrade.x,
+        rects.upgrade.y,
+        rects.upgrade.w,
+        rects.upgrade.h,
         upLabel,
         tower.level < 3 && state.gold >= stats.upgradeCost,
       )
       const sellAmt = sellValueFor(state, tower.id)
       const sellLabel = isBuildPhase(state) ? `Sell $${sellAmt}*` : `Sell $${sellAmt}`
-      drawBtn(ctx, m.sellX, m.actionY, m.sellW, m.actionBtnH, sellLabel, true)
+      drawBtn(ctx, rects.sell.x, rects.sell.y, rects.sell.w, rects.sell.h, sellLabel, true)
       if (!hideHints) {
         drawSelectedTowerPanel(ctx, w / 2 - 190, m.barTop + 48, 380, 22, tower, def, stats.pathLabel)
       } else {
-        const panelW = Math.max(180, m.upgradeX - pad - 12)
+        const panelW = Math.max(150, rects.left - pad - 12)
         drawSelectedTowerPanel(
           ctx,
           pad,
@@ -1422,10 +1503,13 @@ function drawSelectedTowerPanel(
       ? `Aura ${towerAuraSummary(stats, true)}`
       : `DPS ${formatDps(towerDps(stats))} · Range ${Math.round(stats.range)}`
   if (twoLine) {
-    ctx.font = 'bold 17px "IBM Plex Sans", system-ui, sans-serif'
+    const big = h >= 64
+    const titlePx = big ? Math.max(22, Math.round(h * 0.26)) : 17
+    const statPx = big ? Math.max(18, Math.round(h * 0.2)) : 15
+    ctx.font = `bold ${titlePx}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(`${def.name} Lv${tower.level}${pathTxt}`, x + 14, y + h * 0.32, w - 28)
     ctx.fillStyle = '#aab2c4'
-    ctx.font = '15px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.font = `${statPx}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(`${statTxt}${hpTxt}`, x + 14, y + h * 0.68, w - 28)
   } else {
     ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'

@@ -1,4 +1,4 @@
-import type { TowerId } from '../core/types'
+import type { AbilityId, TowerId } from '../core/types'
 import { getSettings, loadSettings } from '../ui/settings'
 
 const MUTE_KEY = 'laneDefenseMute'
@@ -310,6 +310,22 @@ export function sfxFlagReturn(): void {
   primeAudio()
   playTone(660, 0.06, 'sine', 0.035)
   playTone(523, 0.1, 'sine', 0.035, 0.05)
+}
+
+/** Active DEFEND ability cast: distinct cue per ability. */
+export function sfxAbility(id: AbilityId): void {
+  primeAudio()
+  if (id === 'rally') {
+    playTone(392, 0.09, 'triangle', 0.05)
+    playTone(523, 0.09, 'triangle', 0.05, 0.07)
+    playTone(784, 0.16, 'triangle', 0.045, 0.14)
+  } else if (id === 'frost') {
+    playTone(1318, 0.14, 'sine', 0.045, 0, 880)
+    playTone(988, 0.18, 'sine', 0.04, 0.08, 660)
+  } else {
+    playTone(120, 0.22, 'sawtooth', 0.065, 0, 42)
+    playNoise(0.16, 0.05, 'lowpass', 520, 0.01, 160)
+  }
 }
 
 export function sfxFlagScore(): void {

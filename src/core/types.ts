@@ -25,6 +25,19 @@ export type UpgradePath = 'a' | 'b'
 export type TowerKind = 'projectile' | 'laser' | 'support'
 /** Who a tower can engage. Default is both when omitted. */
 export type TowerTargeting = 'any' | 'ground' | 'air'
+/** Player-selected target priority per tower. */
+export type TargetPriority = 'first' | 'last' | 'strongest' | 'closest' | 'air'
+/** Active DEFEND abilities. */
+export type AbilityId = 'rally' | 'frost' | 'strike'
+
+export interface AbilityFx {
+  kind: AbilityId
+  x: number
+  y: number
+  radius: number
+  life: number
+  maxLife: number
+}
 export type EnemyId =
   | 'grunt'
   | 'fast'
@@ -184,6 +197,8 @@ export interface TowerInstance {
   owner: SideId
   /** True once the tower has fired, buffed, or taken siege damage — blocks full undo refund. */
   engaged: boolean
+  /** Selected target priority (default `first` = closest to the goal). */
+  priority: TargetPriority
 }
 
 export interface EnemyInstance {
@@ -397,6 +412,16 @@ export interface GameState {
   aiCaptures: number
   /** CTF: captures required to win. */
   capturesToWin: number
+  /** Duel: base HP each side starts with (for portal bars). */
+  baseMaxLives: number
+  /** First-time Duel / CTF briefing is open; sim and input wait behind it. */
+  briefingOpen: boolean
+  /** Remaining cooldown per active DEFEND ability (seconds). */
+  abilityCooldowns: Record<AbilityId, number>
+  /** Rally: player towers get bonus fire rate while `elapsed < rallyUntil`. */
+  rallyUntil: number
+  /** Short-lived expanding rings for ability feedback. */
+  abilityFx: AbilityFx[]
 }
 
 export type SceneId = 'menu' | 'game' | 'results'

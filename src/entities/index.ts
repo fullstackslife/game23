@@ -51,6 +51,7 @@ export function createTower(
     maxHp: hp,
     owner,
     engaged: false,
+    priority: 'first',
   }
 }
 

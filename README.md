@@ -59,7 +59,10 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | Tap troop slot / `1`–`9` (Duel / CTF Troops panel) | Select that troop (does **not** send it) |
 | **Send** button / `Enter` / `D` (Duel / CTF) | Dispatch the selected troop |
 | Click build tile | Place selected tower (tile highlights green/red under the ghost; taps flash the hit tile) |
-| Click tower | Select for upgrade/sell |
+| Click tower | Select for upgrade, repair, target priority, or sell |
+| `F` / **Target** button | Cycle selected tower's target priority: **First → Last → Strongest → Closest → Air-first** |
+| **Repair** button (Duel / CTF) | Heal the selected player tower to full HP; cost rises with missing HP, 30% cheaper during PREP |
+| `Q` / `W` / `E` or bottom-right bar | **Rally** / **Frost Field** / **Artillery Strike** during DEFEND (or a live Duel / CTF bout) |
 | `1`–`9` (+HUD scroll) | Tower type (locked slots unlock over Classic waves) |
 | `‹` `›`, wheel, or swipe HUD | Scroll tower / troop bar |
 | `U` / Upgrade button | Upgrade selected tower (first upgrade opens path choice) |
@@ -80,6 +83,13 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 
 - **Difficulty** — Easy/Normal/Hard scales starting gold/lives and enemy HP/speed/rewards.
 - **Tutorial tips** (Classic, first runs) — guided BUILD → Route → choke → upgrade; Esc dismisses permanently.
+- **Target priority** — each damaging player tower has its own order: **First** (default, closest to the goal it marches toward), **Last** (furthest back), **Strongest** (most current HP), **Closest**, and **Air-first** (flying targets first, then goal progress). It applies to projectile shots, the laser's primary target, and tower-vs-tower fire; in Duel the urgent anti-leak allocation still runs on the chosen pool. Support towers stay fixed; AI towers keep their original siege targeting (lowest HP fraction, then closest). Cycle with the selected-tower **Target** button or `F`.
+- **Active DEFEND abilities** — usable while a wave/bout is live (not during BUILD / PREP). Each button shows **Ready** or its cooldown:
+  - **Rally** (`Q`) — +40% fire rate for player towers for 6s · 26s cooldown · gold ring on affected towers.
+  - **Frost Field** (`W`) — slows hostile troops within a 160px field centered on the densest cluster for 4s (frost resistance applies) · 30s cooldown.
+  - **Artillery Strike** (`E`) — 78 explosive damage in an 86px blast around the densest hostile cluster · 24s cooldown. Needs a target; no cooldown is spent if there are no enemies.
+- **Tower Repair (Duel / CTF)** — damaged player towers show a **Repair $N** button in the selected-tower bar. Cost is `ceil(missing HP × 0.45)` (minimum $1), ×0.7 during PREP, and heals to full; the button disables at full HP or when gold is short. AI towers cannot be repaired.
+- **First-time Duel / CTF briefings** — a modal card explains the mode's win condition, controls, income timer, repair, and feedback on first entry (stored in `localStorage` as `game23-briefing-v1-<mode>`). The simulation and HUD wait behind it; click anywhere, `Enter`, or `Esc` dismisses it.
 - **Tower unlocks** (Classic) — start with Basic/Slow/Splash; Flame/Flak/Bomb and others unlock as waves clear.
 - **Damage types** — towers deal bullet / explosive / fire / frost / energy / toxin / flak; enemies resist or melt to specific channels.
 - **Info cards** — hover a shop tower or troop slot (or tap on touch) to see cost, unlock timing, DPS / range or aura, traits, matchups, and upgrade path labels. The upgrade picker shows computed DPS, range, and key path effects (slow, burn, poison, splash, cluster, shots, pierce, crit) for level 2 and level 3.
@@ -128,7 +138,7 @@ You **cannot place a tower** that would fully seal spawn from exit (placement sh
 
 ## Duel (vs AI)
 
-Mirrored blank arena: **you build on the left half**, the AI on the right. Both sides place towers and **dispatch ground/flying troops** from their base. Units march toward the opposite base; leaks damage that base’s HP. First base to **0** loses. Passive income ticks during the bout; switch HUD with **T** (towers) / **R** (troops).
+Mirrored blank arena: **you build on the left half**, the AI on the right. Both sides place towers and **dispatch ground/flying troops** from their base. Units march toward the opposite base; leaks damage that base’s HP. First base to **0** loses. Passive income ticks during the bout (the HUD **Income** pill counts down to the next pulse, or shows `—` during PREP); switch HUD with **T** (towers) / **R** (troops). **Base HP is shown at both portals** (`YOU · HP n/max` and `AI · HP n/max`) with health bars, and damaged player towers can be **repaired** from the selected-tower bar (cheaper during PREP). First entry opens the Duel briefing.
 
 **Siege (towers as targets):** In Duel (and CTF), towers have **structural HP**. Ground troops chip adjacent enemy towers while pushing (Breachers / Tanks demolish fastest; flyers still ignore structures). Friendly towers **trade fire with enemy towers** in range — urgent deep troops still get priority, otherwise mid-lane structures duel each other. Destroyed towers drop a gold bounty, reopen the maze route, and force both sides to adapt. Troop HP scales with bout length; kill gold from troops is tempered so wall-spam cannot print infinite defense.
 
@@ -136,7 +146,7 @@ Mirrored blank arena: **you build on the left half**, the AI on the right. Both 
 
 ## Capture the Flag (vs AI)
 
-Same mirrored build/dispatch loop as Duel on **Flag Field**, but the win condition is the flag: send a troop to grab the enemy banner, then **bring it back to your base**. The bout is a race to **3 captures** (best of 5) — the HUD **Caps / AI** pills show `n/3`. Each capture resets both flags to their stands and removes the scoring carrier; the toast shows the running tally and flags **Match point** at 2. Troops are **bulkier** (CTF roster: Courier, Raider, Skyjack, Shield, Medic, Regen, Juggernaut, Breaker) so escorts and interception matter. Dropped flags can be returned by friendlies or auto-snap home after a short timer. Reaching the far portal without the flag does not damage the base.
+Same mirrored build/dispatch loop as Duel on **Flag Field**, but the win condition is the flag: send a troop to grab the enemy banner, then **bring it back to your base**. The bout is a race to **3 captures** (best of 5) — the HUD **Caps / AI** pills show `n/3`. Each capture resets both flags to their stands and removes the scoring carrier; the toast shows the running tally and flags **Match point** at 2. Troops are **bulkier** (CTF roster: Courier, Raider, Skyjack, Shield, Medic, Regen, Juggernaut, Breaker) so escorts and interception matter. **Dropped flags** show a **9s return countdown** on a map pill with a shrinking bar; friendly troops can return them early, otherwise they auto-snap home when the timer ends. **Flag carriers** show a colored direction-arrow badge pointing toward the goal they are running to. **Both portals show capture progress** (`YOU · CAPS n/3`, `AI · CAPS n/3` with bars), the HUD **Income** pill counts down passive income, damaged towers can be repaired, and first entry opens the CTF briefing. Reaching the far portal without the flag does not damage the base.
 
 ## Versus AI behavior
 
@@ -150,13 +160,13 @@ The Duel / CTF opponent reads the board each think: incoming troops, air vs grou
 
 ### Maze-focused systems
 
-- **Route (HUD):** Tile count of the forced spawn→exit path; `(+N)` is how many tiles you added vs the empty map. Clearing a wave grants a **capped gold bonus** from that extra length (Survival scales the rate with waves; Classic bumps early waves).
-- **BUILD / DEFEND:** BUILD and PREP wait for you by default — press Start Wave / Start Bout (or Enter) when ready. Turn on **Auto-start waves** in Settings for countdowns (Classic / Boss Rush 8s, Survival 6s, Duel / CTF 5.5s; phones get about 1.55× longer, and the countdown pauses while the upgrade picker is open). Reshape the maze and watch the route update.
+- **Route (HUD):** Tile count of the forced spawn→exit path; `(+N)` is how many tiles you added vs the empty map. Clearing a wave grants a **capped gold bonus only for extra detour tiles covered by at least one living, ground-capable damaging player tower in range** (support towers and air-only Flak do not count). Paid tiles cannot exceed `(+N)`. The Route pill turns green only when at least one extra tile is covered; Survival still scales the per-tile rate with waves and Classic still bumps early waves. Cheap unminded walls no longer pay for themselves just by adding length.
+- **BUILD / DEFEND:** BUILD and PREP wait for you by default — press Start Wave / Start Bout (or Enter) when ready. Turn on **Auto-start waves** in Settings for countdowns (Classic / Boss Rush 8s, Survival 6s, Duel / CTF 5.5s; phones get about 1.55× longer, and countdowns pause while the upgrade picker or a first-time briefing is open). Reshape the maze and watch the route update.
 - **Choke bonus:** Towers get a small damage/fire-rate bump when **3+** enemies on the current route are in range (thin ring when active).
 - **Runner / Breacher:** Runners surge on **short** routes and slow on **long** mazes; Breachers are bulky, leak **2** lives, and show up in later Classic/Survival/Boss waves.
 - **Wagon / Hauler:** Type-matchup ground threats — bring Flame for wagons, Bomb/Splash for haulers.
 - **Drone / Skimmer:** Advanced air units that ignore the maze; counter with Flak (and Laser for Skimmers).
-- **Boss Rush:** Longer prep timers; killing a boss with a lengthened maze pays a **maze bonus chunk** on top of wave-end gold.
+- **Boss Rush:** Longer prep timers; killing a boss with a **tower-covered detour** pays a **maze bonus chunk** on top of wave-end gold (an uncovered cheap wall adds length but no chunk).
 
 ## Modes & maps
 
@@ -175,7 +185,7 @@ Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF
 ## Structure
 
 - `src/core/` — loop, input, types
-- `src/systems/` — pathfind (BFS maze), pathing, combat, waves, economy, render, particles
+- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles
 - `src/scenes/` — menu, game, results
-- `src/content/` — towers, enemies, maps, modes
-- `src/ui/` — HUD helpers, high scores
+- `src/content/` — towers, enemies, maps, modes, abilities, briefings
+- `src/ui/` — HUD helpers, ability bar, high scores

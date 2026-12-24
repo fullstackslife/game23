@@ -6,6 +6,8 @@ import { MAP_FOR_MODE } from '../content/maps'
 import { CTF_CAPTURES_TO_WIN } from '../content/ctf'
 import { troopOrderForMode } from '../content/troops'
 import { loadTutorialDone } from '../content/tutorial'
+import { emptyAbilityCooldowns } from '../content/abilities'
+import { isBriefingMode, loadBriefingSeen } from '../content/briefings'
 import { startingUnlockedTowers, towersUnlockedAtWave } from '../content/unlocks'
 import { TOWERS } from '../content/towers'
 import { createEnemy } from '../entities'
@@ -22,6 +24,7 @@ import { getSettings } from '../ui/settings'
 /** End BUILD / PREP early (tap Start or press Enter). */
 export function skipPrep(state: GameState): boolean {
   if (state.phase !== 'betweenWaves' || state.paused || state.settingsOpen) return false
+  if (state.briefingOpen) return false
   if (state.upgradeChoiceTowerId != null) return false
   state.waveTimer = 0
   if (isVersus(state)) {
@@ -124,8 +127,8 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
 export function updateBetweenWaves(state: GameState, mode: ModeConfig, dt: number): void {
   if (state.phase !== 'betweenWaves') return
   if (isVersus(state)) return
-  // Countdown pauses while the upgrade-path picker is open.
-  if (state.upgradeChoiceTowerId != null) return
+  // Countdown pauses while the upgrade-path picker or first-time briefing is open.
+  if (state.upgradeChoiceTowerId != null || state.briefingOpen) return
   // Player-paced by default: BUILD waits for Start Wave / Enter.
   if (!getSettings().autoStartWaves) return
   state.waveTimer -= dt
@@ -219,6 +222,11 @@ export function createInitialState(
     playerCaptures: 0,
     aiCaptures: 0,
     capturesToWin: modeId === 'ctf' ? CTF_CAPTURES_TO_WIN : 0,
+    baseMaxLives: start.lives,
+    briefingOpen: isBriefingMode(modeId) && !loadBriefingSeen(modeId),
+    abilityCooldowns: emptyAbilityCooldowns(),
+    rallyUntil: 0,
+    abilityFx: [],
   }
   if (map) {
     initRoute(state, map)

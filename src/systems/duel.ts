@@ -158,8 +158,8 @@ export function beginDuelBout(state: GameState): void {
 
 export function updateDuelPrep(state: GameState, dt: number): void {
   if (!isVersus(state) || state.phase !== 'betweenWaves') return
-  // Countdown pauses while the upgrade-path picker is open.
-  if (state.upgradeChoiceTowerId != null) return
+  // Countdown pauses while the upgrade-path picker or first-time briefing is open.
+  if (state.upgradeChoiceTowerId != null || state.briefingOpen) return
   // Player-paced by default: PREP waits for Start Bout / Enter.
   if (!getSettings().autoStartWaves) return
   state.waveTimer -= dt

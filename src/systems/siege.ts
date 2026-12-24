@@ -15,6 +15,7 @@ import { addScreenShake, sellPuff, showToast, spawnDamageFloater, spawnGoldFloat
 import { recomputeRoute } from './pathfind'
 import { isAudioMuted, sfxKill } from './audio'
 import { suppressSplashFx } from './juice'
+import { sortTowerTargetsByPriority } from './targeting'
 
 const TOWER_HIT_RADIUS = 14
 
@@ -63,7 +64,7 @@ export function nearestTowerInRange(
   return best
 }
 
-/** Pick enemy towers in range (prefer low HP, then closer). */
+/** Pick enemy towers in range using the tower's selected target priority. */
 export function pickTowerTargets(
   state: GameState,
   tower: TowerInstance,
@@ -72,16 +73,7 @@ export function pickTowerTargets(
 ): TowerInstance[] {
   if (!isVersus(state) || count <= 0) return []
   const inRange = towersInRange(hostileTowers(state, tower.owner), tower.x, tower.y, range)
-  inRange.sort((a, b) => {
-    const aFrac = a.maxHp > 0 ? a.hp / a.maxHp : 1
-    const bFrac = b.maxHp > 0 ? b.hp / b.maxHp : 1
-    return (
-      aFrac - bFrac ||
-      Math.hypot(a.x - tower.x, a.y - tower.y) - Math.hypot(b.x - tower.x, b.y - tower.y) ||
-      a.id - b.id
-    )
-  })
-  return inRange.slice(0, count)
+  return sortTowerTargetsByPriority(tower, inRange).slice(0, count)
 }
 
 /**

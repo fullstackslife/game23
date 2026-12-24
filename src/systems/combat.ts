@@ -2,6 +2,7 @@ import { MODES } from '../content/modes'
 import { TOWERS, towerStats } from '../content/towers'
 import { ENEMIES } from '../content/enemies'
 import { BOSS_TUNING } from '../content/bosses'
+import { RALLY_FIRE_RATE_MUL } from '../content/abilities'
 import { burstParticles, createEnemy, createProjectile } from '../entities'
 import { isAudioMuted, sfxKill, sfxShoot } from './audio'
 import { canTargetEnemy, resolveDamage } from './damage'
@@ -13,8 +14,8 @@ import {
   spawnScoreFloater,
   showToast,
 } from './juice'
-import { enemyGlobalProgress, enemyThreatProgress } from './pathfind'
-import { BOSS_PATH_BONUS_CHUNK, chokePressure } from './mazing'
+import { BOSS_PATH_BONUS_CHUNK, chokePressure, coveredExtraPathTiles } from './mazing'
+import { sortEnemiesByPriority, sortTowerTargetsByPriority } from './targeting'
 import { enemiesInRange, nearestEnemyInRange } from './pathing'
 import type {
   DamageType,
@@ -64,9 +65,11 @@ export function updateCombat(state: GameState, map: MapDef, dt: number): void {
       def.kind === 'support'
         ? { active: false, damageMul: 1, fireRateMul: 1 }
         : chokePressure(state, map, tower, stats.range)
+    const rallyMul =
+      tower.owner === 'player' && state.elapsed < state.rallyUntil ? RALLY_FIRE_RATE_MUL : 1
     const buff = {
       damageMul: (support?.damageMul ?? 1) * choke.damageMul,
-      fireRateMul: (support?.fireRateMul ?? 1) * choke.fireRateMul,
+      fireRateMul: (support?.fireRateMul ?? 1) * choke.fireRateMul * rallyMul,
     }
 
     if (stats.isAuraSlow && tower.level >= 2) {
@@ -235,24 +238,8 @@ function pickTargets(
   range: number,
   count: number,
 ): EnemyInstance[] {
-  const def = TOWERS[tower.type]
-  const inRange = enemiesInRange(enemies, tower.x, tower.y, range).filter((e) =>
-    canTargetEnemy(def.targeting, !!ENEMIES[e.type].traits?.flying),
-  )
-  if (isVersus(state)) {
-    // Keep urgent (deep) troops ahead of the pool truncate so allocateDuelShots sees them.
-    inRange.sort((a, b) => {
-      const aU = troopPathFrac(a) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
-      const bU = troopPathFrac(b) >= DUEL_URGENT_TROOP_FRAC ? 1 : 0
-      return bU - aU || enemyThreatProgress(b) - enemyThreatProgress(a) || a.id - b.id
-    })
-  } else {
-    inRange.sort(
-      (a, b) =>
-        enemyGlobalProgress(state, map, b) - enemyGlobalProgress(state, map, a) || a.id - b.id,
-    )
-  }
-  return inRange.slice(0, count)
+  // Pool is ordered by tower target priority; Duel urgent allocation still runs after.
+  return sortEnemiesByPriority(state, map, enemies, tower, range).slice(0, count)
 }
 
 function fireLaser(
@@ -286,13 +273,8 @@ function fireLaser(
   const preferStructures = isVersus(state) && structCone.length > 0 && (!urgentTroop || inCone.length === 0)
 
   if (inCone.length > 0 && !preferStructures) {
-    let primary = inCone[0]!
-    for (const e of inCone) {
-      const better = isVersus(state)
-        ? enemyThreatProgress(e) > enemyThreatProgress(primary)
-        : enemyGlobalProgress(state, map, e) > enemyGlobalProgress(state, map, primary)
-      if (better) primary = e
-    }
+    const ordered = sortEnemiesByPriority(state, map, inCone, tower)
+    const primary = ordered[0] ?? inCone[0]!
     tower.laserTargetId = primary.id
     tower.laserTargetTowerId = null
     if (dmg > 0.5) {
@@ -316,17 +298,7 @@ function fireLaser(
     tower.laserTargetTowerId = null
     return
   }
-  let primaryTower = structCone[0]!
-  for (const t of structCone) {
-    const tFrac = t.maxHp > 0 ? t.hp / t.maxHp : 1
-    const pFrac = primaryTower.maxHp > 0 ? primaryTower.hp / primaryTower.maxHp : 1
-    const closer =
-      Math.hypot(t.x - tower.x, t.y - tower.y) <
-      Math.hypot(primaryTower.x - tower.x, primaryTower.y - tower.y)
-    if (tFrac < pFrac - 0.02 || (Math.abs(tFrac - pFrac) <= 0.02 && closer)) {
-      primaryTower = t
-    }
-  }
+  const primaryTower = sortTowerTargetsByPriority(tower, structCone)[0]!
   tower.laserTargetTowerId = primaryTower.id
   if (dmg > 0.5) {
     tower.muzzleFlash = 0.08
@@ -637,6 +609,26 @@ function dealDamage(
   if (e.hp <= 0) handleEnemyDeath(state, map, e)
 }
 
+/** Ability blast helper: damages hostile enemies near a point with normal resist/armor rules. */
+export function dealAreaDamage(
+  state: GameState,
+  map: MapDef,
+  x: number,
+  y: number,
+  radius: number,
+  rawDamage: number,
+  damageType: DamageType,
+  color: string,
+): void {
+  const versus = isVersus(state)
+  for (const e of state.enemies.slice()) {
+    if (e.hp <= 0) continue
+    if (versus && e.owner === 'player') continue
+    if (Math.hypot(e.x - x, e.y - y) > radius + e.radius * 0.5) continue
+    dealDamage(state, map, e, rawDamage, damageType, color, 0, 1, 0, 0, 0, 1, 0, 0)
+  }
+}
+
 /** Bulwark shield multiplier for incoming damage (1 when no shield is up). */
 function shieldScale(state: GameState, e: EnemyInstance): number {
   return state.elapsed < e.shieldUntil ? e.shieldMul : 1
@@ -676,7 +668,7 @@ function tickBossPhases(state: GameState, map: MapDef, e: EnemyInstance): void {
 }
 
 /** Apply frost slow with resistance; reset factor when the previous chill has expired. */
-function applySlow(e: EnemyInstance, now: number, slowFactor: number, duration: number): void {
+export function applySlow(e: EnemyInstance, now: number, slowFactor: number, duration: number): void {
   const resist = ENEMIES[e.type].traits?.slowResist ?? 0
   const applied = 1 - (1 - slowFactor) * (1 - resist)
   if (now >= e.slowUntil) {
@@ -737,7 +729,7 @@ function rewardKill(state: GameState, e: EnemyInstance): void {
   const goldGain = Math.floor(e.gold * mul * duelGoldMul)
   addSideGold(state, rewardSide, goldGain)
   let bonusGold = 0
-  if (def.isBoss && state.mode === 'bossRush' && state.routeTileCount > state.baselineRouteTiles) {
+  if (def.isBoss && state.mode === 'bossRush' && coveredExtraPathTiles(state) > 0) {
     bonusGold = BOSS_PATH_BONUS_CHUNK
     addSideGold(state, rewardSide, bonusGold)
     showToast(state, `Boss maze chunk +$${bonusGold}`, 'success', 1.4)

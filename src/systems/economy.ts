@@ -178,6 +178,42 @@ export function trySellTower(state: GameState, map: MapDef, towerId: number): bo
   return true
 }
 
+/** Repair pricing: gold rises with missing structural HP; PREP gets a discount. */
+export const REPAIR_COST_PER_HP = 0.45
+export const REPAIR_PREP_DISCOUNT = 0.7
+
+export function repairCostFor(state: GameState, towerId: number): number {
+  const tower = state.towers.find((t) => t.id === towerId)
+  if (!tower || tower.maxHp <= 0) return 0
+  const missing = tower.maxHp - tower.hp
+  if (missing <= 0.001) return 0
+  const base = Math.ceil(missing * REPAIR_COST_PER_HP)
+  const prep = state.phase === 'betweenWaves'
+  return Math.max(1, Math.ceil(base * (prep ? REPAIR_PREP_DISCOUNT : 1)))
+}
+
+/** Duel / CTF: bring a damaged player tower back to full structural HP. */
+export function tryRepairTower(state: GameState, towerId: number): boolean {
+  if (!isVersus(state)) return false
+  if (state.phase === 'won' || state.phase === 'lost') return false
+  const tower = state.towers.find((t) => t.id === towerId)
+  if (!tower || tower.owner !== 'player') return false
+  if (tower.hp >= tower.maxHp) return false
+  const cost = repairCostFor(state, towerId)
+  if (state.gold < cost) {
+    showToast(state, 'Not enough gold to repair', 'error', 0.9)
+    return false
+  }
+  const healed = Math.ceil(tower.maxHp - tower.hp)
+  state.gold -= cost
+  tower.hp = tower.maxHp
+  tower.engaged = true
+  placementPop(state, tower.x, tower.y, '#2ecc71')
+  sfxUpgrade(1)
+  showToast(state, `Repaired +${healed} HP · −$${cost}`, 'success', 1.1)
+  return true
+}
+
 export function selectBuildTower(state: GameState, type: TowerId | null): void {
   if (type && !isTowerUnlocked(state.unlockedTowers, type)) {
     showToast(state, 'Locked — clear more waves', 'info', 1.4)
