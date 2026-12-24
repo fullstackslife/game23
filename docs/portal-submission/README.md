@@ -104,6 +104,9 @@ Ready-to-upload art is in [`store/`](../../store/). It is made from real gamepla
 - **App icon:** `store/app-icon-512x512.png` (text-free tower, lane, and enemy emblem).
 - **Open Graph image:** `store/og-image-1200x630.png` (title and real gameplay for link previews).
 - **Screenshots:** the 5 captured 1920×1080 files in `store/screenshots/` (listed below).
+- **CrazyGames landscape preview video:** `store/crazygames-preview-basic-1920x1080.mp4` — 1920×1080, 30 fps, 18.27 s, H.264, no audio stream, 5.1 MB. Opens on the static 1920×1080 cover, then live scripted play: menu Continue (`Classic · Wave 10`), build and upgrade towers, wave 10, in-game `×2`, hard cut inside the wave to the final boss kill and VICTORY card. No cursor, added text, or promo copy. The required 2:3 portrait 1080p preview video is **not made yet**.
+- **Features preview with sound:** `store/preview-daily-continue-sound-1920x1080.mp4` — 1920×1080, 30 fps, 19.20 s, H.264 + AAC stereo, 2.8 MB. Live Daily Challenge, tower build, wave with sound, `Esc` pause/resume, pause → Menu save, menu Continue (`Daily Dec 24 · Training Ground · Wave 1`), resume, `M` mute/unmute (silent segment), Settings with Sound 70% → 60%, final pause/resume. Use where sound is allowed; not as the CrazyGames silent preview.
+- **Poki animated thumbnail:** `store/poki-animated-thumbnail-1080x1080.mp4` — 1080×1080, 50 fps CFR, 5.78 s, H.264, no audio stream, 3.8 MB. Clean loop that opens and closes on the static 628×628 thumbnail art (first/last frame SSIM 0.95), with three full-bleed real-play scenes: towers firing on a boss and adds, grunts leaking along the lane with red alarm vignette flashes (OUT gate, toast, and floater cropped out), and the final boss burst with golden victory flash. No captions, titles, HUD overlays, toasts, gate labels, or cursor; tiny real-game damage/gold numbers remain on a few frames. 50 fps CFR from a 1080×1080 screencast capture (~23–44 unique frames/s, so some frames repeat).
 
 ## Screenshot list
 
@@ -137,4 +140,4 @@ The wider 11-shot plan below is optional for future store updates and is **not y
 | 10 | `10-mobile-landscape.png` | 1920×1080 | Phone landscape gameplay with trimmed HUD and clear battlefield | "Play in landscape or portrait." |
 | 11 | `11-settings.png` | 1920×1080 | Settings overlay showing separate Music and Sound sliders, particle density, colorblind path, and heatmap | "Tune sound, visuals, and accessibility." |
 
-Also capture one short gameplay clip (15–20 seconds) during these sessions for CrazyGames preview videos; see [CHECKLIST.md](./CHECKLIST.md).
+The preview videos and Poki animated thumbnail are already recorded and ready in `store/` (see [Store art](#store-art)). Still missing: the CrazyGames **portrait 2:3 1080p** preview video (1080×1920, 15–20 s, silent, ≤ 50 MB); see [CHECKLIST.md](./CHECKLIST.md).

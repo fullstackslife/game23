@@ -4,7 +4,7 @@ Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Fi
 
 **Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
 
-**Portal submission pack:** see [PORTAL-READY.md](./PORTAL-READY.md) for what is ready and what Brian must do, [docs/portal-submission/](./docs/portal-submission/README.md) for store copy, controls, and the CrazyGames / Poki checklist, and [`store/`](./store/) for ready-to-upload covers, thumbnails, app icon, Open Graph image, and real-play screenshots.
+**Portal submission pack:** see [PORTAL-READY.md](./PORTAL-READY.md) for what is ready and what Brian must do, [docs/portal-submission/](./docs/portal-submission/README.md) for store copy, controls, and the CrazyGames / Poki checklist, and [`store/`](./store/) for ready-to-upload covers, thumbnails, app icon, Open Graph image, real-play screenshots, and videos. The store videos are `store/crazygames-preview-basic-1920x1080.mp4` (silent CrazyGames landscape preview), `store/preview-daily-continue-sound-1920x1080.mp4` (features preview with sound), and `store/poki-animated-thumbnail-1080x1080.mp4` (Poki animated thumbnail).
 
 ## Run locally
 
@@ -225,4 +225,4 @@ Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF
 - `public/sounds/` — 14 vendored sound-kit MP3 files + `LICENSE.md`
 - `public/licenses/` — SIL OFL 1.1 license texts for the self-hosted fonts
 - `docs/portal-submission/` — copy pack, screenshot list, and CrazyGames / Poki checklist; `PORTAL-READY.md` at the repo root
-- `store/` — ready-to-upload portal art: CrazyGames covers (1920×1080, 800×1200, 800×800), Poki static thumbnail (628×628, no text), 512×512 app icon, 1200×630 Open Graph image, and 5 real-play 1920×1080 screenshots in `store/screenshots/`
+- `store/` — ready-to-upload portal art and videos: CrazyGames covers (1920×1080, 800×1200, 800×800), Poki static thumbnail (628×628, no text), 512×512 app icon, 1200×630 Open Graph image, 5 real-play 1920×1080 screenshots in `store/screenshots/`, CrazyGames landscape preview `crazygames-preview-basic-1920x1080.mp4`, features preview `preview-daily-continue-sound-1920x1080.mp4`, and Poki animated thumbnail `poki-animated-thumbnail-1080x1080.mp4`

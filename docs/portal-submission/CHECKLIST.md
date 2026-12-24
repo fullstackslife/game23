@@ -52,7 +52,9 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 | Account / cloud save integration | Not applicable | The game has no accounts or cloud saves. Local saves use `localStorage`. |
 | Ad-block safe, ads only through SDK | Meets | No external ads or ad-block detection. |
 | Three cover images: 1920×1080 landscape, 800×1200 portrait, 800×800 square | Meets (files ready) / Brian only (upload) | `store/crazygames-cover-1920x1080.png`, `store/crazygames-cover-800x1200.png`, `store/crazygames-cover-800x800.png`. One consistent real-gameplay look with the game palette and fonts; title `Lane Defense` stays legible at small size. Upload is Brian-only. |
-| Preview videos: 15–20 seconds, landscape 1080p and portrait 1080p, ≤ 50 MB | Gap — Brian only | Not recorded yet. Show real gameplay. No black bars, cursor, splash screens, or promo text. |
+| Preview video — landscape 1080p: 15–20 s, 1920×1080, no sound, ≤ 50 MB, opens on static cover | Meets (file ready) / Brian only (upload) | `store/crazygames-preview-basic-1920x1080.mp4`: 18.27 s, 30 fps, H.264 `yuv420p`, **no audio stream**, 5.1 MB. Opens on the static 1920×1080 cover, then live scripted play: Continue (`Classic · Wave 10`), build and upgrade towers, start wave 10, in-game `×2`, hard cut inside the same wave to the final boss kill/golden victory flash, VICTORY results card. No cursor, no added black bars, no promo text. Upload is Brian-only. |
+| Preview video — portrait 2:3 1080p: 15–20 s, 1080×1920, no sound, ≤ 50 MB | Gap — Brian only | Not recorded yet. Mandatory for CrazyGames; needs a portrait-viewport recording session. |
+| Optional features preview with sound: Daily Challenge, saved-run Continue, pause, mute, Settings | Meets (file ready) | `store/preview-daily-continue-sound-1920x1080.mp4`: 19.20 s, 1920×1080, 30 fps, H.264 + AAC stereo, 2.8 MB. Recorded in real time with scripted input; includes a deliberate mute section where audio drops to silence (mean −72.5 dB). Do not upload this one as the CrazyGames silent preview; use it for pages that allow sound. |
 | Developer account, game setup, upload, and QA submission | Gap — Brian only | Must be done in Brian's CrazyGames developer account. This pack does not submit anything. |
 | Real-device and iframe QA | Gap — Brian only | Test on a real phone, tablet, and desktop in the portal embed. Check audio unlock after the first tap/click and performance on low-end hardware. |
 
@@ -75,7 +77,7 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 | ESC or Space pause/resume | Meets | `Esc` pauses and resumes; the Pause button and pause menu also exist. `Space` toggles ×1/×2 speed. |
 | Pause and audio handling during interruptions/ads | Gap | `Esc` pause exists and the run saves when the page hides. There is no SDK ad-break pause/mute handling yet (needed with the Poki SDK; audio must mute during ads). |
 | Static thumbnail: full-bleed square, at least 628×628, no text, no borders or padding | Meets (file ready) / Brian only (upload) | `store/poki-thumbnail-628x628.png`: 628×628 full-bleed crop of real gameplay, no text, no borders or padding, strong contrast against Poki's `#83FFE7` background. Upload is Brian-only. Required to start a player fit test. |
-| Animated thumbnail (short video preview) | Gap — Brian only | Required before global release (see the Poki thumbnail guide and game page guide). Not created yet. |
+| Animated thumbnail (short video preview): MP4, 1080×1080, ≥ 50 fps, 4–6 s, muted, clean loop | Meets (file ready) / Brian only (upload) | `store/poki-animated-thumbnail-1080x1080.mp4`: 1080×1080, 50 fps CFR, 5.78 s, H.264 `yuv420p`, no audio stream, 3.8 MB. Opens and closes on the static 628×628 thumbnail artwork (clean loop, first/last frame SSIM 0.95). Three full-bleed real-play scenes with no captions, titles, HUD overlays, toasts, gate labels, or cursor: towers firing on a boss and adds, grunts leaking along the lane with red alarm vignette flashes (OUT gate, toast, and floater cropped out), final boss burst and golden victory flash. Tiny real-game damage/gold numbers remain on a few frames. 50 fps CFR from a 1080×1080 screencast capture (~23–44 unique frames/s, so some frames repeat). Upload is Brian-only. |
 | Privacy policy only if external links or analytics are added | Meets | No external links, analytics, or account systems in the game, so no privacy policy is required for the current build. |
 | Developer account, Poki Inspector testing, upload, and submission | Gap — Brian only | Must be done in Brian's Poki account. This pack does not submit anything. |
 | Real-device QA: desktop, phone, tablet, portrait and landscape | Gap — Brian only | Test touch placement, pinch/scroll behavior, audio unlock on first tap, and performance on a real phone and tablet. |
@@ -93,6 +95,7 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 - [x] Build size and file count are far below both portals' limits.
 - [x] Portal art in `store/`: CrazyGames covers (1920×1080, 800×1200, 800×800), Poki static thumbnail (628×628, no text), 512×512 app icon, 1200×630 Open Graph image, and 5 real-play 1920×1080 screenshots. Made from real gameplay plus the game's fonts, palette, and sprites; no third-party art.
 - [x] Results card text baseline fixed (`drawResults()` sets an alphabetic baseline) so the title and mode rows no longer overlap; the results screenshot shows the fixed layout.
+- [x] Store videos recorded in real time from the production build with scripted input (headless Chrome, production preview server), encoded at 30 fps CFR (previews) or 50 fps CFR (thumbnail) from the real-time capture: `store/crazygames-preview-basic-1920x1080.mp4` (18.27 s, silent, opens on static cover), `store/preview-daily-continue-sound-1920x1080.mp4` (19.20 s, AAC stereo, Daily/Continue/mute/pause/Settings), and `store/poki-animated-thumbnail-1080x1080.mp4` (5.78 s, 50 fps, no audio, three-scene clean loop). FFprobe checks passed; preview 2 mute window measured silent. Store total: 14 files, about 19.6 MB (11 PNGs about 8.0 MB, 3 MP4s about 11.7 MB).
 
 ## Both portals — still needs work
 
@@ -100,12 +103,13 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 - [ ] Portal-specific entry flow check (game currently opens on the mode menu).
 - [ ] Verify 16:9 full-canvas presentation and 800×450 readability inside each portal iframe or Inspector.
 - [ ] Verify audio unlock and sound playback in each portal iframe, including blocked-audio and missing-file paths.
+- [ ] Record the CrazyGames portrait preview video: 2:3, 1080×1920, 15–20 s, no sound, ≤ 50 MB. The landscape preview is ready; the portrait one is still missing.
 
 ## Still needs Brian (account, art, device, or submission)
 
-- [ ] CrazyGames: upload the 3 cover images from `store/` and record both preview videos.
-- [ ] Poki: upload the static thumbnail from `store/` and record the animated thumbnail required before global release.
-- [ ] Review or upload the 5 real-play screenshots in `store/screenshots/`; capture any optional extra shots or a short gameplay clip from the wider list in [README.md](./README.md#screenshot-list).
+- [ ] CrazyGames: upload the 3 cover images and `store/crazygames-preview-basic-1920x1080.mp4` from `store/`; record the mandatory portrait 2:3 preview video (1080×1920, 15–20 s, silent, ≤ 50 MB).
+- [ ] Poki: upload `store/poki-thumbnail-628x628.png` and `store/poki-animated-thumbnail-1080x1080.mp4` from `store/`.
+- [ ] Review or upload the 5 real-play screenshots in `store/screenshots/` and optionally `store/preview-daily-continue-sound-1920x1080.mp4` for pages that allow sound; capture any optional extra shots from the wider list in [README.md](./README.md#screenshot-list).
 - [ ] Test on a real phone and a real tablet: touch placement, drag-paint, HUD scrolling, audio unlock, and performance.
 - [ ] Test in a real desktop browser session at portal embed sizes.
 - [ ] Confirm the ElevenLabs Creator plan is active. If it lapses to the free plan, add the required elevenlabs.io attribution; see `public/sounds/LICENSE.md`.
