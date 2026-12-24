@@ -2,6 +2,7 @@ import { DIFFICULTIES } from '../content/difficulty'
 import { MAPS, resolveRunMapId } from '../content/maps'
 import { MODES } from '../content/modes'
 import type { Scene, SceneContext, SceneData } from '../core/types'
+import { sfxBack, sfxConfirm } from '../systems/audio'
 import { drawResults, resultsButtonHit } from '../systems/render'
 import { getHighScore, saveHighScore } from '../ui/scores'
 import { ACHIEVEMENTS, loadUnlockedAchievements } from '../ui/achievements'
@@ -63,6 +64,7 @@ export class ResultsScene implements Scene {
   }
 
   private replay(): void {
+    sfxConfirm()
     if (this.data.daily) {
       // Always replay the current UTC daily (today's seed and board).
       const daily = getDailyChallenge()
@@ -85,12 +87,18 @@ export class ResultsScene implements Scene {
     void _button
     const hit = resultsButtonHit(x, y, this.ctx.width, this.ctx.height)
     if (hit === 'replay') this.replay()
-    else if (hit === 'menu') this.ctx.goto('menu')
+    else if (hit === 'menu') {
+      sfxBack()
+      this.ctx.goto('menu')
+    }
   }
 
   onKeyDown(key: string): void {
     if (key === 'r' || key === 'R' || key === 'Enter') this.replay()
-    else if (key === 'Escape' || key === ' ' || key === 'm' || key === 'M') this.ctx.goto('menu')
+    else if (key === 'Escape' || key === ' ' || key === 'm' || key === 'M') {
+      sfxBack()
+      this.ctx.goto('menu')
+    }
   }
 
   bind(context: SceneContext): void {

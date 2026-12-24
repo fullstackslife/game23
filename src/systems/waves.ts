@@ -13,7 +13,7 @@ import { TOWERS } from '../content/towers'
 import { createEnemy } from '../entities'
 import type { DailyRunMeta, DifficultyId, GameState, MapDef, ModeConfig } from '../core/types'
 import { initRoute } from './pathfind'
-import { isAudioMuted, sfxWaveStart } from './audio'
+import { isAudioMuted, sfxWaveClear, sfxWaveStart } from './audio'
 import { triggerWaveBanner, showToast, spawnGoldFloater } from './juice'
 import { waveClearPathBonus } from './mazing'
 import { beginDuelBout, duelPrepSeconds, isVersus } from './duel'
@@ -111,17 +111,20 @@ export function updateWaves(state: GameState, map: MapDef, mode: ModeConfig, dt:
   if (mode.endless) {
     state.phase = 'betweenWaves'
     state.waveTimer = prepSeconds(autoPrepBase(mode.id))
+    if (!isAudioMuted()) sfxWaveClear()
     return
   }
 
   const next = getWave(mode, state.wave)
   if (!next) {
+    // Final wave: the victory cue plays from finishRun instead of stacking with wave_clear.
     if (mode.winOnClearWaves) state.phase = 'won'
     return
   }
 
   state.phase = 'betweenWaves'
   state.waveTimer = prepSeconds(autoPrepBase(mode.id))
+  if (!isAudioMuted()) sfxWaveClear()
 }
 
 export function updateBetweenWaves(state: GameState, mode: ModeConfig, dt: number): void {

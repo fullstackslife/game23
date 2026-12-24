@@ -38,6 +38,7 @@ function syncMusicGain(): void {
 /** Call after changing music/sound volume in settings. */
 export function syncAudioSettings(): void {
   syncMusicGain()
+  syncSfxGain()
 }
 
 function ensureMusic(): void {
@@ -117,6 +118,136 @@ function scheduleMusic(): void {
   }
 }
 
+// ——— Sound effects: vendored sound-kit MP3 files (see public/sounds/LICENSE.md). ———
+
+/** Sound files shipped from fullstackslife/sound-kit (tower_defense + ui groups). */
+export const SOUND_FILES = {
+  shot: 'tower_defense/shot.mp3',
+  cannon: 'tower_defense/cannon.mp3',
+  laser: 'tower_defense/laser.mp3',
+  flame: 'tower_defense/flame.mp3',
+  explosion: 'tower_defense/explosion.mp3',
+  hit: 'tower_defense/hit.mp3',
+  leak: 'tower_defense/leak.mp3',
+  wave_start: 'tower_defense/wave_start.mp3',
+  wave_clear: 'tower_defense/wave_clear.mp3',
+  victory: 'tower_defense/victory.mp3',
+  defeat: 'tower_defense/defeat.mp3',
+  click: 'ui/click.mp3',
+  confirm: 'ui/confirm.mp3',
+  back: 'ui/back.mp3',
+} as const
+
+export type SoundId = keyof typeof SOUND_FILES
+export const SOUND_IDS = Object.keys(SOUND_FILES) as SoundId[]
+
+let sfxBus: GainNode | null = null
+const rawBuffers = new Map<SoundId, ArrayBuffer>()
+const decodedBuffers = new Map<SoundId, AudioBuffer>()
+const decodingIds = new Set<SoundId>()
+const failedIds = new Set<SoundId>()
+/** First cue per sample while it is decoding, played as soon as the buffer is ready. */
+const pendingCues = new Map<SoundId, Partial<SampleStyle>>()
+let preloadPromise: Promise<void> | null = null
+
+function sfxGainValue(): number {
+  return muted ? 0 : getSettings().soundVolume
+}
+
+function syncSfxGain(): void {
+  if (!ctx || !sfxBus) return
+  try {
+    sfxBus.gain.setTargetAtTime(Math.max(0.0001, sfxGainValue()), ctx.currentTime, 0.03)
+  } catch {
+    sfxBus.gain.value = sfxGainValue()
+  }
+}
+
+function ensureSfxBus(): void {
+  if (!ctx || sfxBus) return
+  try {
+    const bus = ctx.createGain()
+    bus.gain.value = sfxGainValue()
+    bus.connect(ctx.destination)
+    sfxBus = bus
+  } catch {
+    sfxBus = null
+  }
+}
+
+function soundUrl(file: string): string {
+  const base = typeof document !== 'undefined' ? document.baseURI : 'http://localhost/'
+  try {
+    return new URL(`sounds/${file}`, base).toString()
+  } catch {
+    return `sounds/${file}`
+  }
+}
+
+/** Decode a fetched file once the AudioContext exists; failures are remembered and ignored. */
+function startDecode(id: SoundId, raw: ArrayBuffer): void {
+  if (!ctx) {
+    rawBuffers.set(id, raw)
+    return
+  }
+  if (decodedBuffers.has(id) || decodingIds.has(id) || failedIds.has(id)) return
+  decodingIds.add(id)
+  try {
+    void ctx
+      .decodeAudioData(raw)
+      .then((buffer) => {
+        decodingIds.delete(id)
+        decodedBuffers.set(id, buffer)
+        const pending = pendingCues.get(id)
+        if (pending) {
+          pendingCues.delete(id)
+          playSample(id, pending)
+        }
+      })
+      .catch(() => {
+        decodingIds.delete(id)
+        failedIds.add(id)
+        pendingCues.delete(id)
+      })
+  } catch {
+    decodingIds.delete(id)
+    failedIds.add(id)
+    pendingCues.delete(id)
+  }
+}
+
+function decodePending(): void {
+  if (!ctx || rawBuffers.size === 0) return
+  for (const [id, raw] of [...rawBuffers]) {
+    rawBuffers.delete(id)
+    startDecode(id, raw)
+  }
+}
+
+/**
+ * Fetch the 14 sound files in the background without blocking the menu.
+ * Blocked storage, CSP, offline or missing files only mark that sound unavailable.
+ */
+function preloadSounds(): void {
+  if (preloadPromise) return
+  if (typeof fetch !== 'function' || typeof document === 'undefined') return
+  preloadPromise = Promise.all(
+    SOUND_IDS.map(async (id) => {
+      if (decodedBuffers.has(id) || rawBuffers.has(id) || decodingIds.has(id) || failedIds.has(id)) return
+      try {
+        const response = await fetch(soundUrl(SOUND_FILES[id]))
+        if (!response.ok) throw new Error(`sound ${id}: HTTP ${response.status}`)
+        const raw = await response.arrayBuffer()
+        if (raw.byteLength < 32) throw new Error(`sound ${id}: empty file`)
+        startDecode(id, raw)
+      } catch {
+        failedIds.add(id)
+        pendingCues.delete(id)
+      }
+    }),
+  ).then(() => undefined)
+}
+
 function loadMute(): boolean {
   try {
     return localStorage.getItem(MUTE_KEY) === '1'
@@ -135,6 +266,7 @@ function saveMute(): void {
 
 export function initAudio(): void {
   muted = loadMute()
+  preloadSounds()
 }
 
 export function isAudioMuted(): boolean {
@@ -145,20 +277,26 @@ export function setAudioMuted(value: boolean): void {
   muted = value
   saveMute()
   syncMusicGain()
+  syncSfxGain()
 }
 
 export function toggleAudioMuted(): boolean {
   muted = !muted
   saveMute()
   syncMusicGain()
+  syncSfxGain()
   return muted
 }
 
 export function primeAudio(): void {
   try {
     if (!ctx) ctx = new AudioContext()
-    if (ctx.state === 'suspended') void ctx.resume()
+    ensureSfxBus()
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined)
     ensureMusic()
+    preloadSounds()
+    decodePending()
+    syncSfxGain()
   } catch {
     ctx = null
   }
@@ -173,7 +311,7 @@ function handleVisibility(): void {
       musicTimer = null
     }
   } else {
-    if (ctx.state === 'suspended') void ctx.resume()
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined)
     if (musicStarted && musicTimer == null) {
       musicNextAt = ctx.currentTime + 0.1
       musicTimer = setInterval(scheduleMusic, 220)
@@ -196,280 +334,303 @@ function throttled(key: string, minGap: number): boolean {
   return false
 }
 
-let noiseBuffer: AudioBuffer | null = null
+interface SampleStyle {
+  /** Relative gain before the shared sound slider and mute bus. */
+  gain: number
+  /** Playback-rate multiplier (pitch and speed). */
+  rate?: number
+  /** Fade the one-shot out after this many seconds so long samples do not overlap. */
+  maxDuration?: number
+  /** Fade-out time for truncated one-shots. */
+  fade?: number
+  /** Minimum gap between repeats of the same cue. */
+  gap: number
+  /** Separate throttle lanes for cues that share a sample file (defaults to the sample id). */
+  throttleKey?: string
+  /** Important cues may replace the oldest active voice when the voice cap is reached. */
+  priority?: boolean
+}
 
-function getNoiseBuffer(ac: AudioContext): AudioBuffer | null {
-  if (noiseBuffer && noiseBuffer.sampleRate === ac.sampleRate) return noiseBuffer
+/**
+ * Short one-shots are faded out early so rapid fire stays clean. Waves, victory,
+ * defeat, and UI cues keep their natural tail; leak, wave_clear, and level-up
+ * cues use a longer fade cap. Missing or blocked audio is a no-op.
+ */
+const SAMPLE_STYLES: Record<SoundId, SampleStyle> = {
+  shot: { gain: 0.42, maxDuration: 0.24, fade: 0.07, gap: 0.11 },
+  cannon: { gain: 0.55, maxDuration: 0.5, fade: 0.12, gap: 0.26 },
+  laser: { gain: 0.38, maxDuration: 0.26, fade: 0.07, gap: 0.16 },
+  flame: { gain: 0.4, maxDuration: 0.4, fade: 0.12, gap: 0.22 },
+  explosion: { gain: 0.34, maxDuration: 0.6, fade: 0.16, gap: 0.11 },
+  hit: { gain: 0.22, maxDuration: 0.16, fade: 0.05, gap: 0.055 },
+  leak: { gain: 0.72, maxDuration: 1.0, fade: 0.2, gap: 0.22, priority: true },
+  wave_start: { gain: 0.62, gap: 0.4, priority: true },
+  wave_clear: { gain: 0.62, maxDuration: 0.9, fade: 0.2, gap: 0.4, priority: true },
+  victory: { gain: 0.78, gap: 0.5, priority: true },
+  defeat: { gain: 0.78, gap: 0.5, priority: true },
+  click: { gain: 0.38, maxDuration: 0.16, fade: 0.05, gap: 0.035, priority: true },
+  confirm: { gain: 0.46, maxDuration: 0.45, fade: 0.12, gap: 0.06, priority: true },
+  back: { gain: 0.42, maxDuration: 0.32, fade: 0.1, gap: 0.06, priority: true },
+}
+
+const MAX_VOICES = 8
+const activeVoices = new Set<AudioBufferSourceNode>()
+
+function playSample(id: SoundId, overrides: Partial<SampleStyle> = {}): void {
+  if (muted || !ctx) return
+  const style = { ...SAMPLE_STYLES[id], ...overrides }
+  const buffer = decodedBuffers.get(id)
+  if (!buffer) {
+    // A cue fired on the first gesture can arrive while its buffer is decoding.
+    // Keep one cue per sample and play it as soon as the decode finishes.
+    if ((rawBuffers.has(id) || decodingIds.has(id)) && !pendingCues.has(id)) {
+      pendingCues.set(id, { ...overrides })
+    }
+    return
+  }
+  if (style.gap > 0 && throttled(`sfx:${style.throttleKey ?? id}`, style.gap)) return
+  if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined)
+
+  if (activeVoices.size >= MAX_VOICES) {
+    if (!style.priority) return
+    const oldest = activeVoices.values().next().value
+    if (oldest) {
+      activeVoices.delete(oldest)
+      try {
+        oldest.stop()
+      } catch {
+        /* already ended */
+      }
+    }
+  }
+
   try {
-    const length = Math.floor(ac.sampleRate * 0.6)
-    const buf = ac.createBuffer(1, length, ac.sampleRate)
-    const data = buf.getChannelData(0)
-    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1
-    noiseBuffer = buf
-    return buf
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    const rate = Math.max(0.25, style.rate ?? 1)
+    source.playbackRate.value = rate
+    const gainNode = ctx.createGain()
+    const level = Math.max(0.0001, style.gain)
+    const natural = buffer.duration / rate
+    const planned = style.maxDuration != null ? Math.min(style.maxDuration, natural) : natural
+    const fade = Math.min(style.fade ?? 0.06, planned * 0.45)
+    const t0 = ctx.currentTime + 0.004
+    gainNode.gain.setValueAtTime(level, t0)
+    if (style.maxDuration != null && planned < natural - 0.01) {
+      gainNode.gain.setValueAtTime(level, t0 + Math.max(0, planned - fade))
+      gainNode.gain.linearRampToValueAtTime(0.0001, t0 + planned)
+    }
+    source.connect(gainNode)
+    gainNode.connect(sfxBus ?? ctx.destination)
+    activeVoices.add(source)
+    source.onended = () => {
+      activeVoices.delete(source)
+      try {
+        source.disconnect()
+      } catch {
+        /* ignore */
+      }
+      try {
+        gainNode.disconnect()
+      } catch {
+        /* ignore */
+      }
+    }
+    source.start(t0)
+    source.stop(t0 + planned + 0.03)
   } catch {
-    return null
+    /* audio blocked or context closed: gameplay continues silently */
   }
 }
 
-/** Filtered noise burst for blasts, flames and metallic cracks. */
-function playNoise(
-  duration: number,
-  gain: number,
-  filterType: BiquadFilterType,
-  freq: number,
-  when = 0,
-  freqEnd?: number,
-  q = 1,
-): void {
-  if (muted || !ctx) return
-  if (ctx.state === 'suspended') void ctx.resume()
-  const buf = getNoiseBuffer(ctx)
-  if (!buf) return
-  const t0 = ctx.currentTime + when
-  const src = ctx.createBufferSource()
-  src.buffer = buf
-  const filter = ctx.createBiquadFilter()
-  filter.type = filterType
-  filter.frequency.setValueAtTime(freq, t0)
-  filter.Q.value = q
-  if (freqEnd != null) {
-    filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration)
-  }
-  const g = ctx.createGain()
-  const amp = Math.max(0.0002, gain * getSettings().soundVolume)
-  g.gain.setValueAtTime(0.0001, t0)
-  g.gain.exponentialRampToValueAtTime(amp, t0 + 0.006)
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
-  src.connect(filter)
-  filter.connect(g)
-  g.connect(ctx.destination)
-  src.start(t0)
-  src.stop(t0 + duration + 0.02)
+// ——— Sound-kit backed game cues ———
+
+export function sfxClick(): void {
+  playSample('click')
 }
 
-function playTone(
-  freq: number,
-  duration: number,
-  type: OscillatorType = 'square',
-  gain = 0.06,
-  when = 0,
-  glideTo?: number,
-): void {
-  if (muted || !ctx) return
-  if (ctx.state === 'suspended') void ctx.resume()
-  const t0 = ctx.currentTime + when
-  const osc = ctx.createOscillator()
-  const g = ctx.createGain()
-  osc.type = type
-  osc.frequency.setValueAtTime(freq, t0)
-  if (glideTo != null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, glideTo), t0 + duration)
-  const vol = getSettings().soundVolume
-  const amp = gain * vol
-  g.gain.setValueAtTime(0, t0)
-  g.gain.linearRampToValueAtTime(amp, t0 + 0.008)
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
-  osc.connect(g)
-  g.connect(ctx.destination)
-  osc.start(t0)
-  osc.stop(t0 + duration + 0.02)
+export function sfxConfirm(): void {
+  playSample('confirm')
+}
+
+export function sfxBack(): void {
+  playSample('back')
 }
 
 export function sfxPlace(): void {
-  primeAudio()
-  playTone(520, 0.06, 'sine', 0.05)
-  playTone(780, 0.08, 'sine', 0.04, 0.03)
+  playSample('confirm', { gain: 0.36, rate: 1.05, throttleKey: 'place' })
 }
 
-/** Minimum real-time gap between repeats of each weapon's fire sound. */
-const SHOT_GAPS: Record<TowerId, number> = {
-  basic: 0.055,
-  sniper: 0.085,
-  splash: 0.11,
-  slow: 0.075,
-  laser: 0.12,
-  poison: 0.085,
-  multishot: 0.06,
-  support: 0.2,
-  flame: 0.11,
-  bomb: 0.12,
-  flak: 0.07,
-}
-
-/** Per-weapon fire sounds: each tower family gets its own pitch, shape and noise texture. */
+/** Per-weapon fire sounds: shot / cannon / laser / flame from the sound kit. */
 export function sfxShoot(tower: TowerId): void {
-  if (tower === 'support') return
-  if (throttled(`shot:${tower}`, SHOT_GAPS[tower])) return
-  primeAudio()
   switch (tower) {
-    case 'sniper':
-      playNoise(0.06, 0.055, 'highpass', 1700, 0, undefined, 0.8)
-      playTone(170, 0.09, 'sine', 0.055, 0, 55)
-      playTone(940, 0.03, 'square', 0.018, 0, 300)
-      break
-    case 'splash':
-      playTone(122, 0.14, 'sine', 0.065, 0, 46)
-      playNoise(0.08, 0.032, 'lowpass', 420, 0.01, 220)
-      break
-    case 'slow':
-      playTone(1180, 0.07, 'sine', 0.03, 0, 820)
-      playTone(1680, 0.09, 'sine', 0.022, 0.025, 1240)
-      break
+    case 'support':
+      return
     case 'laser':
-      playTone(940, 0.06, 'sawtooth', 0.018, 0, 560)
-      playTone(1880, 0.04, 'triangle', 0.012, 0, 1120)
-      break
-    case 'poison':
-      playTone(360, 0.07, 'sine', 0.032, 0, 210)
-      playTone(540, 0.06, 'triangle', 0.014, 0.035, 330)
-      break
-    case 'multishot':
-      for (let i = 0; i < 3; i++) playTone(520 + i * 70, 0.028, 'square', 0.015, i * 0.032, 300 + i * 40)
-      break
+      playSample('laser')
+      return
     case 'flame':
-      playNoise(0.14, 0.038, 'bandpass', 760, 0, 380, 0.7)
-      playNoise(0.08, 0.02, 'lowpass', 300, 0.02, 180)
-      break
+      playSample('flame')
+      return
+    case 'splash':
+      playSample('cannon', { rate: 0.95, throttleKey: 'shoot:splash' })
+      return
     case 'bomb':
-      playTone(88, 0.18, 'sine', 0.085, 0, 36)
-      playNoise(0.12, 0.042, 'lowpass', 260, 0, 120)
-      break
+      playSample('cannon', { rate: 0.84, gain: 0.62, maxDuration: 0.6, throttleKey: 'shoot:bomb' })
+      return
+    case 'sniper':
+      playSample('shot', { rate: 0.82, gain: 0.48, maxDuration: 0.3, gap: 0.16, throttleKey: 'shoot:sniper' })
+      return
+    case 'multishot':
+      playSample('shot', { rate: 1.08, maxDuration: 0.18, throttleKey: 'shoot:multishot' })
+      return
+    case 'slow':
+      playSample('shot', { rate: 1.28, gain: 0.28, maxDuration: 0.18, gap: 0.15, throttleKey: 'shoot:slow' })
+      return
+    case 'poison':
+      playSample('shot', { rate: 0.9, gain: 0.34, maxDuration: 0.2, gap: 0.13, throttleKey: 'shoot:poison' })
+      return
     case 'flak':
-      playNoise(0.05, 0.042, 'bandpass', 1500, 0, 900, 0.9)
-      playTone(250, 0.06, 'square', 0.022, 0, 520)
-      break
+      playSample('shot', { rate: 1.18, maxDuration: 0.16, gap: 0.1, throttleKey: 'shoot:flak' })
+      return
     case 'basic':
     default:
-      playTone(640, 0.035, 'square', 0.018, 0, 300)
-      playTone(1040, 0.045, 'sine', 0.012, 0.012, 520)
-      break
+      playSample('shot', { throttleKey: 'shoot:basic' })
   }
 }
 
+/** A projectile lands on an enemy, tower or the enemy base. */
+export function sfxHit(): void {
+  playSample('hit')
+}
+
+/** Enemy or tower destroyed. */
 export function sfxKill(): void {
-  if (throttled('kill', 0.035)) return
-  primeAudio()
-  playTone(280, 0.05, 'triangle', 0.035)
-  playTone(420, 0.07, 'triangle', 0.025, 0.02)
+  playSample('explosion')
 }
 
 export function sfxWaveStart(): void {
-  primeAudio()
-  playTone(330, 0.1, 'sawtooth', 0.045)
-  playTone(440, 0.12, 'sawtooth', 0.04, 0.08)
-  playTone(554, 0.14, 'sawtooth', 0.035, 0.16)
+  playSample('wave_start')
+}
+
+export function sfxWaveClear(): void {
+  playSample('wave_clear')
 }
 
 export function sfxWin(): void {
-  primeAudio()
-  ;[523, 659, 784, 1047].forEach((f, i) => playTone(f, 0.22, 'sine', 0.05, i * 0.1))
+  playSample('victory')
 }
 
 export function sfxLose(): void {
-  primeAudio()
-  playTone(220, 0.25, 'sawtooth', 0.05)
-  playTone(165, 0.35, 'sawtooth', 0.045, 0.12)
+  playSample('defeat')
 }
 
 export function sfxSell(): void {
-  primeAudio()
-  playTone(400, 0.06, 'triangle', 0.03)
-  playTone(260, 0.1, 'triangle', 0.025, 0.04)
+  playSample('back', { gain: 0.3, rate: 1.1, maxDuration: 0.22, throttleKey: 'sell' })
 }
 
 export function sfxLowLives(): void {
-  primeAudio()
-  playTone(160, 0.12, 'sawtooth', 0.04)
-  playTone(120, 0.18, 'sawtooth', 0.035, 0.08)
+  playSample('leak', { gain: 0.5, rate: 0.8, gap: 1.5, throttleKey: 'lowLives' })
 }
 
 export function sfxAchievement(): void {
-  primeAudio()
-  ;[660, 880, 990].forEach((f, i) => playTone(f, 0.12, 'sine', 0.045, i * 0.07))
+  playSample('confirm', { gain: 0.55, rate: 1.18, maxDuration: 0.8, fade: 0.25, gap: 0.2, throttleKey: 'achievement' })
 }
 
 export function sfxUndo(): void {
-  primeAudio()
-  playTone(360, 0.05, 'triangle', 0.03)
-  playTone(300, 0.08, 'triangle', 0.025, 0.03)
+  playSample('back', { gain: 0.3, rate: 0.95, maxDuration: 0.22, throttleKey: 'undo' })
 }
 
-/** Level-up shimmer; level 3 adds a top note. */
+/** Level-up confirm; level 3 adds a higher pitch. */
 export function sfxUpgrade(level: number): void {
-  primeAudio()
-  playTone(440, 0.07, 'sine', 0.04)
-  playTone(587, 0.08, 'sine', 0.04, 0.05)
-  playTone(740, 0.12, 'sine', 0.035, 0.1)
-  if (level >= 3) playTone(988, 0.16, 'sine', 0.035, 0.16)
+  playSample('confirm', {
+    gain: 0.4,
+    rate: 1 + level * 0.04,
+    maxDuration: level >= 3 ? 0.7 : 0.5,
+    fade: 0.18,
+    gap: 0.08,
+    throttleKey: 'upgrade',
+  })
 }
 
 export function sfxDispatch(): void {
-  if (throttled('dispatch', 0.08)) return
-  primeAudio()
-  playTone(260, 0.07, 'square', 0.03, 0, 390)
-  playTone(520, 0.05, 'triangle', 0.025, 0.05)
+  playSample('confirm', {
+    gain: 0.34,
+    rate: 0.92,
+    maxDuration: 0.28,
+    fade: 0.08,
+    gap: 0.1,
+    throttleKey: 'dispatch',
+  })
 }
 
-/** Creep reached your base — low thud with a falling tail. */
+/** Creep reached a base — the leak cue is heavier for multi-life leaks. */
 export function sfxLeak(lives = 1): void {
-  if (throttled('leak', 0.12)) return
-  primeAudio()
   const heavy = lives >= 2
-  playTone(heavy ? 140 : 180, heavy ? 0.22 : 0.16, 'sawtooth', heavy ? 0.05 : 0.04, 0, heavy ? 55 : 80)
-  playTone(90, 0.18, 'sine', 0.05, 0.02, 50)
+  playSample('leak', { gain: heavy ? 0.85 : 0.68, rate: heavy ? 0.9 : 1 })
 }
 
-/** Your troop hit the enemy base (Duel). */
+/** A troop hit the enemy base (Duel). */
 export function sfxBaseHit(): void {
-  if (throttled('baseHit', 0.12)) return
-  primeAudio()
-  playTone(330, 0.06, 'square', 0.03)
-  playTone(494, 0.09, 'triangle', 0.03, 0.04)
+  playSample('hit', { gain: 0.4, rate: 0.8, maxDuration: 0.28, gap: 0.12, throttleKey: 'baseHit' })
 }
 
 export function sfxFlagGrab(): void {
-  primeAudio()
-  playTone(523, 0.07, 'triangle', 0.045)
-  playTone(784, 0.1, 'triangle', 0.04, 0.06)
-  playTone(1047, 0.12, 'sine', 0.03, 0.12)
+  playSample('confirm', { gain: 0.4, rate: 1.15, maxDuration: 0.4, fade: 0.14, throttleKey: 'flagGrab' })
 }
 
 export function sfxFlagStolen(): void {
-  primeAudio()
-  playTone(440, 0.1, 'sawtooth', 0.04, 0, 330)
-  playTone(440, 0.1, 'sawtooth', 0.04, 0.14, 330)
+  playSample('back', { gain: 0.4, rate: 0.85, maxDuration: 0.35, fade: 0.12, throttleKey: 'flagStolen' })
 }
 
 export function sfxFlagReturn(): void {
-  primeAudio()
-  playTone(660, 0.06, 'sine', 0.035)
-  playTone(523, 0.1, 'sine', 0.035, 0.05)
+  playSample('confirm', { gain: 0.38, rate: 1.05, maxDuration: 0.36, fade: 0.12, throttleKey: 'flagReturn' })
 }
 
 /** Active DEFEND ability cast: distinct cue per ability. */
 export function sfxAbility(id: AbilityId): void {
-  primeAudio()
   if (id === 'rally') {
-    playTone(392, 0.09, 'triangle', 0.05)
-    playTone(523, 0.09, 'triangle', 0.05, 0.07)
-    playTone(784, 0.16, 'triangle', 0.045, 0.14)
+    playSample('confirm', {
+      gain: 0.45,
+      rate: 1.2,
+      maxDuration: 0.5,
+      fade: 0.16,
+      gap: 0.12,
+      throttleKey: 'ability:rally',
+    })
   } else if (id === 'frost') {
-    playTone(1318, 0.14, 'sine', 0.045, 0, 880)
-    playTone(988, 0.18, 'sine', 0.04, 0.08, 660)
+    playSample('back', {
+      gain: 0.45,
+      rate: 1.3,
+      maxDuration: 0.45,
+      fade: 0.14,
+      gap: 0.12,
+      throttleKey: 'ability:frost',
+    })
   } else {
-    playTone(120, 0.22, 'sawtooth', 0.065, 0, 42)
-    playNoise(0.16, 0.05, 'lowpass', 520, 0.01, 160)
+    playSample('cannon', {
+      gain: 0.72,
+      rate: 0.8,
+      maxDuration: 0.9,
+      fade: 0.22,
+      gap: 0.2,
+      priority: true,
+      throttleKey: 'ability:strike',
+    })
   }
 }
 
 export function sfxFlagScore(): void {
-  primeAudio()
-  ;[523, 659, 784, 1047, 1319].forEach((f, i) => playTone(f, 0.16, 'triangle', 0.045, i * 0.07))
+  playSample('confirm', {
+    gain: 0.55,
+    rate: 1.22,
+    maxDuration: 0.8,
+    fade: 0.25,
+    gap: 0.2,
+    throttleKey: 'flagScore',
+  })
 }
 
 export function sfxFlagConceded(): void {
-  primeAudio()
-  playTone(392, 0.14, 'sawtooth', 0.045)
-  playTone(311, 0.16, 'sawtooth', 0.04, 0.1)
-  playTone(233, 0.26, 'sawtooth', 0.04, 0.2)
+  playSample('back', { gain: 0.5, rate: 0.8, maxDuration: 0.5, fade: 0.15, gap: 0.2, throttleKey: 'flagConceded' })
 }

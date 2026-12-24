@@ -1,0 +1,116 @@
+# Lane Defense — Portal Submission Copy Pack
+
+Checked against current CrazyGames and Poki requirements on **2026-12-24**.
+See [CHECKLIST.md](./CHECKLIST.md) for requirement-by-requirement status and source links.
+
+**Portal build command:** `VITE_BASE=./ npm run build` (output in `dist/`).
+The GitHub Pages workflow builds with `VITE_BASE=/game23/`; use the portal build command for portal uploads so every asset path is relative.
+
+## Short description
+
+Build a deadly maze, upgrade your towers, and defend the lane against waves, bosses, and a rival AI in Classic, Survival, Boss Rush, Duel, and Capture the Flag.
+
+## Long description
+
+**Lane Defense** is a fast, maze-style tower defense game for desktop and touch screens. You do not follow a fixed road: place towers to bend the route, make the march as long as you can, and cover every extra tile with firepower. Every tower earns gold from the detour it actually covers, so a long maze only pays when it is well defended.
+
+Play five modes across seven hand-painted maps. **Classic** teaches the basics and unlocks new towers as you clear waves. **Survival** pushes endless waves with escalating pressure. **Boss Rush** tests your maze against phased bosses that summon adds, shield themselves, and mend. **Duel** puts you against an adaptive AI in a mirrored arena where towers trade fire, troops siege the enemy base, and you can repair damaged towers. **Capture the Flag** uses the same mirror match, but you must grab the enemy banner and carry it home three times.
+
+Choose from eleven tower types with two upgrade paths each, set target priority per tower, use Rally, Frost Field, and Artillery Strike during a wave, and tune your defence with repair, sell, undo, and drag-paint. A seeded **Daily Challenge** gives every player the same run each UTC day, and eighteen achievements unlock five cosmetic board finishes. Separate Music and Sound sliders, reduced particle modes, colorblind path styling, and touch-friendly controls make the game comfortable to play.
+
+No account, no login, no ads, and no external requests. High scores, saved runs, Daily results, settings, achievements, and cosmetics stay on your device. The whole build is about 0.79 MB, and the game keeps working in private browsing when storage is blocked.
+
+## Genre and tags
+
+- **Primary genre:** Tower Defense
+- **Secondary genres:** Strategy, Arcade, Action
+- **Mode:** Single-player vs AI (no online multiplayer, no accounts)
+- **Suggested tags:** tower-defense, strategy, maze, defense, base-defense, upgrades, waves, boss-rush, vs-ai, capture-the-flag, daily-challenge, achievements, 2d, casual, touch-friendly, keyboard, no-login
+- **Suggested portal categories:** Strategy / Tower Defense / Action
+
+## Feature bullets
+
+- Five modes: Classic, Survival, Boss Rush, Duel (vs AI), and Capture the Flag (vs AI).
+- Seven maps with distinct art: Training Ground, Crossroads, Switchback, Citadel, Gauntlet, Duel Arena, and Flag Field.
+- Maze pathing: towers block tiles, the route redraws live, and blocking the exit is blocked with clear feedback. Flying enemies ignore the maze.
+- Eleven tower types (Basic, Sniper, Splash, Slow, Laser, Poison, Volley, Support, Flame, Bomb, Flak) with two upgrade paths at level 2 and a final boost at level 3.
+- Damage types, resistances, target priority per tower, and clear enemy matchups.
+- Active DEFEND abilities: Rally, Frost Field, and Artillery Strike, each with its own cooldown.
+- Duel and Capture the Flag against an AI that builds mazes, upgrades guns, dispatches counter-picks, repairs towers, escorts carriers, and intercepts flag runners.
+- Boss phases with summon, shield, and mend mechanics.
+- Daily Challenge: one seeded run per UTC day with a local best score, plus versioned saved runs and a Continue card.
+- Quality-of-life: wave preview, undo, sell, repair, drag-paint walls, path heatmap, colorblind path style, auto-start waves, particle density, and speed toggle.
+- Eighteen achievements and five cosmetic board finishes.
+- Separate Music and Sound sliders, a mute toggle, and self-hosted fonts.
+- Keyboard, mouse, and touch controls; responsive layout for desktop, portal embeds (800×450), tablets, and phones.
+- Small build (about 0.79 MB total, 27 files, 14 vendored MP3 sound effects).
+- No login, no ads, no external requests, and no analytics. Local saves are wrapped for private browsing.
+
+## Controls
+
+### Menu
+
+| Input | Action |
+| --- | --- |
+| Click / tap a mode card, or `1`–`5` | Start Classic, Survival, Boss Rush, Duel, or Capture the Flag |
+| `E` / `N` / `H` | Select Easy / Normal / Hard |
+| `A` or the achievements strip | Open the Achievements gallery |
+| `C` or the Cosmetics tab | Open board finishes / switch rewards tabs |
+| `[` / `]` or the Classic map pill | Cycle the Classic map |
+| Continue card | Resume the last saved run |
+| Daily Challenge card | Start or resume today's Daily Challenge |
+| `Esc` / `Enter` / `Space` (gallery open) | Close the gallery |
+
+### Gameplay
+
+| Input | Action |
+| --- | --- |
+| Click / tap a build tile | Place the selected tower |
+| Click / tap a tower | Select it for upgrade, repair, target priority, or sell |
+| Hold and drag (mouse or touch) | Drag-paint multiple wall placements |
+| Hover / tap a shop slot | Show tower or troop info card (touch pins it) |
+| `1`–`9`, `‹` `›`, mouse wheel, or swipe HUD | Select or scroll towers / troops; `T` / `R` switch HUD panels in Duel and CTF |
+| `F` or Target button | Cycle target priority: First → Last → Strongest → Closest → Air-first |
+| `U` / Upgrade button, then `A` or `B` | Upgrade the selected tower and pick its path |
+| `S` / Sell button | Sell the selected tower |
+| `Z` / Undo button | Undo the last placement during BUILD |
+| Repair button (Duel / CTF) | Heal the selected damaged player tower |
+| Start Wave / Start Bout / `Enter` | Start the next wave or bout |
+| `Q` / `W` / `E` or ability bar | Rally / Frost Field / Artillery Strike during DEFEND |
+| Troop slot + Send button, or `D` / `Enter` | Select and dispatch a troop (Duel / CTF) |
+| `Esc` or Pause button | Pause / resume |
+| Pause menu: Resume / Menu (`Q`) | Resume, or save and return to the menu |
+| `Space` or Speed chip | Toggle game speed ×1 / ×2 |
+| `M` or mute chip | Toggle mute |
+| `,` / `<` / `O` or Settings button | Open or close Settings (Music, Sound, auto-start, particles, colorblind path, heatmap) |
+| Results: `R` / `Enter` / Replay button | Replay the same mode and difficulty |
+| Results: `Esc` / `M` / `Space` / Menu button | Return to the menu |
+| Tip banner: tap or `Esc` | Dismiss the tutorial tip |
+
+### Touch controls
+
+- Tap mode cards, buttons, shop slots, build tiles, and towers.
+- Tap a troop slot to select it, then tap **Send** to dispatch it.
+- Tap a shop slot to pin its info card; tap the card or the map to close it.
+- Swipe the tower or troop bar (or use the arrow buttons) to scroll.
+- Use the on-screen Pause, Undo, Start Wave, Speed, Mute, Settings, and ability buttons.
+
+## Screenshot list
+
+These screenshots are planned and **not yet captured**. Capture them from the portal build at the listed sizes. Hide the browser frame and mouse cursor, keep the game in its normal state, and do not show debug overlays.
+
+| # | File name | Size | Scene | Suggested caption |
+| --- | --- | --- | --- | --- |
+| 1 | `01-menu-desktop.png` | 1920×1080 | Menu with Classic hero card, four mode cards, difficulty chips, Continue / Daily cards | "Five modes, seven maps, one lane to hold." |
+| 2 | `02-classic-build-maze.png` | 1920×1080 | Classic BUILD phase with a bent maze, range rings, route preview, and NEXT wave strip | "Bend the route. Cover every tile." |
+| 3 | `03-classic-defend-boss.png` | 1920×1080 | Classic or Boss Rush DEFEND wave with boss, upgrades, and ability bar ready | "Hold the lane against bosses and swarms." |
+| 4 | `04-upgrade-paths.png` | 1920×1080 | Level 2 upgrade picker comparing Path A and Path B stats | "Choose a path. Change the fight." |
+| 5 | `05-duel-siege.png` | 1920×1080 | Duel arena with both bases, towers trading fire, troop dispatch HUD, and Repair button | "Duel: out-build and out-push the AI." |
+| 6 | `06-capture-the-flag.png` | 1920×1080 | CTF bout with a flag carrier, capture HUD, and dropped-flag timer | "Capture the Flag: grab, escort, return." |
+| 7 | `07-daily-results.png` | 1920×1080 | Results screen after a Daily run showing score, best, and achievements progress | "One seed. One Daily Challenge. Every day." |
+| 8 | `08-achievements-cosmetics.png` | 1920×1080 | Achievements gallery on the Cosmetics tab with a board finish equipped | "Unlock 18 achievements and five board finishes." |
+| 9 | `09-mobile-portrait.png` | 1080×1920 | Phone portrait gameplay with touch HUD, Start Wave, Undo, and tower bar | "Touch controls built for phones." |
+| 10 | `10-mobile-landscape.png` | 1920×1080 | Phone landscape gameplay with trimmed HUD and clear battlefield | "Play in landscape or portrait." |
+| 11 | `11-settings.png` | 1920×1080 | Settings overlay showing separate Music and Sound sliders, particle density, colorblind path, and heatmap | "Tune sound, visuals, and accessibility." |
+
+Also capture one short gameplay clip (15–20 seconds) during these sessions for CrazyGames preview videos; see [CHECKLIST.md](./CHECKLIST.md).

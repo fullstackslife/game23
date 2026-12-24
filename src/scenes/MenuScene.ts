@@ -13,6 +13,7 @@ import {
   menuUtilityHitTest,
   type MenuMeta,
 } from '../systems/render'
+import { sfxBack, sfxClick, sfxConfirm } from '../systems/audio'
 import { loadUnlockedAchievements } from '../ui/achievements'
 import { getActiveBoardTheme, selectBoardTheme } from '../ui/cosmetics'
 import { getDailyBest, getDailyChallenge } from '../ui/daily'
@@ -112,10 +113,12 @@ export class MenuScene implements Scene {
   private setDifficulty(d: DifficultyId): void {
     this.difficulty = d
     this.refreshBests()
+    sfxClick()
   }
 
   private startDaily(): void {
     const ch = getDailyChallenge()
+    sfxConfirm()
     if (isSavedRunForDaily(ch.date)) {
       this.ctx.goto('game', { resume: true })
       return
@@ -145,21 +148,31 @@ export class MenuScene implements Scene {
       const tab = menuRewardsTabHit(x, y, width, height, this.meta.rewardsTab ?? 'achievements')
       if (tab) {
         this.meta.rewardsTab = tab
+        sfxClick()
         return
       }
       if (this.meta.rewardsTab === 'cosmetics') {
         const id = menuCosmeticHitTest(x, y, width, height)
         if (id) {
-          if (selectBoardTheme(id, this.meta.unlocked)) this.meta.cosmeticId = id
+          if (selectBoardTheme(id, this.meta.unlocked)) {
+            this.meta.cosmeticId = id
+            sfxConfirm()
+          } else {
+            sfxClick()
+          }
           return
         }
       }
       this.meta.galleryOpen = false
+      sfxBack()
       return
     }
     const utility = menuUtilityHitTest(x, y, width, height)
     if (utility === 'continue') {
-      if (this.meta.savedRun) this.ctx.goto('game', { resume: true })
+      if (this.meta.savedRun) {
+        sfxConfirm()
+        this.ctx.goto('game', { resume: true })
+      }
       return
     }
     if (utility === 'daily') {
@@ -172,6 +185,7 @@ export class MenuScene implements Scene {
       this.meta.hoverStrip = false
       this.hover = -1
       this.hoverDiff = -1
+      sfxClick()
       return
     }
     const mapHit = menuMapPickerHitTest(x, y, width, height)
@@ -194,21 +208,25 @@ export class MenuScene implements Scene {
     if (this.meta.galleryOpen) {
       if (key === 'Escape' || key === 'a' || key === 'A' || key === 'Enter' || key === ' ') {
         this.meta.galleryOpen = false
+        sfxBack()
         return
       }
       if (key === 'c' || key === 'C') {
         this.meta.rewardsTab = 'cosmetics'
+        sfxClick()
       }
       return
     }
     if (key === 'a' || key === 'A') {
       this.meta.galleryOpen = true
       this.meta.rewardsTab = 'achievements'
+      sfxClick()
       return
     }
     if (key === 'c' || key === 'C') {
       this.meta.galleryOpen = true
       this.meta.rewardsTab = 'cosmetics'
+      sfxClick()
       return
     }
     if (key === 'e' || key === 'E') {
@@ -238,10 +256,12 @@ export class MenuScene implements Scene {
     const n = CLASSIC_MAP_IDS.length
     this.classicMapIdx = (this.classicMapIdx + dir + n) % n
     saveClassicMapIndex(this.classicMapIdx)
+    sfxClick()
   }
 
   private start(mode: ModeId): void {
     const mapId = mode === 'classic' ? CLASSIC_MAP_IDS[this.classicMapIdx] : undefined
+    sfxConfirm()
     this.ctx.goto('game', { mode, difficulty: this.difficulty, mapId })
   }
 

@@ -4,6 +4,8 @@ Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Fi
 
 **Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
 
+**Portal submission pack:** see [PORTAL-READY.md](./PORTAL-READY.md) for what is ready and what Brian must do, and [docs/portal-submission/](./docs/portal-submission/README.md) for store copy, controls, screenshots, and the CrazyGames / Poki checklist.
+
 ## Run locally
 
 ```bash
@@ -82,6 +84,19 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | `Space` / Speed chip | Toggle speed ×1 / ×2 |
 | `M` | Toggle mute (HUD chip) |
 
+## Sound kit and license
+
+The 14 sound effects are vendored from [fullstackslife/sound-kit](https://github.com/fullstackslife/sound-kit) at commit `0d8087c1e97714d8474e6c4f593a26ff4f8ed71d`:
+
+- `public/sounds/tower_defense/`: `shot`, `cannon`, `laser`, `flame`, `explosion`, `hit`, `leak`, `wave_start`, `wave_clear`, `victory`, `defeat`.
+- `public/sounds/ui/`: `click`, `confirm`, `back`.
+
+The kit files are ElevenLabs library sound effects. The kit does not apply a new open-source license. Brian's paid ElevenLabs Creator plan covers commercial use without attribution while that plan is active; the free plan requires attribution to elevenlabs.io. The full note is in [`public/sounds/LICENSE.md`](./public/sounds/LICENSE.md). Check the current ElevenLabs terms and keep the Creator plan active, or add the required attribution if the plan changes.
+
+Background music stays a small procedural Web Audio loop, so there is no music download. The 14 sound effects preload in the background and decode on the first gesture. Separate **Music** and **Sound** sliders control the two buses; blocked, missing, or failed audio files are skipped silently, so the game never breaks when audio is unavailable. No generated sound effects are used.
+
+Fonts are self-hosted in `src/assets/fonts/` (Barlow Condensed and IBM Plex Sans, SIL Open Font License 1.1). Their license texts ship in `public/licenses/` (`barlow-condensed-OFL.txt`, `ibm-plex-sans-OFL.txt`). The portal build makes no external requests. See [PORTAL-READY.md](./PORTAL-READY.md).
+
 ### Saved runs, Daily Challenge and cosmetics (batch 4)
 
 - **Saved runs & Continue** — the active run is saved locally during BUILD / PREP whenever the board, gold, wave or score changes, when you quit from the pause menu, and safely when the page is hidden, navigated away from, or reloaded (`pagehide` / `visibilitychange` / `beforeunload`). The menu shows a **Continue** card for the last run (mode / map, wave or bout, Daily label when it is today's Daily). Resuming rebuilds the maze route from the saved towers and re-paths enemies, so a save made after a maze change stays valid. Finishing a run clears the save. Saves use a versioned envelope (`game23-saved-run-v1`, version `1`): older, newer, malformed, blocked-storage or impossible saves are discarded quietly and never crash the game. Hover, pause, settings and transient effects are scrubbed and rebuilt on load.
@@ -102,7 +117,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 - **Tower unlocks** (Classic) — start with Basic/Slow/Splash; Flame/Flak/Bomb and others unlock as waves clear.
 - **Damage types** — towers deal bullet / explosive / fire / frost / energy / toxin / flak; enemies resist or melt to specific channels.
 - **Info cards** — hover a shop tower or troop slot (or tap on touch) to see cost, unlock timing, DPS / range or aura, traits, matchups, and upgrade path labels. The upgrade picker shows computed DPS, range, and key path effects (slow, burn, poison, splash, cluster, shots, pierce, crit) for level 2 and level 3.
-- **Weapon sounds** — each tower family fires with its own synthesized sound; laser pulses and kill bursts are throttled so dense mazes stay clean.
+- **Weapon sounds** — towers, hits, kills, waves, leaks, abilities, flags, and UI actions play real sound-kit MP3 effects through a shared Web Audio bus; rapid fire is throttled and faded so dense mazes stay clean. Missing or blocked audio files are skipped silently. See [Sound kit and license](#sound-kit-and-license).
 - **Damage numbers** + **leak flash** when creeps reach OUT.
 - **Boss phases** — at ~66% / ~33% HP bosses speed up, harden, and use abilities (toasts + shake):
   - **Phase II · Brood Call** — spawns adds around the boss (Easy 2 Swarm · Normal 3 Swarm · Hard 3 Grunt).
@@ -120,7 +135,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 8. **Drag-paint** — hold and drag to place multiple wall towers.
 9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, Duelist, Flag Runner, Grand Tour, …), browsable from the menu gallery with locked placeholders.
 10. **Path heatmap** — optional route coverage overlay: red tiles are outside tower range, blue tiles are covered (off by default; toggle in Settings).
-11. **Music** — a quiet procedural background loop (no audio download) starts after the first click or key press; it follows the **Music** slider, while gameplay effects follow the **Sound** slider. `M` still mutes both.
+11. **Music and sound** — a quiet procedural background loop (no music download) starts after the first click or key press and follows the **Music** slider. Gameplay and UI effects are 14 vendored MP3 files from `fullstackslife/sound-kit` and follow the **Sound** slider. `M` mutes both.
 
 ### Presentation
 
@@ -128,7 +143,7 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 - **Unit readability** — enemies draw 26% larger (swarm 32%, bosses 10%), towers are slightly larger, and every unit casts a soft ground shadow toward the bottom-right from one top-left light direction.
 - **Scene art previews** — menu cards show painted previews of the real map (skyline, board, route, portals, towers and troops), cached offscreen so they cost almost nothing per frame.
 - **Per-map looks** — each map has its own floor palette, masonry colours, lighting, skyline and small environment details (see the table below).
-- **Load** — no image or music assets; everything is Canvas 2D and Web Audio, so the production bundle stays small.
+- **Load** — no image or music assets; canvas art is drawn in code and background music is synthesized. The only audio files are 14 small vendored MP3 effects (about 264 KB total), and fonts are self-hosted. The portal build (`VITE_BASE=./ npm run build`) is about 0.79 MB with 27 files.
 ### Upgrade paths
 
 At **level 2**, every tower chooses **Path A** or **Path B** (e.g. Basic: Rapid vs Heavy, Sniper: Pierce vs Crit). **Level 3** is a final boost on that path.
@@ -202,7 +217,11 @@ Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF
 ## Structure
 
 - `src/core/` — loop, input, types
-- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles, terrain, `rng` (seeded Daily rolls), `mapLooks` (per-map art direction), `mapScene` (cached scene art)
+- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles, terrain, `audio` (sound-kit preload/playback + procedural music), `rng` (seeded Daily rolls), `mapLooks` (per-map art direction), `mapScene` (cached scene art)
 - `src/scenes/` — menu, game, results
 - `src/content/` — towers, enemies, maps, modes, abilities, briefings
 - `src/ui/` — HUD helpers, ability bar, layout, settings, `theme` (slate/brass palette + shared light direction), high scores, achievements, `runSave` (versioned Continue saves), `daily` (seeded Daily config + local best board), `cosmetics` (board finishes)
+- `src/assets/fonts/` — self-hosted WOFF2 fonts (no external requests)
+- `public/sounds/` — 14 vendored sound-kit MP3 files + `LICENSE.md`
+- `public/licenses/` — SIL OFL 1.1 license texts for the self-hosted fonts
+- `docs/portal-submission/` — copy pack, screenshot list, and CrazyGames / Poki checklist; `PORTAL-READY.md` at the repo root

@@ -4,7 +4,7 @@ import { ENEMIES } from '../content/enemies'
 import { BOSS_TUNING } from '../content/bosses'
 import { RALLY_FIRE_RATE_MUL } from '../content/abilities'
 import { burstParticles, createEnemy, createProjectile } from '../entities'
-import { isAudioMuted, sfxKill, sfxShoot } from './audio'
+import { isAudioMuted, sfxHit, sfxKill, sfxShoot } from './audio'
 import { canTargetEnemy, resolveDamage } from './damage'
 import {
   addScreenShake,
@@ -449,6 +449,7 @@ function resolveProjectileHit(
   hy: number,
 ): void {
   applyHitAt(state, map, p, hx, hy)
+  if (!isAudioMuted()) sfxHit()
   if (p.clusterRadius > 0) {
     for (const e of state.enemies) {
       if (e.hp <= 0 || e.owner === p.owner) continue

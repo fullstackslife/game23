@@ -1,0 +1,111 @@
+# Lane Defense — Portal Requirements Checklist
+
+Checked against official documentation on **2026-12-24**. Requirements can change; re-check the links below before submission.
+
+**Sources checked**
+
+- CrazyGames introduction: https://docs.crazygames.com/requirements/intro
+- CrazyGames technical requirements: https://docs.crazygames.com/requirements/technical
+- CrazyGames gameplay requirements: https://docs.crazygames.com/requirements/gameplay
+- CrazyGames game covers and preview videos: https://docs.crazygames.com/requirements/game-covers
+- CrazyGames FAQ: https://docs.crazygames.com/faq/
+- Poki requirements and quality: https://developers.poki.com/guide/requirements-quality
+- Poki external resources policy: https://developers.poki.com/guide/external-resources-policy
+- Poki game thumbnail: https://developers.poki.com/guide/game-thumbnail
+- Poki SDK overview: https://developers.poki.com/guide/sdk-overview
+- Poki Terms & Conditions for developers: https://app.poki.dev/2024.03.13_Terms_and_Conditions_Poki_for_Developers.pdf
+
+**Verified portal build (2026-12-24)**
+
+Command: `VITE_BASE=./ npm run build`
+
+- Output size: about 0.79 MB total (`du -sh dist` = 793K), 27 files (including both font license texts under `dist/licenses/`).
+- Main JavaScript: 289.91 kB raw, 90.33 kB gzip.
+- CSS: 2.26 kB raw, 0.90 kB gzip.
+- Fonts: 4 self-hosted WOFF2 files, about 112 KB total.
+- Audio: 14 vendored MP3 files, about 264 KB total; license note at `dist/sounds/LICENSE.md`.
+- All HTML asset paths are relative (`./assets/...`, `./favicon.svg`, `./sounds/...`).
+- No external host requests in `dist/index.html` or the built CSS. Fonts, sounds, license texts, and code are all served from the build.
+- GitHub Pages build uses `/game23/` as its base. Use the portal build command for portal uploads.
+
+Status labels: **Meets** = checked in this repo/build; **Verify** = needs a portal embed or real device check; **Gap** = work still needed; **Brian only** = needs Brian's account, device, or art/upload.
+
+## CrazyGames
+
+Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. **Full Launch** (ads, monetization, and other platform features) requires the SDK and extra integration.
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| Initial download ≤ 50 MB (≤ 20 MB for mobile homepage eligibility) | Meets | Portal build is about 0.79 MB total. Works without the SDK and stays under 20 MB. |
+| Total size ≤ 250 MB, or ≤ 50 MB without the SDK | Meets | About 0.79 MB total. |
+| File count ≤ 1500 | Meets | 27 files in `dist/`. |
+| Relative paths only, no absolute paths | Meets | Portal build uses `VITE_BASE=./`; verified `dist/index.html` has `./assets/...` and `./favicon.svg`. Sound URLs are built relative to `document.baseURI`. |
+| Works on desktop browsers (Chrome, Edge, Safari, Chromebook) | Verify | Uses Canvas 2D and Web Audio with no platform-only APIs. Needs a real-browser pass in the CrazyGames iframe, including Safari and a 4 GB Chromebook class device. |
+| Mouse, keyboard, and touch controls | Meets | Full keyboard and mouse support; touch controls for placement, HUD, abilities, and menus. Touch needs a real device pass. |
+| Readable at 800×450; text at least 11 px; 16:9 iframe sizes | Meets (layout) / Verify (embed) | Layout has compact handling for short/wide frames (800×450, 960×540, 1024×576) and is covered by layout tests. Confirm text size and readability in the real portal iframe. |
+| English localization | Meets | All game text is English. |
+| No external ads | Meets | No ad code or ad network in the build. |
+| Basic Launch does not require the SDK | Meets | No SDK is integrated, so the build is ready for Basic Launch review. |
+| Full Launch: CrazyGames SDK `gameplayStart` / `gameplayStop` | Gap | Not integrated. Required if CrazyGames selects the game for Full Launch. If any SDK is added for Basic Launch, a `GameplayStart` event is required there too. |
+| Full Launch: mute setting through the SDK (`game.settings`) | Gap | The game has a working mute toggle (`M` and HUD chip), but it is not connected to the CrazyGames SDK. Required for Full Launch. |
+| Full Launch: land directly in gameplay | Gap | The game currently opens on the mode menu. Decide on a portal quick-start flow if CrazyGames requires landing in gameplay for Full Launch. |
+| Account / cloud save integration | Not applicable | The game has no accounts or cloud saves. Local saves use `localStorage`. |
+| Ad-block safe, ads only through SDK | Meets | No external ads or ad-block detection. |
+| Three cover images: 1920×1080 landscape, 800×1200 portrait, 800×800 square | Gap — Brian only | Not created yet. Create consistent art from the game's visuals. |
+| Preview videos: 15–20 seconds, landscape 1080p and portrait 1080p, ≤ 50 MB | Gap — Brian only | Not recorded yet. Show real gameplay. No black bars, cursor, splash screens, or promo text. |
+| Developer account, game setup, upload, and QA submission | Gap — Brian only | Must be done in Brian's CrazyGames developer account. This pack does not submit anything. |
+| Real-device and iframe QA | Gap — Brian only | Test on a real phone, tablet, and desktop in the portal embed. Check audio unlock after the first tap/click and performance on low-end hardware. |
+
+## Poki
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| Desktop, mobile, and tablet support | Meets (layout) / Verify (device) | Responsive canvas layouts for desktop, portal embeds, phones, and tablets; touch HUD and larger touch targets on compact layouts. Needs a real phone and tablet pass. |
+| 16:9 full-canvas scaling at sizes such as 640×360, 836×470, 1031×580 | Verify | Menu and results fill the viewport edge to edge. In-game canvas fits the viewport and keeps the board fully visible with no letterboxing; confirm it satisfies Poki's full-canvas rule in Poki Inspector at the listed sizes. |
+| Pointer, mouse, keyboard, and touch controls; force mobile schemes on tablets | Verify | Controls exist for all inputs. Confirm tablet touch behavior and on-screen HUD in a real tablet browser. |
+| Incognito / blocked `localStorage` support | Meets | Storage reads and writes are wrapped in `try/catch` (settings, mute, saves, Daily, achievements, cosmetics, scores). The game keeps running if storage fails. |
+| No external requests at runtime (no Google Fonts, CDNs, external audio/images) | Meets | Google Fonts were removed; fonts are self-hosted and bundled. All 14 sound files are vendored and loaded from relative `./sounds/...` paths. No external host URLs in HTML or CSS. |
+| Page integration: game viewport does not scroll the parent page | Meets (CSS) / Verify (iframe) | `html`/`body` use `overflow: hidden` and `overscroll-behavior: none`; the canvas uses `touch-action: none` while the page allows `manipulation`. Confirm inside the Poki iframe during review. |
+| No branding, splash screens, outgoing links, or external ads | Meets | No splash screen, links, ads, or external calls in the game UI. |
+| No ad-block prevention; stays playable with an ad blocker | Meets | No ad-block detection or ad scripts. |
+| Clean production build, no debug tools or test UI | Meets | Production build has no debug overlays or test controls. |
+| Save system that works when storage is available | Meets | Versioned saved run with Continue, Daily bests, high scores, settings, achievements, and cosmetic finishes. |
+| Poki SDK: `init`, `gameLoadingFinished`, `gameplayStart`, `gameplayStop`, `commercialBreak` (and rewarded ads if used) | Gap | Not integrated. Required for Poki releases. Needs a small SDK wrapper and portal build flag, then testing in Poki Inspector. |
+| Streamlined entry / fast path to gameplay | Gap | The game opens on the mode menu. Review whether a quick-start or auto-selected mode is needed for Poki. |
+| ESC or Space pause/resume | Meets | `Esc` pauses and resumes; the Pause button and pause menu also exist. `Space` toggles ×1/×2 speed. |
+| Pause and audio handling during interruptions/ads | Gap | `Esc` pause exists and the run saves when the page hides. There is no SDK ad-break pause/mute handling yet (needed with the Poki SDK; audio must mute during ads). |
+| Static thumbnail: full-bleed square, at least 628×628, no text, no borders or padding | Gap — Brian only | Not created yet. Required to start a player fit test. Use a clear gameplay or hero image with strong contrast against Poki's `#83FFE7` background. |
+| Animated thumbnail (short video preview) | Gap — Brian only | Required before global release (see the Poki thumbnail guide and game page guide). Not created yet. |
+| Privacy policy only if external links or analytics are added | Meets | No external links, analytics, or account systems in the game, so no privacy policy is required for the current build. |
+| Developer account, Poki Inspector testing, upload, and submission | Gap — Brian only | Must be done in Brian's Poki account. This pack does not submit anything. |
+| Real-device QA: desktop, phone, tablet, portrait and landscape | Gap — Brian only | Test touch placement, pinch/scroll behavior, audio unlock on first tap, and performance on a real phone and tablet. |
+| Review Poki developer Terms & Conditions (revenue share, exclusivity if any) | Gap — Brian only | Read and accept the current Terms & Conditions PDF linked at the top and on the Poki requirements page before submitting. |
+
+## Both portals — work that is ready now
+
+- [x] Sound kit vendored: 14 MP3 files from `fullstackslife/sound-kit` at commit `0d8087c1e97714d8474e6c4f593a26ff4f8ed71d`, plus `public/sounds/LICENSE.md`.
+- [x] All generated gameplay and UI sound effects replaced by kit playback. Music stays procedural and keeps its own slider.
+- [x] Separate Music and Sound sliders and mute still work. Sound effects use a shared gain bus and preload without blocking the menu.
+- [x] Missing, blocked, or failed audio files are skipped silently; the game stays playable without audio.
+- [x] Self-hosted fonts; no external runtime requests in the portal build.
+- [x] Portal build config documented (`VITE_BASE=./ npm run build`); relative paths verified.
+- [x] Submission copy pack: short and long description, controls, feature bullets, genre, tags, and screenshot list.
+- [x] Build size and file count are far below both portals' limits.
+
+## Both portals — still needs work
+
+- [ ] Portal SDK integration (CrazyGames for Full Launch; Poki for release) and portal build flags.
+- [ ] Portal-specific entry flow check (game currently opens on the mode menu).
+- [ ] Verify 16:9 full-canvas presentation and 800×450 readability inside each portal iframe or Inspector.
+- [ ] Verify audio unlock and sound playback in each portal iframe, including blocked-audio and missing-file paths.
+
+## Still needs Brian (account, art, device, or submission)
+
+- [ ] CrazyGames: create the 3 cover images and both preview videos.
+- [ ] Poki: create the static square full-bleed thumbnail (at least 628×628, no text) and the animated thumbnail required before global release.
+- [ ] Capture the planned screenshots and gameplay clip in [README.md](./README.md#screenshot-list).
+- [ ] Test on a real phone and a real tablet: touch placement, drag-paint, HUD scrolling, audio unlock, and performance.
+- [ ] Test in a real desktop browser session at portal embed sizes.
+- [ ] Confirm the ElevenLabs Creator plan is active. If it lapses to the free plan, add the required elevenlabs.io attribution; see `public/sounds/LICENSE.md`.
+- [ ] Upload the portal build, fill in metadata, and submit in Brian's CrazyGames and/or Poki developer account.
+- [ ] Review portal contracts and terms (revenue share, exclusivity, QA feedback) before and after submission.

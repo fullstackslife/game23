@@ -11,6 +11,9 @@ import {
   isAudioMuted,
   primeAudio,
   sfxAchievement,
+  sfxBack,
+  sfxClick,
+  sfxConfirm,
   sfxLowLives,
   sfxLose,
   sfxWin,
@@ -157,6 +160,7 @@ export class GameScene implements Scene {
     this.state.paused = false
     this.state.settingsOpen = false
     this.state.briefingOpen = false
+    sfxBack()
     this.ctx.goto('menu')
   }
 
@@ -164,6 +168,7 @@ export class GameScene implements Scene {
     if (!this.state.briefingOpen) return
     this.state.briefingOpen = false
     if (isBriefingMode(this.state.mode)) markBriefingSeen(this.state.mode)
+    sfxConfirm()
   }
 
   private togglePause(): void {
@@ -174,6 +179,7 @@ export class GameScene implements Scene {
     this.lastPaintKey = ''
     this.state.hudPinnedInfo = null
     this.state.hudHover = null
+    sfxClick()
   }
 
   private flashTile(col: number, row: number, ok: boolean): void {
@@ -342,13 +348,18 @@ export class GameScene implements Scene {
       hudInfoCardHitTest(x, y, this.map, this.state)
     ) {
       this.state.hudPinnedInfo = null
+      sfxBack()
       return
     }
 
     if (this.state.settingsOpen) {
       const hit = settingsHitTest(x, y, this.map)
-      if (hit === 'close' || hit == null) this.state.settingsOpen = false
-      else applySettingsHit(hit)
+      if (hit === 'close' || hit == null) {
+        this.state.settingsOpen = false
+        sfxBack()
+      } else {
+        applySettingsHit(hit)
+      }
       return
     }
 
@@ -366,6 +377,7 @@ export class GameScene implements Scene {
       this.state.tutorialDismissed = true
       this.state.tutorialStep = 4
       markTutorialDone()
+      sfxClick()
       return
     }
 
@@ -383,6 +395,7 @@ export class GameScene implements Scene {
       if (this.state.upgradeChoiceTowerId != null && isInHud(y, this.map)) return
       if (hudHit.kind === 'mute') {
         this.state.audioMuted = toggleAudioMuted()
+        sfxClick()
         return
       }
       if (hudHit.kind === 'settings') {
@@ -391,6 +404,7 @@ export class GameScene implements Scene {
         this.state.hudPinnedInfo = null
         this.paintDragging = false
         this.lastPaintKey = ''
+        sfxClick()
         return
       }
       if (hudHit.kind === 'pause') {
@@ -399,6 +413,7 @@ export class GameScene implements Scene {
       }
       if (hudHit.kind === 'speed') {
         this.state.speed = this.state.speed === 1 ? 2 : 1
+        sfxClick()
         return
       }
       if (hudHit.kind === 'undo') {
@@ -447,6 +462,7 @@ export class GameScene implements Scene {
       this.state.selectedTroop = null
       this.state.hudPanel = 'towers'
       this.paintDragging = false
+      sfxClick()
       return
     }
 
@@ -503,21 +519,27 @@ export class GameScene implements Scene {
     if (sheet || switchPanel) this.state.hudHover = null
     if (hudHit.kind === 'panelTowers') {
       setHudPanel(this.state, 'towers')
+      sfxClick()
     } else if (hudHit.kind === 'panelTroops') {
       setHudPanel(this.state, 'troops')
+      sfxClick()
     } else if (hudHit.kind === 'towerType' && hudHit.towerType) {
       selectBuildTower(this.state, hudHit.towerType)
+      sfxClick()
     } else if (hudHit.kind === 'troopType' && hudHit.troopType) {
       selectTroop(this.state, hudHit.troopType)
+      sfxClick()
     } else if (hudHit.kind === 'dispatch' && this.state.selectedTroop) {
       tryDispatchTroop(this.state, this.map, 'player', this.state.selectedTroop)
     } else if (hudHit.kind === 'scrollLeft') {
+      sfxClick()
       if (this.state.hudPanel === 'troops') {
         this.state.hudTroopScroll = Math.max(0, this.state.hudTroopScroll - 1)
       } else {
         this.state.hudTowerScroll = Math.max(0, this.state.hudTowerScroll - 1)
       }
     } else if (hudHit.kind === 'scrollRight') {
+      sfxClick()
       if (this.state.hudPanel === 'troops') {
         const troopLen = troopOrderForMode(this.state.mode).length
         this.state.hudTroopScroll = Math.min(maxHudScroll(troopLen), this.state.hudTroopScroll + 1)
@@ -533,13 +555,17 @@ export class GameScene implements Scene {
       applyUpgradePath(this.state, this.state.upgradeChoiceTowerId, hudHit.path)
     } else if (hudHit.kind === 'cancelChoice') {
       cancelUpgradeChoice(this.state)
+      sfxBack()
     } else if (hudHit.kind === 'upgrade' && this.state.selectedTowerId != null) {
       beginUpgrade(this.state, this.state.selectedTowerId)
     } else if (hudHit.kind === 'repair' && this.state.selectedTowerId != null) {
-      tryRepairTower(this.state, this.state.selectedTowerId)
+      if (tryRepairTower(this.state, this.state.selectedTowerId)) sfxConfirm()
     } else if (hudHit.kind === 'priority' && this.state.selectedTowerId != null) {
       const next = cycleTowerPriority(this.state, this.state.selectedTowerId)
-      if (next) showToast(this.state, `Target: ${TARGET_PRIORITY_LABELS[next]}`, 'info', 0.8)
+      if (next) {
+        showToast(this.state, `Target: ${TARGET_PRIORITY_LABELS[next]}`, 'info', 0.8)
+        sfxClick()
+      }
     } else if (hudHit.kind === 'sell' && this.state.selectedTowerId != null) {
       trySellTower(this.state, this.map, this.state.selectedTowerId)
     }
@@ -601,10 +627,12 @@ export class GameScene implements Scene {
     if (key === 'Escape') {
       if (this.state.settingsOpen) {
         this.state.settingsOpen = false
+        sfxBack()
         return
       }
       if (this.state.upgradeChoiceTowerId != null) {
         cancelUpgradeChoice(this.state)
+        sfxBack()
         return
       }
       if (!this.state.tutorialDismissed && this.state.tutorialStep < 4) {
@@ -623,6 +651,8 @@ export class GameScene implements Scene {
       this.state.settingsOpen = !this.state.settingsOpen
       this.paintDragging = false
       this.lastPaintKey = ''
+      if (this.state.settingsOpen) sfxClick()
+      else sfxBack()
       return
     }
     if (this.state.settingsOpen) return
@@ -657,10 +687,12 @@ export class GameScene implements Scene {
     }
     if (key === ' ' || key === 'Spacebar') {
       this.state.speed = this.state.speed === 1 ? 2 : 1
+      sfxClick()
       return
     }
     if (key === 'm' || key === 'M') {
       this.state.audioMuted = toggleAudioMuted()
+      sfxClick()
       return
     }
     if (key === 'u' || key === 'U') {
@@ -674,7 +706,10 @@ export class GameScene implements Scene {
     if (key === 'f' || key === 'F') {
       if (this.state.selectedTowerId != null) {
         const next = cycleTowerPriority(this.state, this.state.selectedTowerId)
-        if (next) showToast(this.state, `Target: ${TARGET_PRIORITY_LABELS[next]}`, 'info', 0.8)
+        if (next) {
+          showToast(this.state, `Target: ${TARGET_PRIORITY_LABELS[next]}`, 'info', 0.8)
+          sfxClick()
+        }
       }
       return
     }
@@ -683,12 +718,14 @@ export class GameScene implements Scene {
         this.state.hudHover = null
         this.state.hudPinnedInfo = null
         setHudPanel(this.state, 'towers')
+        sfxClick()
         return
       }
       if (key === 'r' || key === 'R') {
         this.state.hudHover = null
         this.state.hudPinnedInfo = null
         setHudPanel(this.state, 'troops')
+        sfxClick()
         return
       }
       if ((key === 'Enter' || key === 'd' || key === 'D') && this.state.selectedTroop) {
@@ -700,11 +737,15 @@ export class GameScene implements Scene {
     if (num >= 1 && num <= 9) {
       if (isVersus(this.state) && this.state.hudPanel === 'troops') {
         const troop = troopOrderForMode(this.state.mode)[num - 1]
-        if (troop) selectTroop(this.state, troop)
+        if (troop) {
+          selectTroop(this.state, troop)
+          sfxClick()
+        }
         return
       }
       if (num <= TOWER_ORDER.length) {
         selectBuildTower(this.state, TOWER_ORDER[num - 1])
+        sfxClick()
         return
       }
     }
