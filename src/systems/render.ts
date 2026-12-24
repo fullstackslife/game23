@@ -2784,6 +2784,7 @@ export function drawResults(
   const boxX = (width - boxW) / 2
   const boxY = resultsBoxY(height)
   ctx.save()
+  ctx.textBaseline = 'alphabetic'
   ctx.translate(0, boxY - 48)
   drawPanel(ctx, boxX, 48, boxW, boxH, 16, accent, true)
   const glow = ctx.createRadialGradient(width / 2, 48, 10, width / 2, 48, boxW * 0.7)

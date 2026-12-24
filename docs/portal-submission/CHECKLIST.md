@@ -51,7 +51,7 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 | Full Launch: land directly in gameplay | Gap | The game currently opens on the mode menu. Decide on a portal quick-start flow if CrazyGames requires landing in gameplay for Full Launch. |
 | Account / cloud save integration | Not applicable | The game has no accounts or cloud saves. Local saves use `localStorage`. |
 | Ad-block safe, ads only through SDK | Meets | No external ads or ad-block detection. |
-| Three cover images: 1920×1080 landscape, 800×1200 portrait, 800×800 square | Gap — Brian only | Not created yet. Create consistent art from the game's visuals. |
+| Three cover images: 1920×1080 landscape, 800×1200 portrait, 800×800 square | Meets (files ready) / Brian only (upload) | `store/crazygames-cover-1920x1080.png`, `store/crazygames-cover-800x1200.png`, `store/crazygames-cover-800x800.png`. One consistent real-gameplay look with the game palette and fonts; title `Lane Defense` stays legible at small size. Upload is Brian-only. |
 | Preview videos: 15–20 seconds, landscape 1080p and portrait 1080p, ≤ 50 MB | Gap — Brian only | Not recorded yet. Show real gameplay. No black bars, cursor, splash screens, or promo text. |
 | Developer account, game setup, upload, and QA submission | Gap — Brian only | Must be done in Brian's CrazyGames developer account. This pack does not submit anything. |
 | Real-device and iframe QA | Gap — Brian only | Test on a real phone, tablet, and desktop in the portal embed. Check audio unlock after the first tap/click and performance on low-end hardware. |
@@ -74,7 +74,7 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 | Streamlined entry / fast path to gameplay | Gap | The game opens on the mode menu. Review whether a quick-start or auto-selected mode is needed for Poki. |
 | ESC or Space pause/resume | Meets | `Esc` pauses and resumes; the Pause button and pause menu also exist. `Space` toggles ×1/×2 speed. |
 | Pause and audio handling during interruptions/ads | Gap | `Esc` pause exists and the run saves when the page hides. There is no SDK ad-break pause/mute handling yet (needed with the Poki SDK; audio must mute during ads). |
-| Static thumbnail: full-bleed square, at least 628×628, no text, no borders or padding | Gap — Brian only | Not created yet. Required to start a player fit test. Use a clear gameplay or hero image with strong contrast against Poki's `#83FFE7` background. |
+| Static thumbnail: full-bleed square, at least 628×628, no text, no borders or padding | Meets (file ready) / Brian only (upload) | `store/poki-thumbnail-628x628.png`: 628×628 full-bleed crop of real gameplay, no text, no borders or padding, strong contrast against Poki's `#83FFE7` background. Upload is Brian-only. Required to start a player fit test. |
 | Animated thumbnail (short video preview) | Gap — Brian only | Required before global release (see the Poki thumbnail guide and game page guide). Not created yet. |
 | Privacy policy only if external links or analytics are added | Meets | No external links, analytics, or account systems in the game, so no privacy policy is required for the current build. |
 | Developer account, Poki Inspector testing, upload, and submission | Gap — Brian only | Must be done in Brian's Poki account. This pack does not submit anything. |
@@ -91,6 +91,8 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 - [x] Portal build config documented (`VITE_BASE=./ npm run build`); relative paths verified.
 - [x] Submission copy pack: short and long description, controls, feature bullets, genre, tags, and screenshot list.
 - [x] Build size and file count are far below both portals' limits.
+- [x] Portal art in `store/`: CrazyGames covers (1920×1080, 800×1200, 800×800), Poki static thumbnail (628×628, no text), 512×512 app icon, 1200×630 Open Graph image, and 5 real-play 1920×1080 screenshots. Made from real gameplay plus the game's fonts, palette, and sprites; no third-party art.
+- [x] Results card text baseline fixed (`drawResults()` sets an alphabetic baseline) so the title and mode rows no longer overlap; the results screenshot shows the fixed layout.
 
 ## Both portals — still needs work
 
@@ -101,9 +103,9 @@ Remember: CrazyGames has two stages. **Basic Launch** does not require the SDK. 
 
 ## Still needs Brian (account, art, device, or submission)
 
-- [ ] CrazyGames: create the 3 cover images and both preview videos.
-- [ ] Poki: create the static square full-bleed thumbnail (at least 628×628, no text) and the animated thumbnail required before global release.
-- [ ] Capture the planned screenshots and gameplay clip in [README.md](./README.md#screenshot-list).
+- [ ] CrazyGames: upload the 3 cover images from `store/` and record both preview videos.
+- [ ] Poki: upload the static thumbnail from `store/` and record the animated thumbnail required before global release.
+- [ ] Review or upload the 5 real-play screenshots in `store/screenshots/`; capture any optional extra shots or a short gameplay clip from the wider list in [README.md](./README.md#screenshot-list).
 - [ ] Test on a real phone and a real tablet: touch placement, drag-paint, HUD scrolling, audio unlock, and performance.
 - [ ] Test in a real desktop browser session at portal embed sizes.
 - [ ] Confirm the ElevenLabs Creator plan is active. If it lapses to the free plan, add the required elevenlabs.io attribution; see `public/sounds/LICENSE.md`.

@@ -95,9 +95,33 @@ No account, no login, no ads, and no external requests. High scores, saved runs,
 - Swipe the tower or troop bar (or use the arrow buttons) to scroll.
 - Use the on-screen Pause, Undo, Start Wave, Speed, Mute, Settings, and ability buttons.
 
+## Store art
+
+Ready-to-upload art is in [`store/`](../../store/). It is made from real gameplay captures and the game's own fonts, palette, and sprites. See [PORTAL-READY.md](../../PORTAL-READY.md#store-files-ready-to-upload) for every file, size, and use.
+
+- **CrazyGames covers:** `store/crazygames-cover-1920x1080.png`, `store/crazygames-cover-800x1200.png`, `store/crazygames-cover-800x800.png` (title `Lane Defense`, tagline, and `5 MODES` / `7 MAPS` / `11 TOWERS` chips).
+- **Poki static thumbnail:** `store/poki-thumbnail-628x628.png` (full-bleed real-play board crop, no text or logos, no borders or padding).
+- **App icon:** `store/app-icon-512x512.png` (text-free tower, lane, and enemy emblem).
+- **Open Graph image:** `store/og-image-1200x630.png` (title and real gameplay for link previews).
+- **Screenshots:** the 5 captured 1920×1080 files in `store/screenshots/` (listed below).
+
 ## Screenshot list
 
-These screenshots are planned and **not yet captured**. Capture them from the portal build at the listed sizes. Hide the browser frame and mouse cursor, keep the game in its normal state, and do not show debug overlays.
+### Captured real-play set (ready)
+
+Five clean 1920×1080 PNG screenshots from real Classic Normal play on Training Ground are in [`store/screenshots/`](../../store/screenshots/). Each has the mouse parked off the board, the tutorial tip dismissed, and no debug overlays.
+
+| File | Scene | Suggested caption |
+| --- | --- | --- |
+| `01-menu-1920x1080.png` | Main menu: Classic hero card, four mode cards, difficulty chips, Daily and Achievements strips | "Five modes, seven maps, one lane to hold." |
+| `02-early-wave-1920x1080.png` | Classic Normal, Training Ground, wave 1: 5 towers, early grunts, and first shots | "Build the maze. Bend the route." |
+| `03-busy-wave-1920x1080.png` | Classic Normal, Training Ground, wave 3: more than 10 towers, mixed enemies, active fire | "Hold the lane against swarms and flyers." |
+| `04-leak-1920x1080.png` | Classic Normal, Training Ground, wave 1: lives drop from 20 to 19 with red flash and `Leak −1 life` toast | "One leak costs a life. Keep the maze long." |
+| `05-results-1920x1080.png` | Results card: `DEFEAT`, score 1350, `Wave 2 cleared`, Normal, new record, Replay / Menu | "Every run sets a new mark to beat." |
+
+### Extra planned shots (optional for later)
+
+The wider 11-shot plan below is optional for future store updates and is **not yet captured**. The 5-shot set above covers the current store need.
 
 | # | File name | Size | Scene | Suggested caption |
 | --- | --- | --- | --- | --- |
