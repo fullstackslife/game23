@@ -53,7 +53,10 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 |-------|--------|
 | `E` / `N` / `H` (menu) | Easy / Normal / Hard |
 | Click mode card or `1`–`5` | Start that mode (4 = Duel, 5 = Capture the Flag) |
-| `A` or achievement strip (menu) | Open / close the achievement gallery |
+| `A` or achievement strip (menu) | Open Achievements (also closes the rewards overlay) |
+| `C` or Cosmetics tab (menu) | Open board finishes / switch rewards tabs |
+| **Continue** card (menu) | Resume the last saved run (build phase, or the point where you left the page) |
+| **Daily Challenge** card (menu) | Play today's seeded Daily; resumes today's saved Daily if one is in progress |
 | `[` / `]` or click the map pill on the Classic card (menu) | Cycle the Classic map (remembered between visits) |
 | `T` / `R` (Duel / CTF) | Towers / Troops HUD panel |
 | Tap troop slot / `1`–`9` (Duel / CTF Troops panel) | Select that troop (does **not** send it) |
@@ -72,12 +75,18 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 | Start Wave / Start Bout / `Enter` | Begin the next wave or bout (manual mode skips the auto-start countdown) |
 | Hover / tap shop slot | Show tower or troop info card (touch pins it; tap the card to close, or tap elsewhere on the map) |
 | Pause button / `Esc` | Pause / resume |
-| Pause menu **Resume** / **Menu** (`Q`) | Resume, or quit the run to the menu (no result or high score is recorded) |
-| Results **Replay** (`R` / `Enter`) | Restart the same mode and difficulty |
+| Pause menu **Resume** / **Menu** (`Q`) | Resume, or save the run and return to the menu (no result or high score is recorded; Continue resumes it) |
+| Results **Replay** (`R` / `Enter`) | Restart the same mode and difficulty (a Daily replays today's Daily) |
 | Results **Menu** (`Esc` / `M` / `Space`) | Back to the mode menu |
 | Tip banner | Tap or Esc to dismiss tutorial tip |
 | `Space` / Speed chip | Toggle speed ×1 / ×2 |
 | `M` | Toggle mute (HUD chip) |
+
+### Saved runs, Daily Challenge and cosmetics (batch 4)
+
+- **Saved runs & Continue** — the active run is saved locally during BUILD / PREP whenever the board, gold, wave or score changes, when you quit from the pause menu, and safely when the page is hidden, navigated away from, or reloaded (`pagehide` / `visibilitychange` / `beforeunload`). The menu shows a **Continue** card for the last run (mode / map, wave or bout, Daily label when it is today's Daily). Resuming rebuilds the maze route from the saved towers and re-paths enemies, so a save made after a maze change stays valid. Finishing a run clears the save. Saves use a versioned envelope (`game23-saved-run-v1`, version `1`): older, newer, malformed, blocked-storage or impossible saves are discarded quietly and never crash the game. Hover, pause, settings and transient effects are scrubbed and rebuilt on load.
+- **Daily Challenge** — one seeded run per UTC day (`game23-daily-v1`), same seed, mode, map and difficulty for every player, with no server. A 7-day rotation visits all seven maps (Classic on Training Ground / Crossroads / Switchback, Survival on Citadel, Boss Rush on Gauntlet, Duel on Duel Arena, CTF on Flag Field), all on Normal. Daily crit rolls use the saved xorshift seed (`src/systems/rng.ts`, FNV-1a hash of the date); ordinary runs keep `Math.random` and unchanged balance. Best score, best wave, run count and win flag are stored per UTC date (newest 30 dates kept); Daily runs do not overwrite normal mode high scores. The HUD shows **DAILY** during BUILD / PREP and beside DEFEND, and the results screen shows the Daily best.
+- **Achievements & cosmetic board finishes** — 18 achievements now include **Thirty Deep** (reach wave 30 in any run) and **Map Master** (win all 7 maps; Citadel counts at Survival wave 20, with backfill from older win achievements). Five board finishes are drawn as a cheap wash + sheen + themed rim/corners after the cached terrain: **Slate Standard** (free), **Gilded Yard** (First Clear), **Frostbound** (Perfect Lane), **Emberforge** (Thirty Deep) and **Royal Standard** (Map Master). Open **Cosmetics** (`C` or the tab) to preview swatches and equip any unlocked finish; locked rows show their unlock achievement and cannot be selected. The choice persists in `game23-board-theme-v1` and is cached so drawing never touches storage per frame.
 
 ### Quality systems
 
@@ -193,7 +202,7 @@ Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF
 ## Structure
 
 - `src/core/` — loop, input, types
-- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles, terrain, `mapLooks` (per-map art direction), `mapScene` (cached scene art)
+- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles, terrain, `rng` (seeded Daily rolls), `mapLooks` (per-map art direction), `mapScene` (cached scene art)
 - `src/scenes/` — menu, game, results
 - `src/content/` — towers, enemies, maps, modes, abilities, briefings
-- `src/ui/` — HUD helpers, ability bar, layout, settings, `theme` (slate/brass palette + shared light direction), high scores
+- `src/ui/` — HUD helpers, ability bar, layout, settings, `theme` (slate/brass palette + shared light direction), high scores, achievements, `runSave` (versioned Continue saves), `daily` (seeded Daily config + local best board), `cosmetics` (board finishes)

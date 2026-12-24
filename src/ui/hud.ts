@@ -16,6 +16,7 @@ import { TARGET_PRIORITY_LABELS } from '../systems/targeting'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { EnemyId, GameState, HudInfoTarget, MapDef, TowerId, UpgradePath } from '../core/types'
 import { compactViewportFill, getHudLayout, hudHeight, touchCanvasPx } from './layout'
+import { dailyDateLabel } from './daily'
 import { THEME } from './theme'
 
 /** Desktop HUD height; prefer `hudHeight()` for layout-aware sizing. */
@@ -575,11 +576,12 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
     ctx.textBaseline = 'top'
     const phaseHint = isDefendPhase(state) ? 'DEFEND' : isBuildPhase(state) ? 'BUILD' : ''
     const phaseSuffix = phaseHint ? ` · ${phaseHint}` : ''
+    const dailyTag = state.daily ? `Daily ${dailyDateLabel(state.daily.date)} · ` : ''
     const hint = versus
       ? isCtf(state)
-        ? `${phaseHint || 'CTF'} · T/R · 1–9`
-        : `${map.name}${phaseSuffix} · T/R · 1–9`
-      : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
+        ? `${dailyTag}${phaseHint || 'CTF'} · T/R · 1–9`
+        : `${dailyTag}${map.name}${phaseSuffix} · T/R · 1–9`
+      : `${dailyTag}${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
     const hintW = w - 160 - (versus ? 656 : 670)
     if (hintW >= 60) ctx.fillText(hint, versus ? 656 : 670, top + 10, hintW)
     ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#7a879c'
@@ -1318,7 +1320,7 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   const versus = isVersus(state)
   const auto = getSettings().autoStartWaves
   const accent = versus ? (isCtf(state) ? '#6bbf74' : '#d9a441') : '#7cc4e8'
-  const title = versus ? 'PREP' : 'BUILD'
+  const title = `${versus ? 'PREP' : 'BUILD'}${state.daily ? ' · DAILY' : ''}`
   const countdown = versus
     ? `Bout starts in ${Math.max(0, state.waveTimer).toFixed(1)}s`
     : `Wave ${state.wave + 1} in ${Math.max(0, state.waveTimer).toFixed(1)}s`

@@ -53,6 +53,24 @@ function checkLayout(cards: MenuCardLayout, width: number, height: number): void
   expect(inside(cards.strip, width, height)).toBe(true)
   expect(cards.strip.y + cards.strip.h).toBeLessThanOrEqual(height)
   for (const r of rects) expect(r.y + r.h).toBeLessThanOrEqual(Math.min(cards.diffY, cards.strip.y) + 0.01)
+
+  // Continue + Daily cards sit in the utility row under the Classic hero.
+  expect(inside(cards.utility, width, height)).toBe(true)
+  const [cont, daily] = cards.utilityCards
+  for (const card of cards.utilityCards) {
+    expect(inside(card, width, height)).toBe(true)
+    expect(card.w).toBeGreaterThan(80)
+    expect(card.h).toBeGreaterThan(36)
+    expect(card.x).toBeGreaterThanOrEqual(cards.utility.x - 0.01)
+    expect(card.x + card.w).toBeLessThanOrEqual(cards.utility.x + cards.utility.w + 0.01)
+    expect(card.y).toBeGreaterThanOrEqual(cards.utility.y - 0.01)
+    expect(card.y + card.h).toBeLessThanOrEqual(cards.utility.y + cards.utility.h + 0.01)
+  }
+  expect(overlaps(cont, daily)).toBe(false)
+  for (const r of rects) expect(overlaps(cards.utility, r)).toBe(false)
+  expect(cards.utility.y).toBeGreaterThanOrEqual(rects[0]!.y + rects[0]!.h)
+  expect(cards.utility.y + cards.utility.h).toBeLessThanOrEqual(Math.min(cards.diffY, cards.strip.y) + 0.01)
+
   if (cards.wide) {
     // Desktop shares one bottom row: difficulty chips left, achievements right.
     expect(cards.strip.x).toBeGreaterThanOrEqual(diffEnd)
@@ -62,7 +80,7 @@ function checkLayout(cards: MenuCardLayout, width: number, height: number): void
 }
 
 describe('menu layout', () => {
-  it('fills 1440x900 with a large Classic hero and a 2x2 side grid', () => {
+  it('fills 1440x900 with a large Classic hero, utility row and 2x2 side grid', () => {
     setViewport(1440, 900)
     const cards = getMenuCardLayout(1440, 5, 900)
     expect(cards.wide).toBe(true)
@@ -74,7 +92,7 @@ describe('menu layout', () => {
     expect(cards.rectAt(2).y).toBe(survival.y)
     expect(cards.rectAt(3).y).toBeGreaterThan(survival.y)
     expect(cards.rectAt(4).x).toBe(cards.rectAt(2).x)
-    expect(hero.h).toBeGreaterThan(600)
+    expect(hero.h).toBeGreaterThan(560)
     checkLayout(cards, 1440, 900)
   })
 
@@ -83,7 +101,7 @@ describe('menu layout', () => {
     [1024, 576],
     [960, 540],
     [800, 450],
-  ])('keeps every card, difficulty chip and achievement strip inside %ix%i', (width, height) => {
+  ])('keeps every card, Continue/Daily slot, difficulty chip and strip inside %ix%i', (width, height) => {
     setViewport(width, height)
     const cards = getMenuCardLayout(width, 5, height)
     expect(cards.wide).toBe(true)
@@ -97,14 +115,18 @@ describe('menu layout', () => {
     checkLayout(cards, width, height)
   })
 
-  it('keeps a compact stacked hero menu inside a 390x844 phone frame', () => {
+  it('keeps a compact stacked hero, utility row and grid inside a 390x844 phone frame', () => {
     setViewport(390, 844)
     const cards = getMenuCardLayout(390, 5)
     expect(cards.compact).toBe(true)
     expect(cards.short).toBe(false)
     const hero = cards.rectAt(0)
     expect(hero.w).toBeGreaterThan(cards.rectAt(1).w)
-    expect(cards.rectAt(1).y).toBeGreaterThan(hero.y + hero.h)
+    expect(cards.utility.y).toBeGreaterThan(hero.y + hero.h)
+    expect(cards.rectAt(1).y).toBeGreaterThan(cards.utility.y + cards.utility.h)
+    expect(cards.rectAt(2).y).toBe(cards.rectAt(1).y)
+    expect(cards.rectAt(2).x).toBeGreaterThan(cards.rectAt(1).x)
+    expect(cards.rectAt(3).y).toBeGreaterThan(cards.rectAt(1).y)
     checkLayout(cards, 390, 844)
   })
 
@@ -114,8 +136,22 @@ describe('menu layout', () => {
     expect(cards.compact).toBe(true)
     const hero = cards.rectAt(0)
     expect(hero.w).toBeGreaterThan(cards.rectAt(1).w)
-    expect(cards.rectAt(1).y).toBeGreaterThan(hero.y + hero.h)
+    // Tall enough for the CLASSIC tag pill and title without overlap; side cards stay usable.
+    expect(hero.h).toBeGreaterThanOrEqual(132)
+    for (let i = 1; i < 5; i++) expect(cards.rectAt(i).h).toBeGreaterThanOrEqual(54)
+    expect(cards.utility.y).toBeGreaterThan(hero.y + hero.h)
+    expect(cards.rectAt(1).y).toBeGreaterThan(cards.utility.y + cards.utility.h)
     checkLayout(cards, 430, 560)
+  })
+
+  it('keeps the smallest compact overlay (320x560) inside the frame', () => {
+    setViewport(320, 560)
+    const cards = getMenuCardLayout(320, 5, 560)
+    expect(cards.compact).toBe(true)
+    expect(cards.rectAt(0).h).toBeGreaterThanOrEqual(132)
+    for (const card of cards.utilityCards) expect(card.w).toBeGreaterThanOrEqual(120)
+    for (let i = 1; i < 5; i++) expect(cards.rectAt(i).h).toBeGreaterThanOrEqual(54)
+    checkLayout(cards, 320, 560)
   })
 
   it('keeps narrow 720x640 desktop windows usable without overlap', () => {

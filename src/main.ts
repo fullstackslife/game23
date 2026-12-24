@@ -183,7 +183,17 @@ const loop = new GameLoop(
 
 loop.start()
 
+function persistActiveRun(): void {
+  if (activeSceneId === 'game') gameScene.persistForLeave()
+}
+
+// Save the run when the player leaves or hides the page. Safe to call repeatedly.
+window.addEventListener('pagehide', persistActiveRun)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') persistActiveRun()
+})
 window.addEventListener('beforeunload', () => {
+  persistActiveRun()
   loop.stop()
   inputHandler.dispose()
 })

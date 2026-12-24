@@ -11,7 +11,7 @@ import { isBriefingMode, loadBriefingSeen } from '../content/briefings'
 import { startingUnlockedTowers, towersUnlockedAtWave } from '../content/unlocks'
 import { TOWERS } from '../content/towers'
 import { createEnemy } from '../entities'
-import type { DifficultyId, GameState, MapDef, ModeConfig } from '../core/types'
+import type { DailyRunMeta, DifficultyId, GameState, MapDef, ModeConfig } from '../core/types'
 import { initRoute } from './pathfind'
 import { isAudioMuted, sfxWaveStart } from './audio'
 import { triggerWaveBanner, showToast, spawnGoldFloater } from './juice'
@@ -143,6 +143,7 @@ export function createInitialState(
   mapId?: string,
   map?: MapDef,
   difficulty: DifficultyId = 'normal',
+  daily?: DailyRunMeta,
 ): GameState {
   const mode = MODES[modeId]
   const resolvedMap = mapId ?? mode.mapId ?? MAP_FOR_MODE[modeId]
@@ -227,6 +228,8 @@ export function createInitialState(
     abilityCooldowns: emptyAbilityCooldowns(),
     rallyUntil: 0,
     abilityFx: [],
+    daily: daily ? { date: daily.date, seed: daily.seed >>> 0 } : undefined,
+    rngState: daily ? daily.seed >>> 0 : 0,
   }
   if (map) {
     initRoute(state, map)

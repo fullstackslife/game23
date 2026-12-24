@@ -8,6 +8,12 @@ export type HudInfoTarget =
   | { kind: 'tower'; id: TowerId }
   | { kind: 'troop'; id: EnemyId }
 export type DifficultyId = 'easy' | 'normal' | 'hard'
+
+/** Daily Challenge identity: one UTC date and its deterministic seed. */
+export interface DailyRunMeta {
+  date: string
+  seed: number
+}
 export type DamageType = 'bullet' | 'explosive' | 'fire' | 'frost' | 'energy' | 'toxin' | 'flak'
 export type TowerId =
   | 'basic'
@@ -422,6 +428,10 @@ export interface GameState {
   rallyUntil: number
   /** Short-lived expanding rings for ability feedback. */
   abilityFx: AbilityFx[]
+  /** Set when this run is a Daily Challenge; absent on normal runs. */
+  daily?: DailyRunMeta
+  /** Seeded PRNG state for Daily Challenge rolls (0 on normal runs). */
+  rngState: number
 }
 
 export type SceneId = 'menu' | 'game' | 'results'
@@ -439,6 +449,10 @@ export interface SceneData {
   difficulty?: DifficultyId
   /** Classic-only map pick; other modes ignore it and use `MAP_FOR_MODE`. */
   mapId?: string
+  /** Resume the saved run instead of starting a new one. */
+  resume?: boolean
+  /** Daily Challenge metadata for a seeded daily run. */
+  daily?: DailyRunMeta
   result?: 'won' | 'lost'
   score?: number
   wave?: number

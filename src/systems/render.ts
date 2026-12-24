@@ -55,16 +55,36 @@ import {
   pathPalette,
   type PathPalette,
 } from './terrain'
-import { ACHIEVEMENTS, achievementProgress, type AchievementId } from '../ui/achievements'
+import { ACHIEVEMENTS, achievementName, achievementProgress, type AchievementId } from '../ui/achievements'
+import { BOARD_THEMES, getActiveBoardTheme, isThemeUnlocked, type BoardThemeId } from '../ui/cosmetics'
+import { dailyDateLabel } from '../ui/daily'
+import type { SavedRunSummary } from '../ui/runSave'
 import { waveMatchupHints, type MatchupHintKind } from './damage'
 import type { DifficultyId, EnemyId, FlagState, GameState, MapDef, ModeId } from '../core/types'
+
+export type RewardsTab = 'achievements' | 'cosmetics'
+
+export interface MenuDailyInfo {
+  date: string
+  mode: ModeId
+  mapId: string
+  difficulty: DifficultyId
+  best: number
+  /** True when today's Daily Challenge already has a saved run to resume. */
+  resume?: boolean
+}
 
 export interface MenuMeta {
   /** Personal best per mode for the selected difficulty. */
   bests: Partial<Record<ModeId, number>>
   unlocked: ReadonlySet<AchievementId>
   galleryOpen: boolean
+  rewardsTab?: RewardsTab
+  cosmeticId?: BoardThemeId
   hoverStrip: boolean
+  hoverUtility?: 'continue' | 'daily' | null
+  savedRun?: SavedRunSummary | null
+  daily?: MenuDailyInfo | null
   classicMapId?: string
   hoverMapPicker?: boolean
 }
@@ -530,6 +550,18 @@ function drawCombatPhaseChip(ctx: CanvasRenderingContext2D, map: MapDef, state: 
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('DEFEND', px + pw / 2, py + ph / 2)
+  if (state.daily) {
+    // Keep the Daily Challenge visible during waves too, beside the DEFEND chip.
+    const dw = 64
+    const dx = px - dw - 6
+    ctx.fillStyle = 'rgba(52, 116, 138, 0.86)'
+    ctx.strokeStyle = 'rgba(180, 232, 246, 0.35)'
+    roundRect(ctx, dx, py, dw, ph, 6)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#dff4fb'
+    ctx.fillText('DAILY', dx + dw / 2, py + ph / 2)
+  }
   ctx.restore()
 }
 
@@ -582,6 +614,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
   const pal = pathPalette(getSettings().pathStyle)
 
   drawStaticTerrain(ctx, map, versus)
+  drawBoardFinish(ctx, map)
   drawPathHeatmap(ctx, map, state, pal)
 
   const ends = findSpawnExit(map)
@@ -600,6 +633,44 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): 
     drawPortal(ctx, map, ends.spawn.col, ends.spawn.row, 'spawn', state.elapsed, pal, versus)
     drawPortal(ctx, map, ends.exit.col, ends.exit.row, 'exit', state.elapsed, pal, versus)
   }
+}
+
+/** Cheap cosmetic board finish: one colour wash, one light sheen and a thin themed rim. */
+function drawBoardFinish(ctx: CanvasRenderingContext2D, map: MapDef): void {
+  const theme = getActiveBoardTheme()
+  if (!theme.wash) return
+  const w = map.cols * map.tileSize
+  const h = map.rows * map.tileSize
+  ctx.save()
+  ctx.fillStyle = theme.wash
+  ctx.fillRect(0, 0, w, h)
+  if (theme.sheen) {
+    const sheen = ctx.createLinearGradient(0, 0, w, h)
+    sheen.addColorStop(0, theme.sheen)
+    sheen.addColorStop(0.48, 'rgba(0, 0, 0, 0)')
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.fillStyle = sheen
+    ctx.fillRect(0, 0, w, h)
+  }
+  ctx.strokeStyle = theme.accent + '66'
+  ctx.lineWidth = 2
+  ctx.strokeRect(1, 1, w - 2, h - 2)
+  ctx.strokeStyle = theme.accent + 'cc'
+  ctx.lineWidth = 2.5
+  const k = 14
+  for (const [cx, cy, dx, dy] of [
+    [5, 5, 1, 1],
+    [w - 5, 5, -1, 1],
+    [5, h - 5, 1, -1],
+    [w - 5, h - 5, -1, -1],
+  ] as const) {
+    ctx.beginPath()
+    ctx.moveTo(cx + dx * k, cy)
+    ctx.lineTo(cx, cy)
+    ctx.lineTo(cx, cy + dy * k)
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 /**
@@ -1915,8 +1986,8 @@ function drawSideCard(
   const dense = !compact && h < 200
   const detail = compact || dense
   const artH = compact
-    ? h >= 112
-      ? Math.min(66, Math.round(h * 0.37))
+    ? h >= 96
+      ? Math.min(66, Math.round(h * 0.35))
       : 0
     : dense
       ? Math.round(Math.min(62, Math.max(36, h * 0.36)))
@@ -2005,6 +2076,158 @@ function drawSideCard(
   }
 }
 
+interface BannerCardOpts {
+  enabled: boolean
+  hot: boolean
+  accent: string
+  title: string
+  subtitle: string
+  right: string
+  rightTone: 'accent' | 'gold' | 'muted'
+}
+
+/** Slim rounded banner used by the Continue and Daily cards under the Classic hero. */
+function drawBannerCard(ctx: CanvasRenderingContext2D, rect: MenuRect, o: BannerCardOpts): void {
+  const { x, y, w, h } = rect
+  ctx.save()
+  if (o.enabled) {
+    drawPanel(ctx, x, y, w, h, 10, o.accent, o.hot)
+    if (o.hot) {
+      ctx.fillStyle = o.accent + '14'
+      roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 9)
+      ctx.fill()
+    }
+  } else {
+    ctx.fillStyle = THEME.slate900
+    ctx.strokeStyle = THEME.border
+    ctx.lineWidth = 1
+    roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 10)
+    ctx.fill()
+    ctx.stroke()
+  }
+  const small = h < 56 || w < 250
+  const pad = small ? 10 : 14
+  const titlePx = small ? 11 : 15
+  const subPx = small ? 10.5 : 11.5
+  const titleY = y + h * 0.42
+  const subY = y + h * 0.72
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = o.enabled ? o.accent : THEME.textDim
+  ctx.font = `700 ${titlePx}px ${FONT_DISPLAY}`
+  let rightW = 0
+  if (o.right) {
+    ctx.font = `700 ${small ? 10 : 11}px ${FONT_UI}`
+    rightW = ctx.measureText(o.right).width
+  }
+  const titleMaxW = w - pad * 2 - (rightW > 0 ? rightW + 10 : 0)
+  ctx.font = `700 ${titlePx}px ${FONT_DISPLAY}`
+  ctx.fillText(ellipsize(ctx, o.title.toUpperCase(), titleMaxW), x + pad, titleY)
+  if (o.right) {
+    ctx.textAlign = 'right'
+    ctx.fillStyle =
+      o.rightTone === 'gold'
+        ? THEME.gold
+        : o.rightTone === 'muted' || !o.enabled
+          ? THEME.textDim
+          : o.accent
+    ctx.font = `700 ${small ? 10 : 11}px ${FONT_UI}`
+    ctx.fillText(o.right, x + w - pad, titleY + (small ? 0 : 1))
+    ctx.textAlign = 'left'
+  }
+  ctx.fillStyle = o.enabled ? THEME.textSoft : THEME.textDim
+  ctx.font = `${subPx}px ${FONT_UI}`
+  ctx.fillText(ellipsize(ctx, o.subtitle, w - pad * 2), x + pad, subY)
+  ctx.restore()
+}
+
+function drawUtilityCards(
+  ctx: CanvasRenderingContext2D,
+  layout: MenuCardLayout,
+  saved: SavedRunSummary | null,
+  daily: MenuDailyInfo | null,
+  hoverUtility: 'continue' | 'daily' | null,
+): void {
+  const compact = layout.compact
+  const [contRect, dailyRect] = layout.utilityCards
+  const hasSave = !!saved
+  let contSub = 'No saved run'
+  let contRight = ''
+  if (saved) {
+    const modeName = MODES[saved.mode]?.name ?? saved.mode
+    const mapName = MAPS[saved.mapId]?.name ?? ''
+    const versus = saved.mode === 'duel' || saved.mode === 'ctf'
+    const waveText = versus ? 'Bout' : `Wave ${saved.wave + 1}`
+    const dailyName = saved.daily ? `Daily ${dailyDateLabel(saved.daily.date)}` : ''
+    const smallContinue = compact || contRect.h < 56 || contRect.w < 250
+    if (smallContinue) {
+      contSub = `${saved.daily ? 'Daily' : modeName} · ${mapName}`
+      contRight = waveText
+    } else {
+      contSub = `${dailyName ? `${dailyName} · ${mapName}` : modeName} · ${waveText}`
+      contRight = '▶ Resume'
+    }
+  }
+  drawBannerCard(ctx, contRect, {
+    enabled: hasSave,
+    hot: hoverUtility === 'continue' && hasSave,
+    accent: THEME.brass,
+    title: `${hasSave ? '▶ ' : ''}Continue`,
+    subtitle: contSub,
+    right: contRight,
+    rightTone: hasSave ? 'accent' : 'muted',
+  })
+
+  const dDate = daily ? dailyDateLabel(daily.date) : ''
+  const dMode = daily ? (MODES[daily.mode]?.name ?? daily.mode) : ''
+  const dMap = daily ? (MAPS[daily.mapId]?.name ?? '') : ''
+  const best = daily?.best ?? 0
+  const resume = !!daily?.resume
+  const smallDaily = dailyRect.h < 56 || dailyRect.w < 250
+  const dTitle = smallDaily ? `Daily · ${dDate}` : 'Daily Challenge'
+  const dSub = daily
+    ? compact
+      ? `${dMode}${best > 0 ? ` · Best ${best}` : ''}`
+      : smallDaily
+        ? `${dMode} · ${dMap}`
+        : `${dDate} UTC · ${dMode} · ${dMap}`
+    : 'Today’s seed is loading'
+  const dRight = resume
+    ? smallDaily
+      ? 'Resume'
+      : '▶ Resume'
+    : smallDaily
+      ? best > 0
+        ? `Best ${best}`
+        : 'Play'
+      : best > 0
+        ? `Best ${best}`
+        : '▶ Play'
+  drawBannerCard(ctx, dailyRect, {
+    enabled: !!daily,
+    hot: hoverUtility === 'daily' && !!daily,
+    accent: '#63b8c9',
+    title: dTitle,
+    subtitle: dSub,
+    right: dRight,
+    rightTone: !resume && best > 0 ? 'gold' : 'accent',
+  })
+}
+
+/** Hit region for the Continue / Daily cards under the Classic hero. */
+export function menuUtilityHitTest(
+  x: number,
+  y: number,
+  width: number,
+  height?: number,
+): 'continue' | 'daily' | null {
+  const [cont, daily] = getMenuCardLayout(width, MODE_ORDER.length, height).utilityCards
+  const inside = (r: MenuRect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+  if (inside(cont)) return 'continue'
+  if (inside(daily)) return 'daily'
+  return null
+}
+
 export function drawMenu(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -2086,6 +2309,8 @@ export function drawMenu(
     }
   })
 
+  drawUtilityCards(ctx, layout, meta?.savedRun ?? null, meta?.daily ?? null, meta?.hoverUtility ?? null)
+
   // Difficulty chips share the bottom row with achievements on desktop.
   const chipW = layout.chipW
   const chipH = layout.chipH
@@ -2123,13 +2348,15 @@ export function drawMenu(
     ctx.font = `11px ${FONT_UI}`
     ctx.textAlign = 'center'
     ctx.fillText(
-      `E/N/H difficulty · 1–${MODE_ORDER.length} modes · [ ] Classic map · A achievements · U upgrade · M mute · Esc pause`,
+      `E/N/H difficulty · 1–${MODE_ORDER.length} modes · [ ] Classic map · A achievements · C cosmetics · U upgrade · M mute · Esc pause`,
       width / 2,
       height - 11,
     )
   }
 
-  if (meta?.galleryOpen) drawAchievementGallery(ctx, width, height, unlocked)
+  if (meta?.galleryOpen) {
+    drawRewardsOverlay(ctx, width, height, unlocked, meta.rewardsTab ?? 'achievements', meta.cosmeticId ?? 'slate')
+  }
 }
 
 interface Rect {
@@ -2209,27 +2436,106 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
   return `${s.trimEnd()}…`
 }
 
-function drawAchievementGallery(
+interface RewardsLayout {
+  px: number
+  py: number
+  pw: number
+  ph: number
+  headerH: number
+  footerH: number
+  rowH: number
+  gridX: number
+  gridY: number
+  colW: number
+  cols: number
+  rows: number
+  compact: boolean
+  dense: boolean
+  tabs: [MenuRect, MenuRect]
+}
+
+/** Shared geometry for the Achievements / Cosmetics rewards overlay and its hit tests. */
+function rewardsLayout(width: number, height: number, tab: RewardsTab): RewardsLayout {
+  const compact = isCompactLayout()
+  const dense = height < 620
+  const cols = tab === 'achievements' && !compact ? 2 : 1
+  const rows = tab === 'achievements' ? Math.ceil(ACHIEVEMENTS.length / cols) : BOARD_THEMES.length
+  const pw = compact ? width - 20 : Math.min(760, width - 48)
+  const headerH = dense ? 74 : 88
+  const footerH = compact || dense ? 26 : 30
+  const marginY = compact || dense ? 10 : 24
+  const availH = Math.max(120, height - marginY * 2 - headerH - footerH)
+  const maxRowH = tab === 'achievements' ? (compact ? 44 : dense ? 34 : 52) : compact ? 64 : dense ? 50 : 64
+  const minRowH = tab === 'achievements' ? 22 : 44
+  const rowH = Math.max(minRowH, Math.min(maxRowH, Math.floor(availH / Math.max(1, rows))))
+  const contentH = headerH + rows * rowH + footerH
+  const ph = Math.min(height - marginY * 2, contentH)
+  const px = (width - pw) / 2
+  const py = Math.max(marginY, Math.floor((height - ph) / 2))
+  const tabY = py + (dense ? 40 : 44)
+  const tabH = 24
+  const tabW = compact ? Math.min(104, (pw - 40) / 2) : 116
+  const tabs: [MenuRect, MenuRect] = [
+    { x: px + 16, y: tabY, w: tabW, h: tabH },
+    { x: px + 16 + tabW + 8, y: tabY, w: tabW, h: tabH },
+  ]
+  return {
+    px,
+    py,
+    pw,
+    ph,
+    headerH,
+    footerH,
+    rowH,
+    gridX: px + 14,
+    gridY: py + headerH - 4,
+    colW: (pw - 28) / cols,
+    cols,
+    rows,
+    compact,
+    dense,
+    tabs,
+  }
+}
+
+/** Tab hit inside the open rewards overlay: switches Achievements / Cosmetics. */
+export function menuRewardsTabHit(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  tab: RewardsTab,
+): RewardsTab | null {
+  const l = rewardsLayout(width, height, tab)
+  const hit = (r: MenuRect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+  if (hit(l.tabs[0])) return 'achievements'
+  if (hit(l.tabs[1])) return 'cosmetics'
+  return null
+}
+
+/** Cosmetic row hit inside the open Cosmetics tab; returns null outside every row. */
+export function menuCosmeticHitTest(x: number, y: number, width: number, height: number): BoardThemeId | null {
+  const l = rewardsLayout(width, height, 'cosmetics')
+  const rowW = l.pw - 28
+  for (let i = 0; i < BOARD_THEMES.length; i++) {
+    const ry = l.gridY + i * l.rowH
+    if (x >= l.gridX && x <= l.gridX + rowW && y >= ry && y <= ry + l.rowH) return BOARD_THEMES[i]!.id
+  }
+  return null
+}
+
+function drawRewardsOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   unlocked: ReadonlySet<AchievementId>,
+  tab: RewardsTab,
+  cosmeticId: BoardThemeId,
 ): void {
-  const compact = isCompactLayout()
+  const l = rewardsLayout(width, height, tab)
+  const { px, py, pw, ph, compact, dense } = l
   ctx.fillStyle = 'rgba(4, 7, 12, 0.84)'
   ctx.fillRect(0, 0, width, height)
-
-  const cols = compact ? 1 : 2
-  const rows = Math.ceil(ACHIEVEMENTS.length / cols)
-  const headerH = 60
-  const footerH = 30
-  const maxRowH = compact ? 44 : 52
-  const pw = compact ? width - 20 : Math.min(760, width - 48)
-  const availH = (compact ? height - 24 : height - 48) - headerH - footerH
-  const rowH = Math.max(26, Math.min(maxRowH, Math.floor(availH / rows)))
-  const ph = headerH + rows * rowH + footerH
-  const px = (width - pw) / 2
-  const py = Math.max(12, (height - ph) / 2)
 
   const panel = ctx.createLinearGradient(0, py, 0, py + ph)
   panel.addColorStop(0, THEME.slate800)
@@ -2244,61 +2550,155 @@ function drawAchievementGallery(
   roundRect(ctx, px + 16, py + 1, pw - 32, 3, 1.5)
   ctx.fill()
 
-  const count = ACHIEVEMENTS.filter((a) => unlocked.has(a.id)).length
+  const achCount = ACHIEVEMENTS.filter((a) => unlocked.has(a.id)).length
+  const themeCount = BOARD_THEMES.filter((t) => isThemeUnlocked(t.id, unlocked)).length
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = THEME.brassHi
-  ctx.font = `700 24px ${FONT_DISPLAY}`
-  ctx.fillText('ACHIEVEMENTS', px + 18, py + 36)
+  ctx.font = `700 ${dense ? 22 : 24}px ${FONT_DISPLAY}`
+  ctx.fillText(tab === 'achievements' ? 'ACHIEVEMENTS' : 'COSMETICS', px + 18, py + (dense ? 29 : 33))
   ctx.textAlign = 'right'
   ctx.fillStyle = THEME.gold
-  ctx.font = `700 14px ${FONT_UI}`
-  ctx.fillText(`${count}/${ACHIEVEMENTS.length} unlocked`, px + pw - 18, py + 34)
+  ctx.font = `700 ${dense ? 12 : 14}px ${FONT_UI}`
+  ctx.fillText(
+    tab === 'achievements' ? `${achCount}/${ACHIEVEMENTS.length} unlocked` : `${themeCount}/${BOARD_THEMES.length} unlocked`,
+    px + pw - 18,
+    py + (dense ? 28 : 32),
+  )
 
-  const gridX = px + 14
-  const gridY = py + headerH - 6
-  const colW = (pw - 28) / cols
-  const tight = rowH < 36
-  const badgeR = Math.min(12, rowH * 0.32)
-  ACHIEVEMENTS.forEach((a, i) => {
-    const col = i % cols
-    const row = Math.floor(i / cols)
-    const cx = gridX + col * colW
-    const cy = gridY + row * rowH
-    const on = unlocked.has(a.id)
-    const mid = cy + rowH / 2
-
-    ctx.beginPath()
-    ctx.arc(cx + badgeR + 4, mid, badgeR, 0, Math.PI * 2)
-    ctx.fillStyle = on ? THEME.brass : THEME.slate700
+  const tabLabels: [RewardsTab, string][] = [
+    ['achievements', 'Achievements'],
+    ['cosmetics', 'Cosmetics'],
+  ]
+  tabLabels.forEach(([id, label], i) => {
+    const r = l.tabs[i]!
+    const active = id === tab
+    ctx.fillStyle = active ? 'rgba(201, 164, 92, 0.2)' : THEME.slate850
+    ctx.strokeStyle = active ? THEME.brass : THEME.border
+    ctx.lineWidth = active ? 1.5 : 1
+    roundRect(ctx, r.x, r.y, r.w, r.h, 12)
     ctx.fill()
-    ctx.strokeStyle = on ? THEME.brassHi : THEME.borderHi
-    ctx.lineWidth = 1
     ctx.stroke()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = on ? THEME.slate950 : THEME.textMuted
-    ctx.font = `bold ${Math.round(badgeR * 1.1)}px ${FONT_UI}`
-    ctx.fillText(on ? '★' : '?', cx + badgeR + 4, mid + 1)
-
-    const tx = cx + badgeR * 2 + 14
-    const textW = colW - (tx - cx) - 10
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
-    ctx.fillStyle = on ? THEME.text : THEME.textMuted
-    ctx.font = `bold ${tight ? 12 : 13}px ${FONT_UI}`
-    ctx.fillText(ellipsize(ctx, a.name, textW), tx, mid - (tight ? 1 : 2))
-    const progress = on ? null : achievementProgress(a.id)
-    const desc = progress ? `${a.description} (${progress})` : a.description
-    ctx.fillStyle = on ? THEME.textSoft : THEME.textDim
-    ctx.font = `${tight ? 10 : 11}px ${FONT_UI}`
-    ctx.fillText(ellipsize(ctx, desc, textW), tx, mid + (tight ? 11 : 14))
+    ctx.fillStyle = active ? THEME.brassHi : THEME.textMuted
+    ctx.font = `700 ${compact ? 10.5 : 11}px ${FONT_UI}`
+    ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5)
   })
 
+  if (tab === 'achievements') {
+    const { gridX, gridY, colW, cols, rowH } = l
+    const tight = rowH < 34
+    const badgeR = Math.max(6, Math.min(11, rowH * 0.32))
+    ACHIEVEMENTS.forEach((a, i) => {
+      const col = i % cols
+      const row = Math.floor(i / cols)
+      const cx = gridX + col * colW
+      const cy = gridY + row * rowH
+      const on = unlocked.has(a.id)
+      const mid = cy + rowH / 2
+      ctx.beginPath()
+      ctx.arc(cx + badgeR + 4, mid, badgeR, 0, Math.PI * 2)
+      ctx.fillStyle = on ? THEME.brass : THEME.slate700
+      ctx.fill()
+      ctx.strokeStyle = on ? THEME.brassHi : THEME.borderHi
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = on ? THEME.slate950 : THEME.textMuted
+      ctx.font = `bold ${Math.round(badgeR * 1.1)}px ${FONT_UI}`
+      ctx.fillText(on ? '★' : '?', cx + badgeR + 4, mid + 1)
+
+      const tx = cx + badgeR * 2 + 13
+      const textW = colW - (tx - cx) - 10
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillStyle = on ? THEME.text : THEME.textMuted
+      ctx.font = `bold ${tight ? 11 : 13}px ${FONT_UI}`
+      ctx.fillText(ellipsize(ctx, a.name, textW), tx, mid - (tight ? 1 : 2))
+      const progress = on ? null : achievementProgress(a.id)
+      const desc = progress ? `${a.description} (${progress})` : a.description
+      ctx.fillStyle = on ? THEME.textSoft : THEME.textDim
+      ctx.font = `${tight ? 9.5 : 11}px ${FONT_UI}`
+      ctx.fillText(ellipsize(ctx, desc, textW), tx, mid + (tight ? 10 : 14))
+    })
+  } else {
+    const rowW = pw - 28
+    BOARD_THEMES.forEach((theme, i) => {
+      const rx = l.gridX
+      const ry = l.gridY + i * l.rowH
+      const rowH = l.rowH
+      const available = isThemeUnlocked(theme.id, unlocked)
+      const equipped = cosmeticId === theme.id
+      const mid = ry + rowH / 2
+      const inset = 2
+      if (equipped || available) {
+        ctx.fillStyle = equipped ? theme.accent + '1c' : 'rgba(10, 15, 23, 0.45)'
+        ctx.strokeStyle = equipped ? theme.accent + 'aa' : THEME.border
+        ctx.lineWidth = equipped ? 1.5 : 1
+        roundRect(ctx, rx, ry + inset, rowW, rowH - inset * 2, 9)
+        ctx.fill()
+        ctx.stroke()
+      }
+      const tall = rowH >= 56
+      const sw = tall ? 54 : 38
+      const sh = Math.min(26, Math.max(14, rowH - 20))
+      const sx = rx + 10
+      const sy = mid - sh / 2
+      ctx.save()
+      ctx.globalAlpha = available ? 1 : 0.45
+      roundRect(ctx, sx, sy, sw, sh, 5)
+      ctx.clip()
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = theme.swatch[k]!
+        ctx.fillRect(sx + (k * sw) / 3, sy, sw / 3 + 0.6, sh)
+      }
+      ctx.restore()
+      ctx.strokeStyle = available ? theme.accent + 'aa' : THEME.borderHi
+      ctx.lineWidth = 1
+      roundRect(ctx, sx, sy, sw, sh, 5)
+      ctx.stroke()
+
+      const tx = sx + sw + (tall ? 16 : 12)
+      const status = equipped ? 'EQUIPPED' : available ? 'SELECT' : 'LOCKED'
+      ctx.font = `700 ${tall ? 10.5 : 9.5}px ${FONT_UI}`
+      const statusW = ctx.measureText(status).width
+      const textW = Math.max(40, rx + rowW - tx - statusW - 26)
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillStyle = !available ? THEME.textMuted : equipped ? THEME.brassHi : THEME.text
+      ctx.font = `700 ${tall ? 14 : 12}px ${FONT_UI}`
+      ctx.fillText(ellipsize(ctx, theme.name, textW), tx, mid - (tall ? 3 : 2))
+      const unlockName = theme.unlock ? achievementName(theme.unlock) : 'Default'
+      const blurb = available ? theme.blurb : `Locked · Unlock “${unlockName}”`
+      ctx.fillStyle = available ? THEME.textSoft : THEME.textDim
+      ctx.font = `${tall ? 11 : 10}px ${FONT_UI}`
+      ctx.fillText(ellipsize(ctx, blurb, textW), tx, mid + (tall ? 14 : 11))
+
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = equipped ? THEME.brassHi : available ? theme.accent : THEME.textDim
+      ctx.font = `700 ${tall ? 10.5 : 9.5}px ${FONT_UI}`
+      ctx.fillText(status, rx + rowW - 10, mid + 0.5)
+    })
+  }
+
   ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = THEME.textDim
-  ctx.font = `11px ${FONT_UI}`
-  ctx.fillText(compact ? 'Tap anywhere to close' : 'Click, Esc or A to close', width / 2, py + ph - 12)
+  ctx.font = `${dense ? 10 : 11}px ${FONT_UI}`
+  ctx.fillText(
+    tab === 'achievements'
+      ? compact || dense
+        ? 'Tap a tab to switch · tap outside to close'
+        : 'Click a tab to switch · Esc or A to close'
+      : compact || dense
+        ? 'Tap an unlocked finish to equip · tap outside to close'
+        : 'Click an unlocked finish to equip · Esc closes',
+    width / 2,
+    py + ph - (dense ? 8 : 11),
+  )
 }
 
 function wrapText(
@@ -2374,6 +2774,7 @@ export function drawResults(
     newAchievements?: string[]
     unlockedCount?: number
     totalAchievements?: number
+    daily?: boolean
   },
 ): void {
   drawMenuBackdrop(ctx, width, height)
@@ -2407,7 +2808,7 @@ export function drawResults(
 
   ctx.fillStyle = '#7a879c'
   ctx.font = '13px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText(opts.modeName.toUpperCase(), width / 2, 126)
+  ctx.fillText(opts.modeName.toUpperCase(), width / 2, 126, boxW - 24)
 
   ctx.fillStyle = '#e9edf5'
   ctx.font = '700 42px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
@@ -2430,11 +2831,11 @@ export function drawResults(
   if (opts.isNewHigh) {
     ctx.fillStyle = '#f1c40f'
     ctx.font = 'bold 16px "IBM Plex Sans", system-ui, sans-serif'
-    ctx.fillText(`★ New record: ${opts.highScore}`, width / 2, 250)
+    ctx.fillText(`★ New ${opts.daily ? 'daily best' : 'record'}: ${opts.highScore}`, width / 2, 250)
   } else {
     ctx.fillStyle = '#7a879c'
     ctx.font = '15px "IBM Plex Sans", system-ui, sans-serif'
-    ctx.fillText(`Personal best: ${opts.highScore}`, width / 2, 250)
+    ctx.fillText(`${opts.daily ? 'Daily best' : 'Personal best'}: ${opts.highScore}`, width / 2, 250)
   }
 
   const unlocked = opts.unlockedCount ?? 0

@@ -5,12 +5,18 @@ import type { DifficultyId, ModeId, Scene, SceneContext, SceneData } from '../co
 import {
   drawMenu,
   menuAchievementStripHit,
+  menuCosmeticHitTest,
   menuDifficultyHitTest,
   menuHitTest,
   menuMapPickerHitTest,
+  menuRewardsTabHit,
+  menuUtilityHitTest,
   type MenuMeta,
 } from '../systems/render'
 import { loadUnlockedAchievements } from '../ui/achievements'
+import { getActiveBoardTheme, selectBoardTheme } from '../ui/cosmetics'
+import { getDailyBest, getDailyChallenge } from '../ui/daily'
+import { getSavedRunSummary, isSavedRunForDaily } from '../ui/runSave'
 import { getHighScore } from '../ui/scores'
 
 const CLASSIC_MAP_KEY = 'game23-classic-map-v1'
@@ -38,15 +44,32 @@ export class MenuScene implements Scene {
   private hover = -1
   private difficulty: DifficultyId = 'normal'
   private hoverDiff = -1
-  private meta: MenuMeta = { bests: {}, unlocked: new Set(), galleryOpen: false, hoverStrip: false }
+  private meta: MenuMeta = {
+    bests: {},
+    unlocked: new Set(),
+    galleryOpen: false,
+    rewardsTab: 'achievements',
+    cosmeticId: 'slate',
+    hoverStrip: false,
+    hoverUtility: null,
+    savedRun: null,
+    daily: null,
+  }
   private classicMapIdx = loadClassicMapIndex()
   private hoverMapPicker = false
 
   enter(_data?: SceneData): void {
     void _data
     this.meta.galleryOpen = false
+    this.meta.rewardsTab = 'achievements'
     this.meta.unlocked = loadUnlockedAchievements()
+    this.meta.cosmeticId = getActiveBoardTheme().id
+    this.meta.hoverUtility = null
+    this.hover = -1
+    this.hoverDiff = -1
+    this.hoverMapPicker = false
     this.refreshBests()
+    this.refreshExtras()
   }
 
   exit(): void {}
@@ -70,9 +93,39 @@ export class MenuScene implements Scene {
     this.meta.bests = bests
   }
 
+  /** Refresh the Continue card and today's Daily Challenge summary. */
+  private refreshExtras(): void {
+    const saved = getSavedRunSummary()
+    this.meta.savedRun = saved
+    const ch = getDailyChallenge()
+    const best = getDailyBest(ch.date)
+    this.meta.daily = {
+      date: ch.date,
+      mode: ch.mode,
+      mapId: ch.mapId,
+      difficulty: ch.difficulty,
+      best: best?.bestScore ?? 0,
+      resume: !!saved?.daily && saved.daily.date === ch.date,
+    }
+  }
+
   private setDifficulty(d: DifficultyId): void {
     this.difficulty = d
     this.refreshBests()
+  }
+
+  private startDaily(): void {
+    const ch = getDailyChallenge()
+    if (isSavedRunForDaily(ch.date)) {
+      this.ctx.goto('game', { resume: true })
+      return
+    }
+    this.ctx.goto('game', {
+      mode: ch.mode,
+      difficulty: ch.difficulty,
+      mapId: ch.mapId,
+      daily: ch.meta,
+    })
   }
 
   onPointerMove(x: number, y: number): void {
@@ -81,18 +134,41 @@ export class MenuScene implements Scene {
     this.hover = menuHitTest(x, y, width, height) ?? -1
     this.hoverDiff = menuDifficultyHitTest(x, y, width, height) ?? -1
     this.meta.hoverStrip = menuAchievementStripHit(x, y, width, height)
+    this.meta.hoverUtility = menuUtilityHitTest(x, y, width, height)
     this.hoverMapPicker = menuMapPickerHitTest(x, y, width, height) != null
   }
 
   onPointerDown(x: number, y: number, _button: number): void {
     void _button
+    const { width, height } = this.ctx
     if (this.meta.galleryOpen) {
+      const tab = menuRewardsTabHit(x, y, width, height, this.meta.rewardsTab ?? 'achievements')
+      if (tab) {
+        this.meta.rewardsTab = tab
+        return
+      }
+      if (this.meta.rewardsTab === 'cosmetics') {
+        const id = menuCosmeticHitTest(x, y, width, height)
+        if (id) {
+          if (selectBoardTheme(id, this.meta.unlocked)) this.meta.cosmeticId = id
+          return
+        }
+      }
       this.meta.galleryOpen = false
       return
     }
-    const { width, height } = this.ctx
+    const utility = menuUtilityHitTest(x, y, width, height)
+    if (utility === 'continue') {
+      if (this.meta.savedRun) this.ctx.goto('game', { resume: true })
+      return
+    }
+    if (utility === 'daily') {
+      this.startDaily()
+      return
+    }
     if (menuAchievementStripHit(x, y, width, height)) {
       this.meta.galleryOpen = true
+      this.meta.rewardsTab = 'achievements'
       this.meta.hoverStrip = false
       this.hover = -1
       this.hoverDiff = -1
@@ -118,11 +194,21 @@ export class MenuScene implements Scene {
     if (this.meta.galleryOpen) {
       if (key === 'Escape' || key === 'a' || key === 'A' || key === 'Enter' || key === ' ') {
         this.meta.galleryOpen = false
+        return
+      }
+      if (key === 'c' || key === 'C') {
+        this.meta.rewardsTab = 'cosmetics'
       }
       return
     }
     if (key === 'a' || key === 'A') {
       this.meta.galleryOpen = true
+      this.meta.rewardsTab = 'achievements'
+      return
+    }
+    if (key === 'c' || key === 'C') {
+      this.meta.galleryOpen = true
+      this.meta.rewardsTab = 'cosmetics'
       return
     }
     if (key === 'e' || key === 'E') {

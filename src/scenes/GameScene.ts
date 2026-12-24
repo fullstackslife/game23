@@ -59,6 +59,7 @@ import { isCompactLayout, maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
 import { troopOrderForMode } from '../content/troops'
+import { clearSavedRun, loadAndRestoreRun, saveRun } from '../ui/runSave'
 
 export class GameScene implements Scene {
   id = 'game' as const
@@ -74,15 +75,10 @@ export class GameScene implements Scene {
   private hudSwipeScrollAtStart = 0
   private hudSwipeMoved = false
   private pendingHudHit: ReturnType<typeof hitTestHud> = null
+  private lastSavedKey = ''
 
   enter(data?: SceneData): void {
     loadSettings()
-    const mode = data?.mode ?? 'classic'
-    const difficulty = data?.difficulty ?? 'normal'
-    const mapId = resolveRunMapId(mode, data?.mapId)
-    this.map = MAPS[mapId] ?? MAPS.openYard!
-    this.state = createInitialState(mode, mapId, this.map, difficulty)
-    this.state.audioMuted = isAudioMuted()
     this.finished = false
     this.paintDragging = false
     this.lastPaintKey = ''
@@ -90,6 +86,29 @@ export class GameScene implements Scene {
     this.hudSwipeActive = false
     this.hudSwipeMoved = false
     this.pendingHudHit = null
+    this.lastSavedKey = ''
+
+    // Continue card: restore the saved run. Invalid or old saves fall back to a fresh Classic run.
+    if (data?.resume) {
+      const restored = loadAndRestoreRun()
+      if (restored) {
+        this.map = restored.map
+        this.state = restored.state
+        this.state.audioMuted = isAudioMuted()
+        primeAudio()
+        return
+      }
+    }
+
+    const mode = data?.mode ?? 'classic'
+    const difficulty = data?.difficulty ?? 'normal'
+    const mapId = resolveRunMapId(mode, data?.mapId)
+    const daily = data?.daily ? { date: data.daily.date, seed: data.daily.seed >>> 0 } : undefined
+    this.map = MAPS[mapId] ?? MAPS.openYard!
+    this.state = createInitialState(mode, mapId, this.map, difficulty, daily)
+    this.state.audioMuted = isAudioMuted()
+    clearSavedRun()
+    this.autoSaveBuild()
     primeAudio()
   }
 
@@ -97,8 +116,43 @@ export class GameScene implements Scene {
     this.clearPointerGesture()
   }
 
-  /** Abandon the run without recording results (pause menu). */
+  /** Save the live run when the page is hidden, closed or navigated away. Never throws. */
+  persistForLeave(): void {
+    if (this.finished) return
+    if (this.state.phase !== 'betweenWaves' && this.state.phase !== 'playing') return
+    saveRun(this.state)
+  }
+
+  /** Key of the build-phase state worth saving; skips redundant writes. */
+  private buildSaveKey(): string {
+    const s = this.state
+    const towers = s.towers
+      .map(
+        (t) =>
+          `${t.id}:${t.owner}:${t.col}:${t.row}:${t.level}:${t.upgradePath ?? '-'}:${Math.round(t.hp)}:${t.priority}`,
+      )
+      .join(',')
+    const versus = s.mode === 'duel' || s.mode === 'ctf'
+    const ai = versus ? `|${s.aiGold}|${s.aiLives}|${s.playerCaptures}|${s.aiCaptures}` : ''
+    const build =
+      `|${s.unlockedTowers.join('.')}|${s.selectedTower ?? '-'}|${s.selectedTroop ?? '-'}|${s.hudPanel}` +
+      `|${s.placeUndoStack.join('.')}`
+    return `${s.phase}|${s.wave}|${s.waveActive ? 1 : 0}|${s.gold}|${s.lives}|${s.score}|${s.wavesCompleted}|${s.tutorialStep}|${s.tutorialDismissed ? 1 : 0}|${towers}${ai}${build}`
+  }
+
+  /** Save at BUILD/PREP whenever the player changes the board, buys, sells or upgrades. */
+  private autoSaveBuild(): void {
+    if (this.finished || this.state.briefingOpen || this.state.upgradeChoiceTowerId != null) return
+    if (this.state.phase !== 'betweenWaves' || this.state.waveActive) return
+    const key = this.buildSaveKey()
+    if (key === this.lastSavedKey) return
+    saveRun(this.state)
+    this.lastSavedKey = key
+  }
+
+  /** Abandon the run without recording results (pause menu); save it so Continue can resume. */
   private quitToMenu(): void {
+    if (!this.finished) this.persistForLeave()
     this.finished = true
     this.state.paused = false
     this.state.settingsOpen = false
@@ -160,11 +214,13 @@ export class GameScene implements Scene {
       }
     }
     if (this.state.phase === 'won' || this.state.phase === 'lost') this.finishRun()
+    else this.autoSaveBuild()
   }
 
   private finishRun(): void {
     if (this.finished) return
     this.finished = true
+    clearSavedRun()
     const result = this.state.phase === 'won' ? 'won' : 'lost'
     if (!this.state.audioMuted) {
       if (result === 'won') sfxWin()
@@ -176,6 +232,7 @@ export class GameScene implements Scene {
     const unlocked = evaluateEndRunAchievements({
       won: result === 'won',
       mode: this.state.mode,
+      mapId: this.state.mapId,
       difficulty: this.state.difficulty,
       wavesCompleted: this.state.wavesCompleted,
       highestWave,
@@ -200,6 +257,7 @@ export class GameScene implements Scene {
         this.state.mode === 'ctf'
           ? { player: this.state.playerCaptures, ai: this.state.aiCaptures }
           : undefined,
+      daily: this.state.daily,
     })
   }
 

@@ -28,6 +28,7 @@ import type {
   TowerInstance,
 } from '../core/types'
 import { addSideGold, isVersus, oppositeSide } from './duel'
+import { rollChance } from './rng'
 import { dropFlagFromEnemy } from './ctf'
 import {
   allocateDuelShots,
@@ -578,7 +579,7 @@ function dealDamage(
   if (e.hp <= 0) return
   let damage = resolveDamage(rawDamage, e.type, damageType)
   let crit = false
-  if (critChance > 0 && Math.random() < critChance) {
+  if (rollChance(state, critChance)) {
     damage *= critMul
     crit = true
   }

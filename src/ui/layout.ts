@@ -158,6 +158,10 @@ export interface MenuCardLayout {
   chipH: number
   chipGap: number
   strip: MenuRect
+  /** Row under the Classic hero holding Continue and Daily Challenge. */
+  utility: MenuRect
+  /** [Continue card, Daily Challenge card]. */
+  utilityCards: [MenuRect, MenuRect]
   rectAt(i: number): MenuRect
 }
 
@@ -178,10 +182,16 @@ export function getMenuCardLayout(width: number, count: number, frameHeight?: nu
   let diffX = 0
   let diffY = 0
   let strip: MenuRect = { x: 0, y: 0, w: 0, h: 0 }
+  let utility: MenuRect = { x: 0, y: 0, w: 0, h: 0 }
+  let utilityCards: [MenuRect, MenuRect] = [
+    { x: 0, y: 0, w: 0, h: 0 },
+    { x: 0, y: 0, w: 0, h: 0 },
+  ]
 
   if (compact) {
     const margin = 14
     const gap = 10
+    const flowGap = 8
     const startY = 104
     const availW = width - margin * 2
     const stripY = height - 10 - stripH
@@ -191,17 +201,28 @@ export function getMenuCardLayout(width: number, count: number, frameHeight?: nu
     const dTotal = chipCount * chipW + (chipCount - 1) * chipGap
     diffX = (width - dTotal) / 2
     const contentH = Math.max(240, diffY - 10 - startY)
-    const heroH = Math.max(124, Math.min(214, Math.round(contentH * 0.4)))
-    const sideH = Math.max(78, Math.floor((contentH - heroH - gap * 2) / 2))
+    const utilH = height < 620 ? 42 : 46
+    const flow = Math.max(180, contentH - utilH - flowGap * 2)
+    const heroH = Math.max(136, Math.min(204, Math.round(flow * 0.36)))
+    const sideH = Math.max(54, Math.floor((flow - heroH - gap) / 2))
     const cardW = Math.round((availW - gap) / 2)
     rects.push({ x: margin, y: startY, w: availW, h: heroH })
+    const utilY = startY + heroH + flowGap
+    utility = { x: margin, y: utilY, w: availW, h: utilH }
+    const utilCardGap = 8
+    const utilCardW = (availW - utilCardGap) / 2
+    utilityCards = [
+      { x: margin, y: utilY, w: utilCardW, h: utilH },
+      { x: margin + utilCardW + utilCardGap, y: utilY, w: utilCardW, h: utilH },
+    ]
+    const sideTop = utilY + utilH + flowGap
     for (let i = 1; i < count; i++) {
       const idx = i - 1
       const col = idx % 2
       const row = Math.floor(idx / 2)
       rects.push({
         x: margin + col * (cardW + gap),
-        y: startY + heroH + gap + row * (sideH + gap),
+        y: sideTop + row * (sideH + gap),
         w: cardW,
         h: sideH,
       })
@@ -224,7 +245,18 @@ export function getMenuCardLayout(width: number, count: number, frameHeight?: nu
     const sideGap = short ? 12 : 16
     const sideCardW = Math.floor((sideW - sideGap) / 2)
     const sideCardH = Math.floor((contentH - sideGap) / 2)
-    rects.push({ x: margin, y: contentTop, w: heroW, h: contentH })
+    const utilH = short ? 46 : 68
+    const utilGap = short ? 8 : 12
+    const heroH = Math.max(118, contentH - utilH - utilGap)
+    rects.push({ x: margin, y: contentTop, w: heroW, h: heroH })
+    const utilY = contentTop + heroH + utilGap
+    utility = { x: margin, y: utilY, w: heroW, h: utilH }
+    const utilCardGap = short ? 8 : 12
+    const utilCardW = (heroW - utilCardGap) / 2
+    utilityCards = [
+      { x: margin, y: utilY, w: utilCardW, h: utilH },
+      { x: margin + utilCardW + utilCardGap, y: utilY, w: utilCardW, h: utilH },
+    ]
     const sideX = margin + heroW + gap
     for (let i = 1; i < count; i++) {
       const idx = i - 1
@@ -249,6 +281,8 @@ export function getMenuCardLayout(width: number, count: number, frameHeight?: nu
     chipH,
     chipGap,
     strip,
+    utility,
+    utilityCards,
     rectAt(i: number) {
       return rects[Math.max(0, Math.min(rects.length - 1, i))] ?? { x: 0, y: 0, w: 0, h: 0 }
     },
