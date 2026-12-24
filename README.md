@@ -4,7 +4,7 @@ Browser tower defense built with **Vite**, **TypeScript**, and **Canvas 2D**. Fi
 
 **Repo:** https://github.com/fullstackslife/game23 · **Play:** https://fullstackslife.github.io/game23/ · **Cloud workflow:** see [CLOUD.md](./CLOUD.md).
 
-**Portal submission pack:** see [PORTAL-READY.md](./PORTAL-READY.md) for what is ready and what Brian must do, [docs/portal-submission/](./docs/portal-submission/README.md) for store copy, controls, and the CrazyGames / Poki checklist, and [`store/`](./store/) for ready-to-upload covers, thumbnails, app icon, Open Graph image, real-play screenshots, and videos. The store videos are `store/crazygames-preview-basic-1920x1080.mp4` (silent CrazyGames landscape preview), `store/preview-daily-continue-sound-1920x1080.mp4` (features preview with sound), and `store/poki-animated-thumbnail-1080x1080.mp4` (Poki animated thumbnail).
+**Portal submission pack:** see [PORTAL-READY.md](./PORTAL-READY.md) for what is ready and what Brian must do, [docs/portal-submission/](./docs/portal-submission/README.md) for store copy, controls, and the CrazyGames / Poki checklist, and [`store/`](./store/) for ready-to-upload covers, thumbnails, app icon, Open Graph image, real-play screenshots, and videos. The store videos are `store/crazygames-preview-basic-1920x1080.mp4` (silent CrazyGames landscape preview), `store/crazygames-preview-portrait-1080x1920.mp4` (silent CrazyGames portrait art-frame preview), `store/preview-daily-continue-sound-1920x1080.mp4` (features preview with sound), and `store/poki-animated-thumbnail-1080x1080.mp4` (Poki animated thumbnail).
 
 ## Run locally
 
