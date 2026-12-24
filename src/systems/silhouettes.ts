@@ -32,6 +32,15 @@ const BRASS_HI = '#f3d98a'
 const PATH_A = '#f1c40f'
 const PATH_B = '#5dade2'
 
+/** Enemies read larger than their 42px-tile hit footprint; tiny sprites were hard to parse. */
+export const ENEMY_VISUAL_SCALE = 1.26
+
+export function enemyVisualRadius(type: EnemyId, radius: number): number {
+  if (type === 'boss') return radius * 1.1
+  if (type === 'swarm') return radius * 1.32
+  return radius * ENEMY_VISUAL_SCALE
+}
+
 interface TowerPal {
   fill: string
   accent: string
@@ -231,9 +240,14 @@ function drawPedestal(
   level: number,
 ): void {
   const r = s * 0.5
-  ctx.fillStyle = 'rgba(0,0,0,0.38)'
+  // Shared light direction: soft shadow stretched toward bottom-right.
+  ctx.fillStyle = 'rgba(2,5,10,0.18)'
   ctx.beginPath()
-  ctx.ellipse(s * 0.06, s * 0.2, r * 1.05, r * 0.66, 0, 0, Math.PI * 2)
+  ctx.ellipse(s * 0.2, s * 0.27, r * 1.08, r * 0.62, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = 'rgba(2,5,10,0.4)'
+  ctx.beginPath()
+  ctx.ellipse(s * 0.15, s * 0.23, r * 0.9, r * 0.52, 0, 0, Math.PI * 2)
   ctx.fill()
 
   octPath(ctx, r)
@@ -1406,7 +1420,7 @@ export function drawEnemyShape(
   const aim = opts.aim ?? 0
   const t = opts.time ?? 0
   const flying = !!opts.flying
-  let r = radius
+  let r = enemyVisualRadius(type, radius)
   const phase = opts.bossPhase ?? 0
   if (type === 'boss') r *= 1 + phase * 0.06
   const lift = flying ? r * 0.85 : 0
@@ -1414,10 +1428,15 @@ export function drawEnemyShape(
   ctx.save()
   ctx.translate(cx, cy)
 
-  ctx.fillStyle = flying ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.32)'
+  // Ground shadow uses the same top-left light as towers and terrain: cast down-right.
+  ctx.fillStyle = flying ? 'rgba(2,5,10,0.16)' : 'rgba(2,5,10,0.2)'
   ctx.beginPath()
-  if (flying) ctx.ellipse(r * 0.25, r * 1.05, r * 0.85, r * 0.3, 0, 0, Math.PI * 2)
-  else ctx.ellipse(r * 0.12, r * 0.52, r * 1.0, r * 0.38, 0, 0, Math.PI * 2)
+  ctx.ellipse(r * 0.42, flying ? r * 1.24 : r * 0.64, r * 1.12, r * 0.42, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = flying ? 'rgba(2,5,10,0.26)' : 'rgba(2,5,10,0.36)'
+  ctx.beginPath()
+  if (flying) ctx.ellipse(r * 0.3, r * 1.18, r * 0.82, r * 0.3, 0, 0, Math.PI * 2)
+  else ctx.ellipse(r * 0.28, r * 0.58, r * 0.94, r * 0.34, 0, 0, Math.PI * 2)
   ctx.fill()
 
   ctx.translate(0, -lift)

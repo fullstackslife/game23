@@ -25,6 +25,7 @@ import {
   drawProjectileShape,
   drawSplashRing,
   drawTowerIcon,
+  enemyVisualRadius,
 } from './silhouettes'
 import { canvasHeight, drawHud } from '../ui/hud'
 import { abilityBarRects } from '../ui/abilityBar'
@@ -32,9 +33,14 @@ import {
   getMenuCardLayout,
   hudHeight,
   isCompactLayout,
-  menuDifficultyY,
   touchCanvasPx,
+  type MenuCardLayout,
+  type MenuRect,
 } from '../ui/layout'
+import { drawMapSceneArt } from './mapScene'
+import { mapLook } from './mapLooks'
+import { FONT_DISPLAY, FONT_UI, THEME } from '../ui/theme'
+import { syncAudioSettings } from './audio'
 import { getSettings, updateSettings, type GameSettings } from '../ui/settings'
 import { chokePressure, isDefendPhase, isBuildPhase } from './mazing'
 import { takeSuppressedSplash } from './juice'
@@ -111,7 +117,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   drawAbilityFx(ctx, state)
   drawAbilityBar(ctx, map, state)
   drawHud(ctx, map, state)
-  if (state.settingsOpen) drawSettingsOverlay(ctx, map, state)
+  if (state.settingsOpen) drawSettingsOverlay(ctx, map)
   if (state.briefingOpen) drawBriefingOverlay(ctx, map, state)
 }
 
@@ -139,7 +145,7 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
   roundRect(ctx, bx, by, boxW, 34, 8)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = '#6a738a'
+  ctx.fillStyle = '#7a879c'
   ctx.font = '10px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.fillText('NEXT', bx + 8, by + 12)
@@ -151,7 +157,7 @@ function drawWavePreview(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.beginPath()
     ctx.arc(x, by + 20, 7, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = '#c5cad6'
+    ctx.fillStyle = '#a8b3c6'
     ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(`×${n}`, x + 10, by + 24)
     x += 52
@@ -239,6 +245,21 @@ function drawLowLivesFrame(ctx: CanvasRenderingContext2D, map: MapDef, state: Ga
   ctx.strokeRect(2, 2, w - 4, h - 4)
 }
 
+const SETTINGS_ROW_COUNT = 6
+
+type SettingsHit =
+  | 'musicDown'
+  | 'musicUp'
+  | 'soundDown'
+  | 'soundUp'
+  | 'autoStart'
+  | 'particles'
+  | 'path'
+  | 'heatmap'
+  | 'close'
+
+const SETTINGS_ROW_KINDS: SettingsHit[] = ['musicDown', 'soundDown', 'autoStart', 'particles', 'path', 'heatmap']
+
 function settingsBox(map: MapDef): {
   boxW: number
   boxH: number
@@ -254,17 +275,21 @@ function settingsBox(map: MapDef): {
   const h = map.rows * map.tileSize
   const compact = isCompactLayout()
   if (!compact) {
-    const boxW = 340
-    const boxH = 304
+    const boxW = 380
+    const rowH = 32
+    const gap = 10
+    const titleH = 58
+    const footerH = 42
+    const boxH = titleH + SETTINGS_ROW_COUNT * rowH + (SETTINGS_ROW_COUNT - 1) * gap + 16 + footerH
     return {
       boxW,
       boxH,
       bx: (w - boxW) / 2,
-      by: (h - boxH) / 2,
-      rowH: 30,
-      gap: 12,
-      titleH: 62,
-      footerH: 38,
+      by: Math.max(16, (h - boxH) / 2),
+      rowH,
+      gap,
+      titleH,
+      footerH,
       compact: false,
     }
   }
@@ -274,11 +299,10 @@ function settingsBox(map: MapDef): {
   const titleH = 56
   const footerH = Math.max(touchCanvasPx(48, w), 56)
   const gap = 8
-  const rowCount = 5
-  const chrome = titleH + footerH + 20 + gap * (rowCount - 1)
+  const chrome = titleH + footerH + 20 + gap * (SETTINGS_ROW_COUNT - 1)
   const idealRow = Math.max(touchCanvasPx(44, w), 64)
-  const rowH = Math.max(40, Math.min(idealRow, Math.floor((maxBoxH - chrome) / rowCount)))
-  const boxH = Math.min(maxBoxH, chrome + rowH * rowCount)
+  const rowH = Math.max(38, Math.min(idealRow, Math.floor((maxBoxH - chrome) / SETTINGS_ROW_COUNT)))
+  const boxH = Math.min(maxBoxH, chrome + rowH * SETTINGS_ROW_COUNT)
   return {
     boxW,
     boxH,
@@ -292,91 +316,114 @@ function settingsBox(map: MapDef): {
   }
 }
 
-export function settingsHitTest(
-  x: number,
-  y: number,
-  map: MapDef,
-): 'volumeDown' | 'volumeUp' | 'autoStart' | 'particles' | 'path' | 'heatmap' | 'close' | null {
+export function settingsHitTest(x: number, y: number, map: MapDef): SettingsHit | null {
   const { boxW, boxH, bx, by, rowH, gap, titleH, footerH } = settingsBox(map)
   if (x < bx || x > bx + boxW || y < by || y > by + boxH) return 'close'
   const closeTop = by + boxH - footerH
   if (y >= closeTop && y <= by + boxH) return 'close'
 
-  const volTop = by + titleH
-  if (y >= volTop && y <= volTop + rowH) {
-    if (x < bx + boxW / 2) return 'volumeDown'
-    return 'volumeUp'
-  }
-  const rows: Array<{ kind: 'autoStart' | 'particles' | 'path' | 'heatmap'; top: number }> = [
-    { kind: 'autoStart', top: volTop + rowH + gap },
-    { kind: 'particles', top: volTop + 2 * (rowH + gap) },
-    { kind: 'path', top: volTop + 3 * (rowH + gap) },
-    { kind: 'heatmap', top: volTop + 4 * (rowH + gap) },
-  ]
-  for (const row of rows) {
-    // Clamp hit area so it never reaches into the Close footer.
-    const rowBottom = Math.min(row.top + rowH, closeTop - 2)
-    if (y >= row.top && y <= rowBottom) return row.kind
+  for (let i = 0; i < SETTINGS_ROW_KINDS.length; i++) {
+    const top = by + titleH + i * (rowH + gap)
+    const bottom = Math.min(top + rowH, closeTop - 2)
+    if (y < top || y > bottom) continue
+    const kind = SETTINGS_ROW_KINDS[i]!
+    if (kind === 'musicDown' || kind === 'soundDown') {
+      return (x < bx + boxW / 2 ? kind : kind.replace('Down', 'Up')) as SettingsHit
+    }
+    return kind
   }
   return null
 }
 
-function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state: GameState): void {
-  void _state
+function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef): void {
   const w = map.cols * map.tileSize
   const h = map.rows * map.tileSize
   const s = getSettings()
   const { boxW, boxH, bx, by, rowH, gap, titleH, footerH, compact } = settingsBox(map)
-  ctx.fillStyle = 'rgba(0,0,0,0.55)'
+  ctx.fillStyle = 'rgba(4, 7, 12, 0.7)'
   ctx.fillRect(0, 0, w, h + hudHeight(h, w))
-  ctx.fillStyle = 'rgba(16, 20, 30, 0.97)'
-  ctx.strokeStyle = '#5dade2'
-  roundRect(ctx, bx, by, boxW, boxH, 12)
+  ctx.save()
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'
+  ctx.shadowBlur = 24
+  ctx.shadowOffsetY = 8
+  const bg = ctx.createLinearGradient(0, by, 0, by + boxH)
+  bg.addColorStop(0, THEME.slate800)
+  bg.addColorStop(1, THEME.slate900)
+  ctx.fillStyle = bg
+  roundRect(ctx, bx, by, boxW, boxH, 14)
   ctx.fill()
+  ctx.restore()
+  ctx.strokeStyle = THEME.brassLine
+  ctx.lineWidth = 1.5
+  roundRect(ctx, bx, by, boxW, boxH, 14)
   ctx.stroke()
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 24px "IBM Plex Sans", system-ui, sans-serif' : 'bold 18px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('Settings', bx + boxW / 2, by + (compact ? 36 : 32))
+  ctx.fillStyle = THEME.brass
+  roundRect(ctx, bx + 16, by + 1, boxW - 32, 3, 1.5)
+  ctx.fill()
+  ctx.fillStyle = THEME.brassHi
+  ctx.font = compact ? `700 32px ${FONT_DISPLAY}` : `700 22px ${FONT_DISPLAY}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText('SETTINGS', bx + 20, by + (compact ? 40 : 34))
+  ctx.fillStyle = THEME.textMuted
+  ctx.font = compact ? `600 13px ${FONT_UI}` : `600 11px ${FONT_UI}`
+  ctx.textAlign = 'right'
+  ctx.fillText('AUDIO · GAME', bx + boxW - 20, by + (compact ? 37 : 32))
 
-  const volTop = by + titleH
-  const font = compact ? '16px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
-  const rows: { label: string; top: number }[] = [
-    {
-      label: `Volume ${Math.round(s.masterVolume * 100)}%  (− / +)`,
-      top: volTop,
-    },
-    {
-      label: `Auto-start waves: ${s.autoStartWaves ? 'on' : 'off (manual)'}`,
-      top: volTop + rowH + gap,
-    },
-    { label: `Particles: ${s.particleDensity}`, top: volTop + 2 * (rowH + gap) },
-    { label: `Path style: ${s.pathStyle}`, top: volTop + 3 * (rowH + gap) },
-    {
-      label: `Route heatmap: ${s.showHeatmap ? 'on' : 'off'}`,
-      top: volTop + 4 * (rowH + gap),
-    },
+  const labelFont = compact ? `600 22px ${FONT_UI}` : `600 13px ${FONT_UI}`
+  const valueFont = compact ? `700 21px ${FONT_UI}` : `700 12px ${FONT_UI}`
+  const rows: { label: string; value: string; volume?: number }[] = [
+    { label: 'Music', value: `${Math.round(s.musicVolume * 100)}%  (− / +)`, volume: s.musicVolume },
+    { label: 'Sound', value: `${Math.round(s.soundVolume * 100)}%  (− / +)`, volume: s.soundVolume },
+    { label: 'Auto-start waves', value: s.autoStartWaves ? 'on' : 'off (manual)' },
+    { label: 'Particles', value: s.particleDensity },
+    { label: 'Path style', value: s.pathStyle },
+    { label: 'Route heatmap', value: s.showHeatmap ? 'on' : 'off' },
   ]
-  for (const row of rows) {
-    ctx.fillStyle = '#1a2230'
-    ctx.strokeStyle = '#3a4558'
-    roundRect(ctx, bx + 16, row.top, boxW - 32, rowH, 8)
+  rows.forEach((row, i) => {
+    const top = by + titleH + i * (rowH + gap)
+    ctx.fillStyle = THEME.slate750
+    ctx.strokeStyle = THEME.border
+    ctx.lineWidth = 1
+    roundRect(ctx, bx + 16, top, boxW - 32, rowH, 8)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle = '#c5cad6'
-    ctx.font = font
+    const ty = top + rowH / 2 - (row.volume != null ? rowH * 0.1 : 0)
     ctx.textBaseline = 'middle'
-    ctx.fillText(row.label, bx + boxW / 2, row.top + rowH / 2)
-  }
+    ctx.textAlign = 'left'
+    ctx.fillStyle = THEME.text
+    ctx.font = labelFont
+    ctx.fillText(row.label, bx + 28, ty, boxW * 0.45)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = row.volume != null ? THEME.brassHi : THEME.textSoft
+    ctx.font = valueFont
+    ctx.fillText(row.value, bx + boxW - 28, ty, boxW * 0.48)
+    if (row.volume != null) {
+      const barX = bx + 28
+      const barW = boxW - 56
+      const barY = top + rowH - (compact ? 13 : 8)
+      const barH = compact ? 5 : 3
+      ctx.fillStyle = THEME.slate600
+      roundRect(ctx, barX, barY, barW, barH, barH / 2)
+      ctx.fill()
+      if (row.volume > 0) {
+        ctx.fillStyle = THEME.brass
+        roundRect(ctx, barX, barY, Math.max(barH, barW * row.volume), barH, barH / 2)
+        ctx.fill()
+      }
+    }
+  })
 
   const closeTop = by + boxH - footerH
-  ctx.fillStyle = '#243044'
-  ctx.strokeStyle = '#5dade2'
+  ctx.fillStyle = THEME.slate700
+  ctx.strokeStyle = THEME.brassLine
+  ctx.lineWidth = 1.2
   roundRect(ctx, bx + 16, closeTop + 6, boxW - 32, footerH - 12, 8)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = compact ? 'bold 16px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillStyle = THEME.text
+  ctx.font = compact ? `700 22px ${FONT_UI}` : `700 13px ${FONT_UI}`
   ctx.textBaseline = 'middle'
   ctx.fillText(compact ? 'Close' : 'Click rows to cycle · Close', bx + boxW / 2, closeTop + footerH / 2)
   ctx.textBaseline = 'alphabetic'
@@ -384,8 +431,10 @@ function drawSettingsOverlay(ctx: CanvasRenderingContext2D, map: MapDef, _state:
 
 export function applySettingsHit(hit: ReturnType<typeof settingsHitTest>): void {
   const s = getSettings()
-  if (hit === 'volumeDown') updateSettings({ masterVolume: Math.max(0, s.masterVolume - 0.1) })
-  if (hit === 'volumeUp') updateSettings({ masterVolume: Math.min(1, s.masterVolume + 0.1) })
+  if (hit === 'musicDown') updateSettings({ musicVolume: Math.max(0, s.musicVolume - 0.1) })
+  if (hit === 'musicUp') updateSettings({ musicVolume: Math.min(1, s.musicVolume + 0.1) })
+  if (hit === 'soundDown') updateSettings({ soundVolume: Math.max(0, s.soundVolume - 0.1) })
+  if (hit === 'soundUp') updateSettings({ soundVolume: Math.min(1, s.soundVolume + 0.1) })
   if (hit === 'autoStart') updateSettings({ autoStartWaves: !s.autoStartWaves })
   if (hit === 'particles') {
     const order: GameSettings['particleDensity'][] = ['high', 'low', 'off']
@@ -396,6 +445,7 @@ export function applySettingsHit(hit: ReturnType<typeof settingsHitTest>): void 
     updateSettings({ pathStyle: s.pathStyle === 'default' ? 'colorblind' : 'default' })
   }
   if (hit === 'heatmap') updateSettings({ showHeatmap: !s.showHeatmap })
+  syncAudioSettings()
 }
 
 function drawLeakVignette(ctx: CanvasRenderingContext2D, map: MapDef, state: GameState): void {
@@ -438,19 +488,19 @@ function drawTutorialBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: G
   const r = tutorialBannerRect(map)
   const compact = isCompactLayout()
   ctx.save()
-  ctx.fillStyle = 'rgba(12, 18, 28, 0.88)'
-  ctx.strokeStyle = 'rgba(93, 173, 226, 0.55)'
+  ctx.fillStyle = 'rgba(10, 15, 23, 0.9)'
+  ctx.strokeStyle = THEME.brassLine
   ctx.lineWidth = 1.5
   roundRect(ctx, r.x, r.y, r.w, r.h, 8)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = '#d6e4f5'
+  ctx.fillStyle = THEME.text
   ctx.font = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '13px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   const tipY = compact ? r.y + r.h / 2 - 8 : r.y + r.h / 2
   ctx.fillText(tip, r.x + 12, tipY, r.w - 24)
-  ctx.fillStyle = '#6a738a'
+  ctx.fillStyle = '#7a879c'
   ctx.font = compact ? '12px "IBM Plex Sans", system-ui, sans-serif' : '11px "IBM Plex Sans", system-ui, sans-serif'
   if (compact) {
     ctx.textAlign = 'left'
@@ -512,7 +562,7 @@ function drawWaveBanner(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   ctx.globalAlpha = alpha * 0.95
   ctx.fillStyle = 'rgba(0,0,0,0.35)'
   ctx.fillRect(0, mapH * 0.22, w, mapH * 0.18)
-  ctx.fillStyle = '#e8eaef'
+  ctx.fillStyle = '#e9edf5'
   ctx.font = `700 ${Math.round(44 * scale)}px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -865,7 +915,7 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
     const def = TOWERS[tower.type]
     const stats = towerStats(def, tower.level, tower.upgradePath)
     const selected = state.selectedTowerId === tower.id
-    const size = 26 + tower.level * 2
+    const size = 30 + tower.level * 2
 
     if (tower.owner === 'player' && state.elapsed < state.rallyUntil) {
       const pulse = 0.65 + 0.35 * Math.sin(state.elapsed * 9 + tower.id)
@@ -926,7 +976,7 @@ function drawTowers(ctx: CanvasRenderingContext2D, _map: MapDef, state: GameStat
       ctx.arc(tower.x, ly, 7, 0, Math.PI * 2)
       ctx.fill()
       ctx.stroke()
-      ctx.fillStyle = '#e8eaef'
+      ctx.fillStyle = '#e9edf5'
       ctx.fillText(String(tower.level), tower.x, ly + 0.5)
     }
 
@@ -1004,7 +1054,8 @@ function drawEnemies(ctx: CanvasRenderingContext2D, map: MapDef, state: GameStat
     const burning = e.burnUntil > state.elapsed && e.burnDps > 0
     const aim = enemyAimAngle(e)
     const sideColor = e.owner === 'player' ? '#5dade2' : '#e67e22'
-    const lift = flying ? e.radius * 0.85 : 0
+    const vr = enemyVisualRadius(e.type, e.radius)
+    const lift = flying ? vr * 0.85 : 0
     drawEnemyShape(ctx, e.type, e.x, e.y, e.radius, def.color, flash, e.armor, e.maxArmor, {
       slowed,
       poisoned,
@@ -1024,16 +1075,16 @@ function drawEnemies(ctx: CanvasRenderingContext2D, map: MapDef, state: GameStat
       ctx.fillStyle = 'rgba(133, 193, 233, 0.16)'
       ctx.lineWidth = 3
       ctx.beginPath()
-      ctx.arc(e.x, e.y - lift, e.radius + 7, 0, Math.PI * 2)
+      ctx.arc(e.x, e.y - lift, vr + 7, 0, Math.PI * 2)
       ctx.fill()
       ctx.stroke()
       ctx.restore()
     }
     if (e.carryingFlag) {
       const flagColor = e.owner === 'player' ? '#e67e22' : '#5dade2'
-      drawCarriedFlagBanner(ctx, e.x, e.y - lift - e.radius - 10, flagColor)
+      drawCarriedFlagBanner(ctx, e.x, e.y - lift - vr - 10, flagColor)
       const arrowX = Math.max(12, Math.min(mapW - 12, e.x))
-      const arrowY = Math.max(12, Math.min(mapH - 12, e.y - lift - e.radius - 30))
+      const arrowY = Math.max(12, Math.min(mapH - 12, e.y - lift - vr - 30))
       drawCarrierArrow(ctx, arrowX, arrowY, aim, flagColor)
     }
 
@@ -1043,10 +1094,10 @@ function drawEnemies(ctx: CanvasRenderingContext2D, map: MapDef, state: GameStat
     const showBars = !!def.isBoss || damaged || armorDamaged || poisoned || burning
     if (!showBars) continue
 
-    const barW = e.radius * 2.6
+    const barW = vr * 2.5
     const barH = def.isBoss ? 5 : 4
     const bx = e.x - barW / 2
-    const by = e.y - lift - e.radius - (def.isBoss ? 16 : 12) - (versus ? 6 : 0) - (flying ? 2 : 0)
+    const by = e.y - lift - vr - (def.isBoss ? 16 : 12) - (versus ? 6 : 0) - (flying ? 2 : 0)
     drawHealthBar(ctx, bx, by, barW, barH, hpFrac, hpBarColor(hpFrac), '#14170f')
 
     if (e.maxArmor > 0) {
@@ -1263,12 +1314,6 @@ function drawParticles(ctx: CanvasRenderingContext2D, state: GameState): void {
   }
   ctx.globalAlpha = 1
 }
-
-const DIFF_CHIP_H = 36
-const DIFF_CHIP_W = 120
-const DIFF_CHIP_GAP = 12
-const DIFF_CHIP_H_COMPACT = 52
-const DIFF_CHIP_W_COMPACT = 112
 
 const MODE_ACCENTS: Record<string, string> = {
   classic: '#6fa8d6',
@@ -1553,7 +1598,7 @@ function drawBriefingOverlay(ctx: CanvasRenderingContext2D, map: MapDef, state: 
   const by = Math.max(12, (totalH - boxH) / 2)
   const accent = state.mode === 'ctf' ? '#7cc26a' : '#c9a24a'
 
-  ctx.fillStyle = 'rgba(14, 18, 28, 0.98)'
+  ctx.fillStyle = 'rgba(11, 16, 25, 0.98)'
   ctx.strokeStyle = accent
   ctx.lineWidth = 2
   roundRect(ctx, bx, by, boxW, boxH, 14)
@@ -1579,7 +1624,7 @@ function drawBriefingOverlay(ctx: CanvasRenderingContext2D, map: MapDef, state: 
     ctx.beginPath()
     ctx.arc(bx + pad + 4, y + lineH / 2 - 1, 3, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = '#cbd4e1'
+    ctx.fillStyle = THEME.textSoft
     ctx.font = `${lineFont} "IBM Plex Sans", system-ui, sans-serif`
     for (const line of wrapped[i]!) {
       ctx.fillText(line, bx + pad + 16, y + lineH / 2 - 1)
@@ -1597,7 +1642,7 @@ function drawBriefingOverlay(ctx: CanvasRenderingContext2D, map: MapDef, state: 
   roundRect(ctx, btnX, btnY, btnW, btnH, 10)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = '#f2f5fa'
+  ctx.fillStyle = '#e9edf5'
   ctx.textAlign = 'center'
   ctx.font = `bold ${compact ? 17 : 14}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.fillText('Got it', w / 2, btnY + btnH / 2)
@@ -1608,34 +1653,48 @@ function drawBriefingOverlay(ctx: CanvasRenderingContext2D, map: MapDef, state: 
 }
 
 function drawMenuBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const g = ctx.createRadialGradient(width / 2, height * 0.3, 40, width / 2, height * 0.45, Math.max(width, height) * 0.8)
-  g.addColorStop(0, '#1d241a')
-  g.addColorStop(0.6, '#10150f')
-  g.addColorStop(1, '#080a07')
+  const g = ctx.createLinearGradient(0, 0, 0, height)
+  g.addColorStop(0, THEME.slate900)
+  g.addColorStop(0.55, THEME.slate950)
+  g.addColorStop(1, '#04070c')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, width, height)
-  ctx.strokeStyle = 'rgba(214, 226, 170, 0.045)'
+
+  // Warm brass lamp from upper-left, matching the board light direction.
+  const glow = ctx.createRadialGradient(width * 0.12, height * 0.08, 10, width * 0.12, height * 0.08, Math.max(width, height) * 0.62)
+  glow.addColorStop(0, 'rgba(201, 164, 92, 0.16)')
+  glow.addColorStop(0.45, 'rgba(201, 164, 92, 0.04)')
+  glow.addColorStop(1, 'rgba(201, 164, 92, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, width, height)
+
+  // Quiet slate drafting grid; matches the tabletop feel of the unit shadows.
+  ctx.save()
+  ctx.strokeStyle = 'rgba(92, 116, 148, 0.07)'
   ctx.lineWidth = 1
   ctx.beginPath()
-  for (let i = 0; i <= width; i += 42) {
+  for (let i = 0; i <= width; i += 48) {
     ctx.moveTo(i + 0.5, 0)
     ctx.lineTo(i + 0.5, height)
   }
-  for (let j = 0; j <= height; j += 42) {
+  for (let j = 0; j <= height; j += 48) {
     ctx.moveTo(0, j + 0.5)
     ctx.lineTo(width, j + 0.5)
   }
   ctx.stroke()
+  ctx.restore()
+
+  ctx.fillStyle = THEME.brassLine
+  ctx.fillRect(0, 0, width, 2)
   const v = ctx.createLinearGradient(0, 0, 0, height)
-  v.addColorStop(0, 'rgba(0,0,0,0.25)')
-  v.addColorStop(0.2, 'rgba(0,0,0,0)')
-  v.addColorStop(0.8, 'rgba(0,0,0,0)')
-  v.addColorStop(1, 'rgba(0,0,0,0.35)')
+  v.addColorStop(0, 'rgba(0, 0, 0, 0)')
+  v.addColorStop(0.75, 'rgba(0, 0, 0, 0)')
+  v.addColorStop(1, 'rgba(0, 0, 0, 0.42)')
   ctx.fillStyle = v
   ctx.fillRect(0, 0, width, height)
 }
 
-/** Raised panel: vertical gradient, top highlight, inner bevel and an accent edge. */
+/** Raised slate panel: dark gradient, brass edge, accent top strip for mode/status cues. */
 function drawPanel(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -1647,15 +1706,15 @@ function drawPanel(
   hot: boolean,
 ): void {
   const g = ctx.createLinearGradient(0, y, 0, y + h)
-  g.addColorStop(0, hot ? 'rgba(44, 54, 40, 0.98)' : 'rgba(30, 37, 28, 0.97)')
-  g.addColorStop(1, hot ? 'rgba(26, 32, 24, 0.98)' : 'rgba(17, 21, 16, 0.97)')
+  g.addColorStop(0, hot ? THEME.slate700 : THEME.slate800)
+  g.addColorStop(1, hot ? THEME.slate800 : THEME.slate900)
   ctx.fillStyle = g
-  ctx.strokeStyle = hot ? accent : 'rgba(150, 164, 120, 0.28)'
+  ctx.strokeStyle = hot ? accent : THEME.brassLine
   ctx.lineWidth = hot ? 2 : 1
   roundRect(ctx, x, y, w, h, r)
   ctx.fill()
   ctx.stroke()
-  ctx.strokeStyle = 'rgba(255, 255, 240, 0.07)'
+  ctx.strokeStyle = 'rgba(236, 208, 143, 0.1)'
   ctx.lineWidth = 1
   roundRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, Math.max(2, r - 1.5))
   ctx.stroke()
@@ -1664,107 +1723,286 @@ function drawPanel(
   roundRect(ctx, x, y, w, h, r)
   ctx.clip()
   ctx.fillStyle = accent
-  ctx.globalAlpha = hot ? 0.95 : 0.7
+  ctx.globalAlpha = hot ? 0.95 : 0.72
   ctx.fillRect(x, y, w, 3)
   ctx.restore()
 }
 
-export function drawMapSchematic(
-  ctx: CanvasRenderingContext2D,
-  map: MapDef,
-  x: number,
-  y: number,
-  boxW: number,
-  boxH: number,
-): void {
-  const cols = map.cols
-  const rows = map.rows
-  const scale = Math.min(boxW / cols, boxH / rows)
-  const offX = x + (boxW - cols * scale) / 2
-  const offY = y + (boxH - rows * scale) / 2
-  ctx.fillStyle = '#0a0e12'
-  roundRect(ctx, x, y, boxW, boxH, 6)
-  ctx.fill()
-  ctx.strokeStyle = '#2a3840'
-  ctx.stroke()
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const t = map.tiles[row * cols + col]
-      const px = offX + col * scale
-      const py = offY + row * scale
-      if (t === 'blocked') {
-        ctx.fillStyle = map.id === 'openYard' ? '#3a3428' : '#2a3040'
-      } else if (t === 'spawn') ctx.fillStyle = '#1e6b45'
-      else if (t === 'exit') ctx.fillStyle = '#8b2e2a'
-      else ctx.fillStyle = '#1a2622'
-      ctx.fillRect(px, py, scale - 0.5, scale - 0.5)
+interface HeroTextLayout {
+  pad: number
+  titlePx: number
+  titleY: number
+  pill: MenuRect
+  descY: number
+  descPx: number
+  hintY: number
+  bestY: number
+}
+
+function heroTextLayout(layout: MenuCardLayout): HeroTextLayout {
+  const r = layout.rectAt(0)
+  const compact = layout.compact
+  const pad = compact ? 16 : Math.max(24, Math.min(36, Math.round(r.w * 0.04)))
+  if (compact) {
+    const titlePx = Math.max(26, Math.min(34, Math.round(r.h * 0.2)))
+    return {
+      pad,
+      titlePx,
+      titleY: r.y + r.h - 70,
+      pill: { x: r.x + pad, y: r.y + r.h - 60, w: Math.min(r.w - pad * 2, 214), h: 22 },
+      descY: r.y + r.h - 24,
+      descPx: 11,
+      hintY: r.y + r.h - 8,
+      bestY: r.y + 25,
     }
   }
-  const route = computeRoute(map, new Set())
-  if (route && route.cells.length > 1) {
-    const buildCells = route.cells.filter((c) => tileAt(map, c.col, c.row) === 'build')
-    const strokeCells = buildCells.length >= 2 ? buildCells : route.cells
-    ctx.strokeStyle = 'rgba(52, 152, 219, 0.75)'
-    ctx.lineWidth = Math.max(1.2, scale * 0.35)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    ctx.beginPath()
-    const cellCenter = (col: number, row: number) => ({
-      x: offX + (col + 0.5) * scale,
-      y: offY + (row + 0.5) * scale,
-    })
-    const c0 = strokeCells[0]
-    const p0 = cellCenter(c0.col, c0.row)
-    ctx.moveTo(p0.x, p0.y)
-    for (let i = 1; i < strokeCells.length; i++) {
-      const c = strokeCells[i]
-      const p = cellCenter(c.col, c.row)
-      ctx.lineTo(p.x, p.y)
-    }
-    ctx.stroke()
-  }
-}
-
-interface MenuCardMetrics {
-  showSchematic: boolean
-  schemW: number
-  schemH: number
-  padX: number
-  textMaxW: number
-}
-
-function menuCardMetrics(cardW: number, cardH: number, compact: boolean, hasMap: boolean): MenuCardMetrics {
-  const showSchematic = hasMap && (!compact ? cardW > 140 : cardW >= 176)
-  const schemCap = compact ? 64 : 84
-  const schemW = showSchematic ? Math.min(schemCap, Math.round(cardW * (cardW < 170 ? 0.38 : 0.42))) : 0
-  const schemH = compact ? Math.min(34, cardH - 28) : Math.min(56, cardH - 28)
-  const padX = cardW < 170 ? 12 : 16
-  const textMaxW = showSchematic ? cardW - schemW - padX - 16 : cardW - padX * 2
-  return { showSchematic, schemW, schemH, padX, textMaxW }
-}
-
-/** Classic card's map cycler pill (sits on the map-name line). */
-function classicMapPillRect(width: number): { x: number; y: number; w: number; h: number } | null {
-  const idx = MODE_ORDER.indexOf('classic')
-  if (idx < 0) return null
-  const compact = isCompactLayout()
-  const cards = getMenuCardLayout(width, MODE_ORDER.length)
-  const { x, y } = cards.cardAt(idx)
-  const m = menuCardMetrics(cards.cardW, cards.cardH, compact, true)
+  const titlePx = Math.max(34, Math.min(54, Math.round(r.h * 0.085)))
   return {
-    x: x + m.padX - 4,
-    y: y + (compact ? 30 : 36),
-    w: m.textMaxW + 8,
-    h: compact ? 20 : 18,
+    pad,
+    titlePx,
+    titleY: r.y + r.h - 104,
+    pill: { x: r.x + pad, y: r.y + r.h - 84, w: Math.min(r.w - pad * 2, 320), h: 28 },
+    descY: r.y + r.h - 38,
+    descPx: r.w < 520 ? 12 : 14,
+    hintY: r.y + r.h - 16,
+    bestY: r.y + 32,
   }
+}
+
+function classicMapPillRect(width: number, height?: number): { x: number; y: number; w: number; h: number } | null {
+  if (MODE_ORDER.indexOf('classic') < 0) return null
+  const layout = getMenuCardLayout(width, MODE_ORDER.length, height)
+  const h = heroTextLayout(layout)
+  return h.pill
 }
 
 /** -1 / +1 when the Classic map pill is hit (left third steps back), otherwise null. */
-export function menuMapPickerHitTest(x: number, y: number, width: number): -1 | 1 | null {
-  const r = classicMapPillRect(width)
+export function menuMapPickerHitTest(x: number, y: number, width: number, height?: number): -1 | 1 | null {
+  const r = classicMapPillRect(width, height)
   if (!r) return null
   if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return null
   return x < r.x + r.w / 3 ? -1 : 1
+}
+
+function drawHeroCard(
+  ctx: CanvasRenderingContext2D,
+  rect: MenuRect,
+  layout: MenuCardLayout,
+  accent: string,
+  hot: boolean,
+  map: MapDef | undefined,
+  mapPick: { classicMapId: string; hoverMapPicker: boolean },
+  best: number,
+): void {
+  const { x, y, w, h } = rect
+  if (map) {
+    drawMapSceneArt(ctx, map, x, y, w, h, { hero: true, radius: 14 })
+  } else {
+    ctx.fillStyle = THEME.slate900
+    roundRect(ctx, x, y, w, h, 14)
+    ctx.fill()
+  }
+  ctx.save()
+  ctx.strokeStyle = hot ? accent : THEME.brassLine
+  ctx.lineWidth = hot ? 2.5 : 1.5
+  roundRect(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, 14)
+  ctx.stroke()
+  ctx.restore()
+
+  const t = heroTextLayout(layout)
+  const compact = layout.compact
+  const tagText = 'CLASSIC · BUILD THE MAZE'
+  ctx.font = `700 ${compact ? 10 : 11}px ${FONT_UI}`
+  const tagW = Math.min(w - t.pad * 2, ctx.measureText(tagText).width + 20)
+  ctx.fillStyle = 'rgba(6, 9, 15, 0.78)'
+  ctx.strokeStyle = accent + 'cc'
+  ctx.lineWidth = 1.2
+  roundRect(ctx, x + t.pad, y + (compact ? 14 : 22), tagW, compact ? 22 : 24, 12)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = accent
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(tagText, x + t.pad + 10, y + (compact ? 25 : 34))
+
+  if (best > 0) {
+    const bestLabel = `BEST ${best}`
+    ctx.font = `700 ${compact ? 11 : 12}px ${FONT_UI}`
+    const bw = ctx.measureText(bestLabel).width + 20
+    ctx.fillStyle = 'rgba(6, 9, 15, 0.78)'
+    ctx.strokeStyle = THEME.brassLine
+    roundRect(ctx, x + w - t.pad - bw, y + (compact ? 14 : 22), bw, compact ? 22 : 24, 12)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = THEME.gold
+    ctx.textAlign = 'center'
+    ctx.fillText(bestLabel, x + w - t.pad - bw / 2, y + (compact ? 25 : 34))
+  }
+
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.save()
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.7)'
+  ctx.shadowBlur = 12
+  ctx.shadowOffsetY = 2
+  ctx.fillStyle = THEME.text
+  ctx.font = `700 ${t.titlePx}px ${FONT_DISPLAY}`
+  ctx.fillText(MODES.classic.name.toUpperCase(), x + t.pad, t.titleY, w - t.pad * 2)
+  ctx.restore()
+
+  // Map picker pill: scene changes with each Classic map.
+  const pill = t.pill
+  const pillHot = mapPick.hoverMapPicker
+  ctx.fillStyle = pillHot ? 'rgba(201, 164, 92, 0.28)' : 'rgba(8, 12, 19, 0.82)'
+  ctx.strokeStyle = pillHot ? THEME.brassHi : THEME.brassLine
+  ctx.lineWidth = pillHot ? 1.8 : 1.1
+  roundRect(ctx, pill.x, pill.y, pill.w, pill.h, pill.h / 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = pillHot ? THEME.brassHi : THEME.brass
+  ctx.font = `700 ${compact ? 11 : 12}px ${FONT_UI}`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(`‹  ${map?.name ?? ''}  ›`, pill.x + pill.w / 2, pill.y + pill.h / 2 + 0.5, pill.w - 12)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+
+  const showDesc = !compact || h >= 150
+  if (showDesc) {
+    ctx.fillStyle = 'rgba(6, 9, 15, 0.55)'
+    const line = `${MODES.classic.description} · ${map ? mapLook(map.id).tagline : ''}`
+    ctx.font = `${t.descPx}px ${FONT_UI}`
+    ctx.fillStyle = THEME.textSoft
+    ctx.fillText(ellipsize(ctx, line, w - t.pad * 2), x + t.pad, t.descY)
+  }
+  if (!compact) {
+    ctx.fillStyle = THEME.brassHi
+    ctx.font = `700 12px ${FONT_UI}`
+    ctx.textAlign = 'left'
+    ctx.fillText('PLAY CLASSIC  ▸', x + t.pad, t.hintY)
+    ctx.fillStyle = THEME.textMuted
+    ctx.font = `11px ${FONT_UI}`
+    ctx.textAlign = 'right'
+    ctx.fillText('[ ] switch map', x + w - t.pad, t.hintY)
+  } else if (h >= 150) {
+    ctx.fillStyle = THEME.brassHi
+    ctx.font = `700 10px ${FONT_UI}`
+    ctx.fillText(`Tap to play · ${map?.name ?? ''}`, x + t.pad, t.hintY, w - t.pad * 2)
+  }
+}
+
+function drawSideCard(
+  ctx: CanvasRenderingContext2D,
+  rect: MenuRect,
+  layout: MenuCardLayout,
+  modeId: ModeId,
+  accent: string,
+  hot: boolean,
+  map: MapDef | undefined,
+  best: number,
+): void {
+  const mode = MODES[modeId]
+  const { x, y, w, h } = rect
+  const compact = layout.compact
+  drawPanel(ctx, x, y, w, h, 12, accent, hot)
+  if (hot) {
+    ctx.fillStyle = accent + '12'
+    roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 11)
+    ctx.fill()
+  }
+
+  // Short wide frames (portal iframes, landscape desktop) get trimmed art and tighter type.
+  const dense = !compact && h < 200
+  const detail = compact || dense
+  const artH = compact
+    ? h >= 112
+      ? Math.min(66, Math.round(h * 0.37))
+      : 0
+    : dense
+      ? Math.round(Math.min(62, Math.max(36, h * 0.36)))
+      : Math.round(Math.min(132, Math.max(54, h * 0.38)))
+  if (map && artH > 16) {
+    drawMapSceneArt(ctx, map, x + 1, y + 1, w - 2, artH, { radius: 11 })
+    ctx.fillStyle = 'rgba(6, 9, 15, 0.5)'
+    ctx.fillRect(x + 1, y + artH, w - 2, 1.5)
+  }
+
+  const compactMetrics = detail
+    ? {
+        pad: 11,
+        titlePx: compact ? (w < 164 ? 15 : 17) : w < 160 ? 16 : 18,
+        titleY: artH > 0 ? y + artH + 18 : y + 21,
+        mapY: artH > 0 ? y + artH + 31 : y + 34,
+        descY: artH > 0 ? y + artH + 45 : y + 47,
+        lineH: 12.5,
+        descPx: 10.5,
+        hintY: y + h - (compact ? 8 : 9),
+        hintPx: compact ? 9.5 : 10,
+      }
+    : {
+        pad: 16,
+        titlePx: w < 190 ? 18 : 22,
+        titleY: y + artH + 27,
+        mapY: y + artH + 42,
+        descY: y + artH + 57,
+        lineH: 15,
+        descPx: w < 190 ? 11 : 12,
+        hintY: y + h - 13,
+        hintPx: 11,
+      }
+  const pad = compactMetrics.pad
+  const textMaxW = w - pad * 2
+
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = accent
+  ctx.font = `700 ${compactMetrics.titlePx}px ${FONT_DISPLAY}`
+  ctx.fillText(mode.name.toUpperCase(), x + pad, compactMetrics.titleY, textMaxW)
+
+  ctx.fillStyle = THEME.textMuted
+  ctx.font = `600 ${compact ? 9.5 : dense ? 10 : 10.5}px ${FONT_UI}`
+  const mapName = map?.name ?? ''
+  const tag = compact ? mapName : `${mapName.toUpperCase()} · ${mode.endless ? 'ENDLESS' : `${mode.waves.length} WAVES`}`
+  ctx.fillText(ellipsize(ctx, tag, textMaxW), x + pad, compactMetrics.mapY)
+
+  const hint = compact ? `Tap · ${MODE_ORDER.indexOf(modeId) + 1}` : `Click or press ${MODE_ORDER.indexOf(modeId) + 1}`
+  ctx.font = `${compactMetrics.hintPx}px ${FONT_UI}`
+  const hintW = ctx.measureText(hint).width
+  const bestLabel = best > 0 ? `Best ${best}` : ''
+  let bestW = 0
+  if (best > 0) {
+    ctx.font = `700 ${compactMetrics.hintPx}px ${FONT_UI}`
+    bestW = ctx.measureText(bestLabel).width
+  }
+  const bottomY = compactMetrics.hintY
+  const showTagline = !compact && !dense && h >= 236 && !!map
+  const descLimitY = bottomY - (compact ? 12 : showTagline ? 29 : dense ? 14 : 17) + (best > 0 && hintW + bestW + 16 > textMaxW ? -13 : 0)
+  const lines = Math.floor((descLimitY - compactMetrics.descY) / compactMetrics.lineH) + 1
+  if (lines >= 1) {
+    ctx.fillStyle = THEME.textSoft
+    ctx.font = `${compactMetrics.descPx}px ${FONT_UI}`
+    const maxChars = compact ? (h < 120 ? 40 : 72) : w < 190 ? 74 : 104
+    const desc = mode.description.length > maxChars ? `${mode.description.slice(0, maxChars - 1)}…` : mode.description
+    wrapText(ctx, desc, x + pad, compactMetrics.descY, textMaxW, compactMetrics.lineH, Math.min(lines, compact ? 3 : 4))
+  }
+  if (showTagline && map) {
+    ctx.fillStyle = THEME.textMuted
+    ctx.font = `${compactMetrics.hintPx}px ${FONT_UI}`
+    ctx.fillText(ellipsize(ctx, mapLook(map.id).tagline, textMaxW), x + pad, bottomY - 23)
+  }
+
+  ctx.fillStyle = THEME.textDim
+  ctx.font = `${compactMetrics.hintPx}px ${FONT_UI}`
+  ctx.textAlign = 'left'
+  ctx.fillText(hint, x + pad, bottomY)
+  if (best > 0) {
+    ctx.fillStyle = THEME.gold
+    ctx.font = `700 ${compactMetrics.hintPx}px ${FONT_UI}`
+    ctx.textAlign = 'right'
+    const sameLine = hintW + bestW + 14 <= textMaxW
+    ctx.fillText(bestLabel, x + w - pad, bottomY - (sameLine ? 0 : 13))
+    ctx.textAlign = 'left'
+  }
 }
 
 export function drawMenu(
@@ -1781,143 +2019,113 @@ export function drawMenu(
     hoverMapPicker: !!meta?.hoverMapPicker,
   }
   drawMenuBackdrop(ctx, width, height)
-  const compact = isCompactLayout()
-  ctx.textAlign = 'center'
-  ctx.fillStyle = '#c9b66a'
-  ctx.font = compact ? '600 13px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif' : '600 12px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText('M A Z E   T O W E R   D E F E N S E', width / 2, compact ? 32 : 42)
-  ctx.fillStyle = '#eef0e0'
-  ctx.font = compact ? '700 44px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif' : '700 54px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText('Lane Defense', width / 2, compact ? 72 : 88)
+  const layout = getMenuCardLayout(width, MODE_ORDER.length, height)
+  const compact = layout.compact
+  const short = layout.short
+  const heroRect = layout.rectAt(0)
 
-  ctx.font = compact ? '14px "IBM Plex Sans", system-ui, sans-serif' : '15px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillStyle = '#8b93a8'
-  ctx.fillText(
-    compact ? 'Pick difficulty, then a mode' : 'Choose difficulty, then a mode — build the maze, bend the route',
-    width / 2,
-    compact ? 94 : 112,
-  )
-
-  const n = MODE_ORDER.length
-  const cards = getMenuCardLayout(width, n)
+  if (compact) {
+    ctx.textAlign = 'center'
+    ctx.fillStyle = THEME.brass
+    ctx.font = `700 11px ${FONT_UI}`
+    ctx.fillText('M A Z E   T O W E R   D E F E N S E', width / 2, 27)
+    ctx.fillStyle = THEME.text
+    ctx.font = `700 44px ${FONT_DISPLAY}`
+    ctx.fillText('Lane Defense', width / 2, 64)
+    ctx.fillStyle = THEME.textMuted
+    ctx.font = `12px ${FONT_UI}`
+    ctx.fillText('Pick difficulty, then a mode', width / 2, 84)
+  } else if (short) {
+    // One compact header row so cards keep their height on 800x450 and 1024x576 frames.
+    ctx.textAlign = 'left'
+    ctx.fillStyle = THEME.brass
+    ctx.font = `700 10px ${FONT_UI}`
+    ctx.fillText('M A Z E   T O W E R   D E F E N S E', heroRect.x, 19)
+    ctx.fillStyle = THEME.text
+    ctx.font = `700 40px ${FONT_DISPLAY}`
+    ctx.fillText('Lane Defense', heroRect.x - 1, 55)
+    ctx.fillStyle = THEME.textSoft
+    ctx.font = `12px ${FONT_UI}`
+    ctx.fillText('Build the maze, bend the route, hold the line.', heroRect.x, 70)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = THEME.textMuted
+    ctx.font = `600 10px ${FONT_UI}`
+    ctx.fillText('7 MAPS · 5 MODES · SOLO & VERSUS', width - heroRect.x, 19)
+    ctx.fillStyle = THEME.brassLine
+    ctx.fillRect(heroRect.x, 79, width - heroRect.x * 2, 1)
+  } else {
+    ctx.textAlign = 'left'
+    ctx.fillStyle = THEME.brass
+    ctx.font = `700 12px ${FONT_UI}`
+    ctx.fillText('M A Z E   T O W E R   D E F E N S E', heroRect.x, 38)
+    ctx.fillStyle = THEME.text
+    ctx.font = `700 58px ${FONT_DISPLAY}`
+    ctx.fillText('Lane Defense', heroRect.x - 1, 92)
+    ctx.fillStyle = THEME.textSoft
+    ctx.font = `14px ${FONT_UI}`
+    ctx.fillText('Build the maze, bend the route, hold the line.', heroRect.x, 116)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = THEME.textMuted
+    ctx.font = `600 11px ${FONT_UI}`
+    ctx.fillText('7 MAPS · 5 MODES · SOLO & VERSUS', width - heroRect.x, 40)
+    ctx.fillStyle = THEME.brassLine
+    ctx.fillRect(heroRect.x, 126, width - heroRect.x * 2, 1)
+  }
 
   MODE_ORDER.forEach((modeId, i) => {
-    const mode = MODES[modeId]
-    const accent = MODE_ACCENTS[modeId] ?? '#5b8def'
+    const accent = MODE_ACCENTS[modeId] ?? THEME.info
     const isClassic = modeId === 'classic'
     const map = MAPS[isClassic ? mapPick.classicMapId : MAP_FOR_MODE[modeId]] ?? MAPS[MAP_FOR_MODE[modeId]]
     const hot = hover === i
-    const { x, y } = cards.cardAt(i)
-    const { cardW, cardH } = cards
-    drawPanel(ctx, x, y, cardW, cardH, 12, accent, hot)
-    if (hot) {
-      ctx.fillStyle = accent + '14'
-      roundRect(ctx, x + 1, y + 1, cardW - 2, cardH - 2, 11)
-      ctx.fill()
-    }
-    const { showSchematic, schemW, schemH, padX, textMaxW } = menuCardMetrics(cardW, cardH, compact, !!map)
-    if (map && showSchematic) {
-      drawMapSchematic(ctx, map, x + cardW - schemW - 10, y + 14, schemW, schemH)
-    }
-    ctx.fillStyle = accent
-    const titlePx = compact ? (cardH < 110 ? 15 : 17) : cardW < 170 ? 15 : 20
-    ctx.font = `700 ${titlePx + 3}px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif`
-    ctx.textAlign = 'left'
-    ctx.fillText(mode.name, x + padX, y + (compact ? 26 : 32), textMaxW)
-    const pill = isClassic ? classicMapPillRect(width) : null
-    if (pill) {
-      ctx.fillStyle = mapPick.hoverMapPicker ? accent + '40' : 'rgba(91, 141, 239, 0.14)'
-      ctx.strokeStyle = mapPick.hoverMapPicker ? accent : accent + '66'
-      ctx.lineWidth = 1
-      roundRect(ctx, pill.x, pill.y, pill.w, pill.h, pill.h / 2)
-      ctx.fill()
-      ctx.stroke()
-      ctx.fillStyle = '#c8d4f0'
-      ctx.font = 'bold 10px "IBM Plex Sans", system-ui, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(`‹ ${map?.name ?? ''} ›`, pill.x + pill.w / 2, pill.y + pill.h / 2 + 0.5, pill.w - 8)
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'alphabetic'
-    } else {
-      ctx.fillStyle = '#6a738a'
-      ctx.font = '10px "IBM Plex Sans", system-ui, sans-serif'
-      ctx.fillText(map?.name ?? '', x + padX, y + (compact ? 42 : 48), textMaxW)
-    }
-    ctx.fillStyle = '#9aa3b5'
-    ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
-    const descMax = textMaxW
-    const descLimit = compact ? (cardH < 110 ? 42 : 64) : cardW < 170 ? 56 : 90
-    const desc =
-      mode.description.length > descLimit
-        ? `${mode.description.slice(0, descLimit - 2)}…`
-        : mode.description
-    const descY = compact ? (isClassic ? (cardH >= 128 ? 74 : 64) : 56) : 72
-    const lineH = compact ? 13 : 14
-    const maxLines = Math.max(1, Math.floor((cardH - 28 - descY) / lineH) + 1)
-    wrapText(ctx, desc, x + padX, y + descY, descMax, lineH, maxLines)
-    ctx.fillStyle = '#5a6278'
-    ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
-    const hint = compact ? `Tap · ${i + 1}` : `Click or press ${i + 1}`
-    ctx.fillText(hint, x + padX, y + cardH - 12)
+    const rect = layout.rectAt(i)
     const best = meta?.bests[modeId] ?? 0
-    if (best > 0) {
-      const label = `Best ${best}`
-      ctx.font = 'bold 11px "IBM Plex Sans", system-ui, sans-serif'
-      const sameLine = ctx.measureText(hint).width + ctx.measureText(label).width + 12 <= cardW - padX * 2
-      ctx.fillStyle = '#c9a227'
-      ctx.textAlign = 'right'
-      ctx.fillText(label, x + cardW - padX, y + cardH - (sameLine ? 12 : 27))
-      ctx.textAlign = 'left'
+    if (isClassic) {
+      drawHeroCard(ctx, rect, layout, accent, hot, map, mapPick, best)
+    } else {
+      drawSideCard(ctx, rect, layout, modeId, accent, hot, map, best)
     }
   })
 
-  const chipW = compact
-    ? Math.min(
-        DIFF_CHIP_W_COMPACT,
-        Math.floor((width - 28 - (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP) / DIFFICULTY_ORDER.length),
-      )
-    : DIFF_CHIP_W
-  const chipH = compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H
-  const dTotal = DIFFICULTY_ORDER.length * chipW + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
-  let dx = (width - dTotal) / 2
-  const diffY = menuDifficultyY(cards)
+  // Difficulty chips share the bottom row with achievements on desktop.
+  const chipW = layout.chipW
+  const chipH = layout.chipH
+  let dx = layout.diffX
+  const diffY = layout.diffY
   DIFFICULTY_ORDER.forEach((id, i) => {
     const def = DIFFICULTIES[id]
     const selected = difficulty === id
     const hot = hoverDiff === i
-    ctx.fillStyle = selected ? 'rgba(52, 62, 40, 0.98)' : hot ? 'rgba(34, 41, 30, 0.95)' : 'rgba(17, 21, 16, 0.92)'
-    ctx.strokeStyle = selected ? '#c9b66a' : 'rgba(150, 164, 120, 0.28)'
+    ctx.fillStyle = selected ? 'rgba(201, 164, 92, 0.2)' : hot ? THEME.slate700 : THEME.slate850
+    ctx.strokeStyle = selected ? THEME.brass : hot ? THEME.brassLine : THEME.border
     ctx.lineWidth = selected ? 2 : 1
     roundRect(ctx, dx, diffY, chipW, chipH, 8)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle = selected ? '#e8eaef' : '#9aa3b5'
-    ctx.font = 'bold 13px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
+    ctx.fillStyle = selected ? THEME.brassHi : THEME.textSoft
+    ctx.font = `700 ${compact ? 15 : 13}px ${FONT_UI}`
     ctx.fillText(def.name, dx + chipW / 2, diffY + (compact ? 16 : 13))
-    ctx.fillStyle = selected ? '#c5cdb4' : '#9aa38c'
-    ctx.font = compact ? '11px "IBM Plex Sans", system-ui, sans-serif' : '11px "IBM Plex Sans", system-ui, sans-serif'
+    ctx.fillStyle = selected ? THEME.brass : THEME.textMuted
+    ctx.font = `${compact ? 11 : 10.5}px ${FONT_UI}`
     const blurb = def.blurb.split('·')[0]!.trim()
     const short = compact && blurb.length > 18 ? `${blurb.slice(0, 16)}…` : blurb
-    ctx.fillText(short, dx + chipW / 2, diffY + (compact ? 34 : 26))
-    dx += chipW + DIFF_CHIP_GAP
+    ctx.fillText(ellipsize(ctx, short, chipW - 12), dx + chipW / 2, diffY + (compact ? 35 : 26))
+    dx += chipW + layout.chipGap
   })
-
   ctx.textBaseline = 'alphabetic'
+
   const unlocked = meta?.unlocked ?? new Set<AchievementId>()
   drawAchievementStrip(ctx, width, height, unlocked, !!meta?.hoverStrip)
 
-  // Compact menus give the footer's space to the achievement strip.
-  if (!compact) {
-    ctx.fillStyle = '#5a6278'
-    ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
+  if (!compact && !short) {
+    ctx.fillStyle = THEME.textDim
+    ctx.font = `11px ${FONT_UI}`
     ctx.textAlign = 'center'
     ctx.fillText(
-      `E/N/H difficulty · 1–${n} modes · [ ] Classic map · A achievements · U upgrade · M mute · Esc pause`,
+      `E/N/H difficulty · 1–${MODE_ORDER.length} modes · [ ] Classic map · A achievements · U upgrade · M mute · Esc pause`,
       width / 2,
-      height - 28,
+      height - 11,
     )
   }
 
@@ -1931,12 +2139,8 @@ interface Rect {
   h: number
 }
 
-function menuAchievementStripRect(width: number): Rect {
-  const compact = isCompactLayout()
-  const cards = getMenuCardLayout(width, MODE_ORDER.length)
-  const diffBottom = menuDifficultyY(cards) + (compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H)
-  const w = Math.min(compact ? width - 28 : 440, width - 28)
-  return { x: (width - w) / 2, y: diffBottom + (compact ? 10 : 18), w, h: compact ? 46 : 44 }
+function menuAchievementStripRect(width: number, height?: number): Rect {
+  return getMenuCardLayout(width, MODE_ORDER.length, height).strip
 }
 
 function stripVisible(r: Rect, height: number): boolean {
@@ -1944,7 +2148,7 @@ function stripVisible(r: Rect, height: number): boolean {
 }
 
 export function menuAchievementStripHit(x: number, y: number, width: number, height: number): boolean {
-  const r = menuAchievementStripRect(width)
+  const r = menuAchievementStripRect(width, height)
   return stripVisible(r, height) && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 }
 
@@ -1955,11 +2159,11 @@ function drawAchievementStrip(
   unlocked: ReadonlySet<AchievementId>,
   hot: boolean,
 ): void {
-  const r = menuAchievementStripRect(width)
+  const r = menuAchievementStripRect(width, height)
   if (!stripVisible(r, height)) return
   const compact = isCompactLayout()
-  ctx.fillStyle = hot ? 'rgba(44, 50, 34, 0.98)' : 'rgba(17, 21, 16, 0.92)'
-  ctx.strokeStyle = hot ? '#f1c40f' : 'rgba(150, 164, 120, 0.28)'
+  ctx.fillStyle = hot ? THEME.slate700 : THEME.slate850
+  ctx.strokeStyle = hot ? THEME.brassHi : THEME.brassLine
   ctx.lineWidth = hot ? 2 : 1
   roundRect(ctx, r.x, r.y, r.w, r.h, 10)
   ctx.fill()
@@ -1968,12 +2172,12 @@ function drawAchievementStrip(
   const count = ACHIEVEMENTS.filter((a) => unlocked.has(a.id)).length
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
-  ctx.fillStyle = '#f1c40f'
-  ctx.font = 'bold 12px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillStyle = THEME.gold
+  ctx.font = `700 12px ${FONT_UI}`
   ctx.fillText(`★ Achievements ${count}/${ACHIEVEMENTS.length}`, r.x + 12, r.y + 15)
   ctx.textAlign = 'right'
-  ctx.fillStyle = hot ? '#e8eaef' : '#8b93a8'
-  ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillStyle = hot ? THEME.text : THEME.textMuted
+  ctx.font = `600 11px ${FONT_UI}`
   ctx.fillText(compact ? 'View ›' : 'View all (A) ›', r.x + r.w - 12, r.y + 15)
 
   const pipGap = Math.min(14, (r.w - 24) / ACHIEVEMENTS.length)
@@ -1985,10 +2189,10 @@ function drawAchievementStrip(
     const on = unlocked.has(a.id)
     ctx.beginPath()
     ctx.arc(px, py, pipR, 0, Math.PI * 2)
-    ctx.fillStyle = on ? '#f1c40f' : '#232a3a'
+    ctx.fillStyle = on ? THEME.brass : THEME.slate600
     ctx.fill()
     if (!on) {
-      ctx.strokeStyle = '#3a4256'
+      ctx.strokeStyle = THEME.borderHi
       ctx.lineWidth = 1
       ctx.stroke()
     }
@@ -2012,7 +2216,7 @@ function drawAchievementGallery(
   unlocked: ReadonlySet<AchievementId>,
 ): void {
   const compact = isCompactLayout()
-  ctx.fillStyle = 'rgba(6, 8, 12, 0.82)'
+  ctx.fillStyle = 'rgba(4, 7, 12, 0.84)'
   ctx.fillRect(0, 0, width, height)
 
   const cols = compact ? 1 : 2
@@ -2020,29 +2224,35 @@ function drawAchievementGallery(
   const headerH = 60
   const footerH = 30
   const maxRowH = compact ? 44 : 52
-  const pw = compact ? width - 20 : Math.min(720, width - 48)
+  const pw = compact ? width - 20 : Math.min(760, width - 48)
   const availH = (compact ? height - 24 : height - 48) - headerH - footerH
   const rowH = Math.max(26, Math.min(maxRowH, Math.floor(availH / rows)))
   const ph = headerH + rows * rowH + footerH
   const px = (width - pw) / 2
   const py = Math.max(12, (height - ph) / 2)
 
-  ctx.fillStyle = 'rgba(20, 25, 17, 0.98)'
-  ctx.strokeStyle = '#f1c40f88'
-  ctx.lineWidth = 2
+  const panel = ctx.createLinearGradient(0, py, 0, py + ph)
+  panel.addColorStop(0, THEME.slate800)
+  panel.addColorStop(1, THEME.slate900)
+  ctx.fillStyle = panel
+  ctx.strokeStyle = THEME.brassLine
+  ctx.lineWidth = 1.5
   roundRect(ctx, px, py, pw, ph, 14)
   ctx.fill()
   ctx.stroke()
+  ctx.fillStyle = THEME.brass
+  roundRect(ctx, px + 16, py + 1, pw - 32, 3, 1.5)
+  ctx.fill()
 
   const count = ACHIEVEMENTS.filter((a) => unlocked.has(a.id)).length
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = '#e8eaef'
-  ctx.font = 'bold 20px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText('Achievements', px + 18, py + 34)
+  ctx.fillStyle = THEME.brassHi
+  ctx.font = `700 24px ${FONT_DISPLAY}`
+  ctx.fillText('ACHIEVEMENTS', px + 18, py + 36)
   ctx.textAlign = 'right'
-  ctx.fillStyle = '#f1c40f'
-  ctx.font = 'bold 14px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillStyle = THEME.gold
+  ctx.font = `700 14px ${FONT_UI}`
   ctx.fillText(`${count}/${ACHIEVEMENTS.length} unlocked`, px + pw - 18, py + 34)
 
   const gridX = px + 14
@@ -2060,34 +2270,34 @@ function drawAchievementGallery(
 
     ctx.beginPath()
     ctx.arc(cx + badgeR + 4, mid, badgeR, 0, Math.PI * 2)
-    ctx.fillStyle = on ? '#f1c40f' : '#232a3a'
+    ctx.fillStyle = on ? THEME.brass : THEME.slate700
     ctx.fill()
-    ctx.strokeStyle = on ? '#f8e08e' : '#3a4256'
+    ctx.strokeStyle = on ? THEME.brassHi : THEME.borderHi
     ctx.lineWidth = 1
     ctx.stroke()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = on ? '#1a1406' : '#5a6278'
-    ctx.font = `bold ${Math.round(badgeR * 1.1)}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillStyle = on ? THEME.slate950 : THEME.textMuted
+    ctx.font = `bold ${Math.round(badgeR * 1.1)}px ${FONT_UI}`
     ctx.fillText(on ? '★' : '?', cx + badgeR + 4, mid + 1)
 
     const tx = cx + badgeR * 2 + 14
     const textW = colW - (tx - cx) - 10
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
-    ctx.fillStyle = on ? '#e8eaef' : '#7a8296'
-    ctx.font = `bold ${tight ? 12 : 13}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillStyle = on ? THEME.text : THEME.textMuted
+    ctx.font = `bold ${tight ? 12 : 13}px ${FONT_UI}`
     ctx.fillText(ellipsize(ctx, a.name, textW), tx, mid - (tight ? 1 : 2))
     const progress = on ? null : achievementProgress(a.id)
     const desc = progress ? `${a.description} (${progress})` : a.description
-    ctx.fillStyle = on ? '#9aa3b5' : '#565e72'
-    ctx.font = `${tight ? 10 : 11}px "IBM Plex Sans", system-ui, sans-serif`
+    ctx.fillStyle = on ? THEME.textSoft : THEME.textDim
+    ctx.font = `${tight ? 10 : 11}px ${FONT_UI}`
     ctx.fillText(ellipsize(ctx, desc, textW), tx, mid + (tight ? 11 : 14))
   })
 
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#5a6278'
-  ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillStyle = THEME.textDim
+  ctx.font = `11px ${FONT_UI}`
   ctx.fillText(compact ? 'Tap anywhere to close' : 'Click, Esc or A to close', width / 2, py + ph - 12)
 }
 
@@ -2128,32 +2338,23 @@ function wrapText(
   if (line && lines < maxLines) flush(line, false)
 }
 
-export function menuHitTest(x: number, y: number, width: number): number | null {
+export function menuHitTest(x: number, y: number, width: number, height?: number): number | null {
   const n = MODE_ORDER.length
-  const cards = getMenuCardLayout(width, n)
+  const cards = getMenuCardLayout(width, n, height)
   for (let i = 0; i < n; i++) {
-    const { x: cx, y: cy } = cards.cardAt(i)
-    if (x >= cx && x <= cx + cards.cardW && y >= cy && y <= cy + cards.cardH) return i
+    const r = cards.rectAt(i)
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i
   }
   return null
 }
 
-export function menuDifficultyHitTest(x: number, y: number, width: number): number | null {
-  const compact = isCompactLayout()
-  const chipW = compact
-    ? Math.min(
-        DIFF_CHIP_W_COMPACT,
-        Math.floor((width - 28 - (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP) / DIFFICULTY_ORDER.length),
-      )
-    : DIFF_CHIP_W
-  const chipH = compact ? DIFF_CHIP_H_COMPACT : DIFF_CHIP_H
-  const cards = getMenuCardLayout(width, MODE_ORDER.length)
-  const diffY = menuDifficultyY(cards)
-  const dTotal = DIFFICULTY_ORDER.length * chipW + (DIFFICULTY_ORDER.length - 1) * DIFF_CHIP_GAP
-  let dx = (width - dTotal) / 2
+export function menuDifficultyHitTest(x: number, y: number, width: number, height?: number): number | null {
+  const cards = getMenuCardLayout(width, MODE_ORDER.length, height)
+  const { chipW, chipH, chipGap } = cards
+  let dx = cards.diffX
   for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
-    if (x >= dx && x <= dx + chipW && y >= diffY && y <= diffY + chipH) return i
-    dx += chipW + DIFF_CHIP_GAP
+    if (x >= dx && x <= dx + chipW && y >= cards.diffY && y <= cards.diffY + chipH) return i
+    dx += chipW + chipGap
   }
   return null
 }
@@ -2178,8 +2379,11 @@ export function drawResults(
   drawMenuBackdrop(ctx, width, height)
   const accent = opts.won ? '#2ecc71' : '#e74c3c'
   const boxW = Math.min(400, width - 24)
-  const boxH = 320
+  const boxH = RESULTS_BOX_H
   const boxX = (width - boxW) / 2
+  const boxY = resultsBoxY(height)
+  ctx.save()
+  ctx.translate(0, boxY - 48)
   drawPanel(ctx, boxX, 48, boxW, boxH, 16, accent, true)
   const glow = ctx.createRadialGradient(width / 2, 48, 10, width / 2, 48, boxW * 0.7)
   glow.addColorStop(0, accent + '30')
@@ -2187,7 +2391,7 @@ export function drawResults(
   ctx.fillStyle = glow
   roundRect(ctx, boxX + 1, 49, boxW - 2, boxH - 2, 15)
   ctx.fill()
-  ctx.strokeStyle = 'rgba(214, 226, 170, 0.14)'
+  ctx.strokeStyle = THEME.brassLine
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(boxX + 28, 136)
@@ -2201,18 +2405,18 @@ export function drawResults(
   ctx.textAlign = 'center'
   ctx.fillText(opts.won ? 'VICTORY' : 'DEFEAT', width / 2, 104)
 
-  ctx.fillStyle = '#8b93a8'
+  ctx.fillStyle = '#7a879c'
   ctx.font = '13px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(opts.modeName.toUpperCase(), width / 2, 126)
 
-  ctx.fillStyle = '#e8eaef'
+  ctx.fillStyle = '#e9edf5'
   ctx.font = '700 42px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(String(opts.score), width / 2, 194)
-  ctx.fillStyle = '#9aa3b5'
+  ctx.fillStyle = '#a8b3c6'
   ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText('SCORE', width / 2, 156)
 
-  ctx.fillStyle = '#c5cad6'
+  ctx.fillStyle = '#a8b3c6'
   ctx.font = '18px "IBM Plex Sans", system-ui, sans-serif'
   const tally = opts.captures ? ` ${opts.captures.player}–${opts.captures.ai}` : ''
   const waveLine =
@@ -2228,14 +2432,14 @@ export function drawResults(
     ctx.font = 'bold 16px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(`★ New record: ${opts.highScore}`, width / 2, 250)
   } else {
-    ctx.fillStyle = '#6a738a'
+    ctx.fillStyle = '#7a879c'
     ctx.font = '15px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(`Personal best: ${opts.highScore}`, width / 2, 250)
   }
 
   const unlocked = opts.unlockedCount ?? 0
   const total = opts.totalAchievements ?? 0
-  ctx.fillStyle = '#8b93a8'
+  ctx.fillStyle = '#7a879c'
   ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(`Achievements ${unlocked}/${total}`, width / 2, 278)
   if (opts.newAchievements && opts.newAchievements.length) {
@@ -2243,12 +2447,13 @@ export function drawResults(
     ctx.font = 'bold 13px "IBM Plex Sans", system-ui, sans-serif'
     wrapText(ctx, `Unlocked: ${opts.newAchievements.join(' · ')}`, width / 2, 300, boxW - 24, 18)
   }
+  ctx.restore()
 
   const compact = isCompactLayout()
   const b = resultsButtonLayout(width, height)
   const buttons: [number, string, string, string][] = [
-    [b.replayX, compact ? 'Replay' : 'Replay (R)', '#1f3a2c', '#2ecc71'],
-    [b.menuX, compact ? 'Menu' : 'Menu (Esc)', '#262b1e', '#c9b66a'],
+    [b.replayX, compact ? 'Replay' : 'Replay (R)', THEME.slate700, THEME.brass],
+    [b.menuX, compact ? 'Menu' : 'Menu (Esc)', THEME.slate800, THEME.brassLine],
   ]
   for (const [bx, label, fill, stroke] of buttons) {
     ctx.fillStyle = fill
@@ -2257,7 +2462,7 @@ export function drawResults(
     roundRect(ctx, bx, b.y, b.btnW, b.btnH, 10)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle = '#e8eaef'
+    ctx.fillStyle = '#e9edf5'
     ctx.font = compact ? '600 17px "IBM Plex Sans", system-ui, sans-serif' : '600 15px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -2265,12 +2470,20 @@ export function drawResults(
   }
 }
 
+const RESULTS_BOX_H = 320
+
+function resultsBoxY(height: number): number {
+  return Math.max(16, Math.round((height - RESULTS_BOX_H) / 2 - 36))
+}
+
 function resultsButtonLayout(width: number, height: number) {
   const compact = isCompactLayout()
   const gap = 12
   const btnW = Math.min(compact ? 180 : 170, Math.floor((width - 48 - gap) / 2))
   const btnH = compact ? 56 : 48
-  const y = height - (compact ? 88 : 72)
+  // Group the buttons under the centered result panel, clamped inside short frames.
+  const groupedY = resultsBoxY(height) + RESULTS_BOX_H + (compact ? 24 : 28)
+  const y = Math.max(16, Math.min(height - btnH - (compact ? 20 : 24), groupedY))
   const replayX = width / 2 - gap / 2 - btnW
   const menuX = width / 2 + gap / 2
   return { btnW, btnH, y, replayX, menuX }

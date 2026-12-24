@@ -16,6 +16,7 @@ import { TARGET_PRIORITY_LABELS } from '../systems/targeting'
 import { drawTowerIcon } from '../systems/silhouettes'
 import type { EnemyId, GameState, HudInfoTarget, MapDef, TowerId, UpgradePath } from '../core/types'
 import { compactViewportFill, getHudLayout, hudHeight, touchCanvasPx } from './layout'
+import { THEME } from './theme'
 
 /** Desktop HUD height; prefer `hudHeight()` for layout-aware sizing. */
 export const HUD_HEIGHT = 108
@@ -484,15 +485,16 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   const hudH = m.layout.height
 
   const grad = ctx.createLinearGradient(0, top, 0, top + hudH)
-  grad.addColorStop(0, '#151820')
-  grad.addColorStop(1, '#0e1016')
+  grad.addColorStop(0, THEME.slate800)
+  grad.addColorStop(0.45, THEME.slate900)
+  grad.addColorStop(1, THEME.slate950)
   ctx.fillStyle = grad
   ctx.fillRect(0, top, w, hudH)
-  ctx.strokeStyle = '#2a3040'
-  ctx.beginPath()
-  ctx.moveTo(0, top)
-  ctx.lineTo(w, top)
-  ctx.stroke()
+  // Brass hairline and double rule tie the HUD panel to the menu and board frame.
+  ctx.fillStyle = THEME.brassLine
+  ctx.fillRect(0, top, w, 1.5)
+  ctx.fillStyle = 'rgba(236, 208, 143, 0.08)'
+  ctx.fillRect(0, top + 2, w, 1)
 
   if (versus) {
     drawPanelTab(ctx, m.tabX, m.tabY, m.tabW, m.tabH, 'Towers', state.hudPanel === 'towers')
@@ -520,17 +522,17 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
           ['Caps', ctfCapturesLabel(state, 'player'), '#5dade2', '#142028'],
           ['AI', ctfCapturesLabel(state, 'ai'), '#e67e22', '#281810'],
           ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
-          ['AI$', String(state.aiGold), '#bdc3c7', '#1c1e28'],
+          ['AI$', String(state.aiGold), '#bdc3c7', '#0f1621'],
           incomePill,
-          ['Score', String(state.score), '#c5cad6', '#1c1e28'],
+          ['Score', String(state.score), '#a8b3c6', '#0f1621'],
         ]
       : [
           ['You', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#5dade2', '#142028'],
           ['AI', String(state.aiLives), state.aiLives <= 5 ? '#e74c3c' : '#e67e22', '#281810'],
           ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
-          ['AI$', String(state.aiGold), '#bdc3c7', '#1c1e28'],
+          ['AI$', String(state.aiGold), '#bdc3c7', '#0f1621'],
           incomePill,
-          ['Score', String(state.score), '#c5cad6', '#1c1e28'],
+          ['Score', String(state.score), '#a8b3c6', '#0f1621'],
         ]
     const vStartX = hideHints ? pad : 154
     const vStartY = hideHints ? m.chipY : top + 4
@@ -549,8 +551,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       ['Gold', String(state.gold), '#f1c40f', '#2a2410'],
       ['Lives', String(state.lives), state.lives <= 5 ? '#e74c3c' : '#2ecc71', '#1a2820'],
       ['Wave', waveLabel.replace('Wave ', ''), '#5dade2', '#142028'],
-      ['Score', String(state.score), '#c5cad6', '#1c1e28'],
-      ['Route', routeVal, covered > 0 ? '#2ecc71' : '#8b93a8', '#172018'],
+      ['Score', String(state.score), '#a8b3c6', '#0f1621'],
+      ['Route', routeVal, covered > 0 ? '#2ecc71' : '#7a879c', '#172018'],
       ['Diff', diff.name, '#b8a0e8', '#221830'],
     ]
     drawPillRow(
@@ -567,7 +569,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
   }
 
   if (!hideHints) {
-    ctx.fillStyle = '#6a738a'
+    ctx.fillStyle = '#7a879c'
     ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
@@ -580,7 +582,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       : `${map.name}${phaseSuffix} · 1–${TOWER_ORDER.length} · ‹›`
     const hintW = w - 160 - (versus ? 656 : 670)
     if (hintW >= 60) ctx.fillText(hint, versus ? 656 : 670, top + 10, hintW)
-    ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#6a738a'
+    ctx.fillStyle = state.speed === 2 ? '#f1c40f' : '#7a879c'
     ctx.fillText(`×${state.speed} Space`, w - 156, top + 10)
   } else {
     drawBtn(
@@ -656,8 +658,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const sx = m.listStart + i * (slotW + slotGap)
       const selected = state.selectedTroop === id
       const canAfford = state.gold >= cost && state.playerDispatchCd <= 0
-      ctx.fillStyle = selected ? '#2d3a52' : '#1a1f2e'
-      ctx.strokeStyle = selected ? ENEMIES[id].color : '#3a4256'
+      ctx.fillStyle = selected ? '#273850' : '#141d2b'
+      ctx.strokeStyle = selected ? ENEMIES[id].color : '#26364d'
       ctx.lineWidth = selected ? 2 : 1
       roundRect(ctx, sx, m.barTop, slotW, slotH, 6)
       ctx.fill()
@@ -668,7 +670,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       ctx.arc(sx + (hideHints ? dotR + 12 : 14), m.barTop + slotH / 2, dotR, 0, Math.PI * 2)
       ctx.fill()
       const slotFont = hideHints ? Math.max(20, Math.round(slotH * 0.21)) : 10
-      ctx.fillStyle = '#c5cad6'
+      ctx.fillStyle = '#a8b3c6'
       ctx.font = `${slotFont}px "IBM Plex Sans", system-ui, sans-serif`
       ctx.textAlign = 'left'
       ctx.textBaseline = 'top'
@@ -676,7 +678,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const textMaxW = Math.max(24, sx + slotW - textX - 6)
       ctx.fillText(`${idx + 1}`, textX, m.barTop + Math.round(slotH * 0.12), textMaxW)
       ctx.fillText(troop.name, textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
-      ctx.fillStyle = canAfford ? '#9aa3b5' : '#e74c3c'
+      ctx.fillStyle = canAfford ? '#a8b3c6' : '#e74c3c'
       ctx.fillText(`$${cost}`, textX, m.barTop + Math.round(slotH * 0.67), textMaxW)
     }
     const canSend =
@@ -705,7 +707,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
         m.sendH,
         hideHints ? 'Start Bout' : 'Start',
         true,
-        '#1a3328',
+        '#202e43',
       )
     }
   } else {
@@ -717,8 +719,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const unlocked = isTowerUnlocked(state.unlockedTowers, id)
       const sx = m.listStart + i * (slotW + slotGap)
       const selected = unlocked && state.selectedTower === id && state.selectedTowerId == null
-      ctx.fillStyle = !unlocked ? '#12151c' : selected ? '#2d3a52' : '#1a1f2e'
-      ctx.strokeStyle = !unlocked ? '#2a2e38' : selected ? def.color : '#3a4256'
+      ctx.fillStyle = !unlocked ? THEME.slate900 : selected ? THEME.slate700 : THEME.slate800
+      ctx.strokeStyle = !unlocked ? THEME.border : selected ? def.color : THEME.border
       ctx.lineWidth = selected ? 2 : 1
       roundRect(ctx, sx, m.barTop, slotW, slotH, 6)
       ctx.fill()
@@ -736,7 +738,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       )
       ctx.globalAlpha = 1
       const slotFont = hideHints ? Math.max(20, Math.round(slotH * 0.21)) : 10
-      ctx.fillStyle = unlocked ? '#c5cad6' : '#5a6278'
+      ctx.fillStyle = unlocked ? '#a8b3c6' : '#566378'
       ctx.font = `${slotFont}px "IBM Plex Sans", system-ui, sans-serif`
       ctx.textAlign = 'left'
       ctx.textBaseline = 'top'
@@ -744,7 +746,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
       const textMaxW = Math.max(24, sx + slotW - textX - 6)
       ctx.fillText(`${idx + 1}`, textX, m.barTop + Math.round(slotH * 0.12), textMaxW)
       ctx.fillText(unlocked ? def.name : 'Locked', textX, m.barTop + Math.round(slotH * 0.39), textMaxW)
-      ctx.fillStyle = !unlocked ? '#5a6278' : state.gold >= def.cost ? '#9aa3b5' : '#e74c3c'
+      ctx.fillStyle = !unlocked ? '#566378' : state.gold >= def.cost ? '#a8b3c6' : '#e74c3c'
       ctx.fillText(unlocked ? `$${def.cost}` : '—', textX, m.barTop + Math.round(slotH * 0.67), textMaxW)
     }
   }
@@ -780,7 +782,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
           rects.repair.h,
           repairLabel,
           damaged && state.gold >= repairCost,
-          damaged && state.gold >= repairCost ? '#1f3a2c' : undefined,
+          damaged && state.gold >= repairCost ? '#273850' : undefined,
         )
       }
       const upLabel = tower.level >= 3 ? 'MAX' : `Up $${stats.upgradeCost}`
@@ -832,7 +834,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, map: MapDef, state: GameS
           ? 'Start Bout'
           : 'Start Wave ⏎',
       canStart,
-      canStart ? '#1a3328' : undefined,
+      canStart ? '#202e43' : undefined,
     )
   }
 
@@ -881,7 +883,7 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   ctx.fillStyle = 'rgba(0,0,0,0.55)'
   ctx.fillRect(0, 0, w, mapH)
 
-  ctx.fillStyle = 'rgba(14, 18, 28, 0.97)'
+  ctx.fillStyle = 'rgba(11, 16, 25, 0.98)'
   ctx.strokeStyle = def.color
   ctx.lineWidth = 2
   roundRect(ctx, bx, by, boxW, boxH, 12)
@@ -891,13 +893,13 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   roundRect(ctx, bx + 2, by + 2, boxW - 4, compact ? 52 : 38, 10)
   ctx.fill()
 
-  ctx.fillStyle = '#e8eaef'
+  ctx.fillStyle = '#e9edf5'
   ctx.font = compact ? 'bold 25px "IBM Plex Sans", system-ui, sans-serif' : 'bold 17px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(`Upgrade path — ${def.name}`, w / 2, by + (compact ? 36 : 27))
   ctx.font = compact ? '16px "IBM Plex Sans", system-ui, sans-serif' : '12px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillStyle = '#aab2c4'
+  ctx.fillStyle = '#a8b3c6'
 
   const cost = towerStats(def, 1, null).upgradeCost
   const canAfford = state.gold >= cost
@@ -919,7 +921,7 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   const maxTextW = compact ? btnW + 30 : btnW + 36
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = '#eef2fa'
+  ctx.fillStyle = '#e9edf5'
   ctx.font = `${compact ? 'bold 16px' : 'bold 11px'} "IBM Plex Sans", system-ui, sans-serif`
   ctx.fillText(previewA.level2Line, leftX + btnW / 2, statY, maxTextW)
   ctx.fillText(previewB.level2Line, rightX + btnW / 2, statY, maxTextW)
@@ -937,7 +939,7 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
   ctx.font = `${compact ? '14px' : '11px'} "IBM Plex Sans", system-ui, sans-serif`
   ctx.fillText(def.pathA.description, leftX + btnW / 2, descY, maxTextW)
   ctx.fillText(def.pathB.description, rightX + btnW / 2, descY, maxTextW)
-  ctx.fillStyle = '#7f889c'
+  ctx.fillStyle = '#7a879c'
   ctx.font = compact ? '13px "IBM Plex Sans", system-ui, sans-serif' : '10.5px "IBM Plex Sans", system-ui, sans-serif'
   ctx.fillText(
     compact ? 'Tap a path · X to cancel' : 'Pick one path · Esc cancel · A / B keys',
@@ -945,10 +947,10 @@ function drawUpgradeChoiceModal(ctx: CanvasRenderingContext2D, map: MapDef, stat
     by + boxH - (compact ? 15 : 11),
   )
 
-  ctx.fillStyle = '#3a4256'
+  ctx.fillStyle = '#26364d'
   roundRect(ctx, bx + boxW - closeSize - 10, by + 10, closeSize, closeSize, 6)
   ctx.fill()
-  ctx.fillStyle = '#c5cad6'
+  ctx.fillStyle = '#a8b3c6'
   ctx.font = compact ? 'bold 18px "IBM Plex Sans", system-ui, sans-serif' : 'bold 12px "IBM Plex Sans", system-ui, sans-serif'
   ctx.textBaseline = 'middle'
   ctx.fillText('×', bx + boxW - closeSize / 2 - 10, by + 10 + closeSize / 2)
@@ -995,15 +997,15 @@ function drawPauseOverlay(ctx: CanvasRenderingContext2D, map: MapDef): void {
   const top = mapPixelHeight(map)
   const compact = getHudLayout(top, w).hideHints
   const p = pauseMenuLayout(map)
-  ctx.fillStyle = 'rgba(0,0,0,0.6)'
+  ctx.fillStyle = 'rgba(4, 7, 12, 0.68)'
   ctx.fillRect(0, 0, w, top)
-  ctx.fillStyle = '#fff'
+  ctx.fillStyle = THEME.brassHi
   ctx.font = `700 ${Math.round(p.titleSize * 1.25)}px "Barlow Condensed", "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('PAUSED', w / 2, p.titleY)
-  drawBtn(ctx, p.resumeX, p.btnY, p.btnW, p.btnH, compact ? 'Resume' : 'Resume (Esc)', true, '#1f3a2c')
-  drawBtn(ctx, p.menuX, p.btnY, p.btnW, p.btnH, compact ? 'Menu' : 'Menu (Q)', true, '#3a1f24')
+  drawBtn(ctx, p.resumeX, p.btnY, p.btnW, p.btnH, compact ? 'Resume' : 'Resume (Esc)', true, THEME.slate700)
+  drawBtn(ctx, p.menuX, p.btnY, p.btnW, p.btnH, compact ? 'Menu' : 'Menu (Q)', true, '#3a2629')
 }
 
 interface InfoCardLayout {
@@ -1139,16 +1141,16 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
       level: 1,
     })
 
-    ctx.fillStyle = '#f1f4fa'
+    ctx.fillStyle = '#e9edf5'
     ctx.font = `bold ${L.name}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(def.name, nameX, y + L.headBase, rightX - nameX - 56)
     ctx.textAlign = 'right'
-    ctx.fillStyle = unlocked ? '#f1c40f' : '#a6afc0'
+    ctx.fillStyle = unlocked ? '#f1c40f' : '#a8b3c6'
     ctx.font = `bold ${L.cost}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(unlocked ? `$${def.cost}` : 'Locked', rightX, y + L.headBase)
 
     ctx.textAlign = 'left'
-    ctx.fillStyle = unlocked ? '#9fb0c6' : '#e0b45c'
+    ctx.fillStyle = unlocked ? '#a8b3c6' : '#e0b45c'
     ctx.font = `${L.sub}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(
       `${capitalize(def.damageType)} · ${towerTargetingText(def)} · ${towerUnlockRequirement(state.mode, target.id)}`,
@@ -1164,7 +1166,7 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.lineTo(rightX, y + L.divY)
     ctx.stroke()
 
-    ctx.fillStyle = '#eef2fa'
+    ctx.fillStyle = '#e9edf5'
     ctx.font = `bold ${L.stat}px "IBM Plex Sans", system-ui, sans-serif`
     const statLine =
       def.kind === 'support'
@@ -1172,7 +1174,7 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
         : `DPS ${formatDps(towerDps(stats))} · ${formatDps(stats.fireRate)} shots/s · Range ${Math.round(stats.range)}`
     ctx.fillText(statLine, x + pad, y + L.statY, textW)
 
-    ctx.fillStyle = '#a9b6ca'
+    ctx.fillStyle = '#a8b3c6'
     ctx.font = `${L.det}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(towerDetailLine(def, stats), x + pad, y + L.detY, textW)
 
@@ -1180,18 +1182,18 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     if (def.kind === 'support') {
       ctx.fillStyle = '#8fdd9c'
       ctx.fillText('Pairs with: Splash, Flame, Laser kill zones', x + pad, y + L.m1Y, textW)
-      ctx.fillStyle = '#9fb0c6'
+      ctx.fillStyle = '#a8b3c6'
       ctx.fillText('Place beside your main choke — never on the front line', x + pad, y + L.m2Y, textW)
     } else {
       const mu = towerMatchups(def.damageType, def.targeting)
-      ctx.fillStyle = mu.strong.length ? '#8fdd9c' : '#a9b6ca'
+      ctx.fillStyle = mu.strong.length ? '#8fdd9c' : '#a8b3c6'
       ctx.fillText(
         `Strong vs: ${mu.strong.length ? mu.strong.map((id) => ENEMIES[id].name).join(', ') : 'none'}`,
         x + pad,
         y + L.m1Y,
         textW,
       )
-      ctx.fillStyle = mu.resisted.length ? '#f29a86' : '#a9b6ca'
+      ctx.fillStyle = mu.resisted.length ? '#f29a86' : '#a8b3c6'
       ctx.fillText(
         `Resisted by: ${mu.resisted.length ? mu.resisted.map((id) => ENEMIES[id].name).join(', ') : 'none'}`,
         x + pad,
@@ -1200,15 +1202,15 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
       )
     }
 
-    ctx.fillStyle = '#7f8ca2'
+    ctx.fillStyle = '#7a879c'
     ctx.font = `${L.foot}px "IBM Plex Sans", system-ui, sans-serif`
     const pathsTxt = `Level 2 paths: ${def.pathA.label} (A) · ${def.pathB.label} (B)`
     if (pinned) {
       ctx.textAlign = 'right'
-      ctx.fillStyle = '#a9b6ca'
+      ctx.fillStyle = '#a8b3c6'
       ctx.fillText(compact ? 'Tap to close' : 'Tap card to close', rightX, y + L.footY)
       ctx.textAlign = 'left'
-      ctx.fillStyle = '#7f8ca2'
+      ctx.fillStyle = '#7a879c'
       ctx.fillText(pathsTxt, x + pad, y + L.footY, rightX - x - pad - (compact ? 100 : 84))
     } else {
       ctx.fillText(pathsTxt, x + pad, y + L.footY, textW)
@@ -1248,7 +1250,7 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
       ctx.stroke()
     }
 
-    ctx.fillStyle = '#f1f4fa'
+    ctx.fillStyle = '#e9edf5'
     ctx.font = `bold ${L.name}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(roster?.name ?? def.name, nameX, y + L.headBase, rightX - nameX - 56)
     ctx.textAlign = 'right'
@@ -1257,7 +1259,7 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.fillText(`$${cost}`, rightX, y + L.headBase)
 
     ctx.textAlign = 'left'
-    ctx.fillStyle = '#9fb0c6'
+    ctx.fillStyle = '#a8b3c6'
     ctx.font = `${L.sub}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(
       `${lane === 'flying' ? 'Air unit' : 'Ground unit'} · ${roster?.blurb ?? (lane === 'flying' ? 'Flying troop' : 'Ground troop')}`,
@@ -1273,7 +1275,7 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.lineTo(rightX, y + L.divY)
     ctx.stroke()
 
-    ctx.fillStyle = '#eef2fa'
+    ctx.fillStyle = '#e9edf5'
     ctx.font = `bold ${L.stat}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(
       `HP ${live.hp} · Speed ${Math.round(live.speed)}${live.armor > 0 ? ` · Armor ${live.armor}` : ''}`,
@@ -1282,7 +1284,7 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
       textW,
     )
 
-    ctx.fillStyle = '#a9b6ca'
+    ctx.fillStyle = '#a8b3c6'
     ctx.font = `${L.det}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(troopTraitLine(target.id), x + pad, y + L.detY, textW)
 
@@ -1290,19 +1292,19 @@ function drawHudInfoCard(ctx: CanvasRenderingContext2D, map: MapDef, state: Game
     ctx.font = `${L.m1}px "IBM Plex Sans", system-ui, sans-serif`
     const hint = resistanceHint(def.traits?.resistances)
     ctx.fillText(`Matchups: ${hint || 'even damage'}`, x + pad, y + L.m1Y, textW)
-    ctx.fillStyle = '#9fb0c6'
+    ctx.fillStyle = '#a8b3c6'
     ctx.font = `${L.m2}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(`Role: ${roster?.blurb ?? 'Dispatched troop'}`, x + pad, y + L.m2Y, textW)
 
-    ctx.fillStyle = '#7f8ca2'
+    ctx.fillStyle = '#7a879c'
     ctx.font = `${L.foot}px "IBM Plex Sans", system-ui, sans-serif`
     const footTxt = 'Troops panel: pick a slot, then press Send'
     if (pinned) {
       ctx.textAlign = 'right'
-      ctx.fillStyle = '#a9b6ca'
+      ctx.fillStyle = '#a8b3c6'
       ctx.fillText(compact ? 'Tap to close' : 'Tap card to close', rightX, y + L.footY)
       ctx.textAlign = 'left'
-      ctx.fillStyle = '#7f8ca2'
+      ctx.fillStyle = '#7a879c'
       ctx.fillText(footTxt, x + pad, y + L.footY, rightX - x - pad - (compact ? 100 : 84))
     } else {
       ctx.fillText(footTxt, x + pad, y + L.footY, textW)
@@ -1357,8 +1359,8 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   // Leave the strip under the tutorial free for placement toasts.
   const y = tutorialTip(state) ? (compact ? 128 : 122) : 10
 
-  ctx.fillStyle = 'rgba(14, 18, 12, 0.86)'
-  ctx.strokeStyle = auto ? 'rgba(214, 226, 180, 0.22)' : 'rgba(214, 226, 180, 0.36)'
+  ctx.fillStyle = 'rgba(10, 15, 23, 0.9)'
+  ctx.strokeStyle = auto ? THEME.borderHi : THEME.brassLine
   ctx.lineWidth = 1
   roundRect(ctx, x, y, chipW, chipH, 10)
   ctx.fill()
@@ -1372,11 +1374,11 @@ function drawBetweenWaves(ctx: CanvasRenderingContext2D, w: number, top: number,
   ctx.fillStyle = accent
   ctx.font = compact ? '700 22px "Barlow Condensed", system-ui, sans-serif' : '700 20px "Barlow Condensed", system-ui, sans-serif'
   ctx.fillText(heading, cx, y + (compact ? 22 : 20), chipW - 20)
-  ctx.fillStyle = '#c5cdb8'
+  ctx.fillStyle = '#a8b3c6'
   ctx.font = noteFont
   ctx.fillText(note, cx, y + (compact ? 44 : 42), chipW - 24)
   if (compact) {
-    ctx.fillStyle = '#8d9684'
+    ctx.fillStyle = THEME.textMuted
     ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif'
     ctx.fillText(action, cx, y + 62, chipW - 24)
   }
@@ -1422,7 +1424,7 @@ function drawStatPill(
   ctx.stroke()
   const labelSize = ph >= 60 ? 15 : ph >= 30 ? 12 : ph >= 26 ? 10 : 9
   const valueSize = ph >= 60 ? 22 : ph >= 30 ? 16 : ph >= 26 ? 13 : 12
-  ctx.fillStyle = '#7f8c9a'
+  ctx.fillStyle = THEME.textMuted
   ctx.font = `${labelSize}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
@@ -1440,12 +1442,12 @@ function drawSettingsChip(
   w = 28,
   h = 18,
 ): void {
-  ctx.fillStyle = '#1a2030'
-  ctx.strokeStyle = '#3a4558'
+  ctx.fillStyle = THEME.slate750
+  ctx.strokeStyle = THEME.borderHi
   roundRect(ctx, x, y, w, h, 5)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = '#9aa3b5'
+  ctx.fillStyle = THEME.brass
   ctx.font = `${h >= 48 ? Math.round(h * 0.42) : h >= 28 ? 14 : 10}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -1460,12 +1462,12 @@ function drawMuteChip(
   w = 28,
   h = 18,
 ): void {
-  ctx.fillStyle = muted ? '#2a1e1e' : '#1a2428'
-  ctx.strokeStyle = muted ? '#6a4040' : '#3a5560'
+  ctx.fillStyle = muted ? '#2a1c1e' : THEME.slate750
+  ctx.strokeStyle = muted ? '#6a4040' : THEME.borderHi
   roundRect(ctx, x, y, w, h, 5)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = muted ? '#a07070' : '#5dade2'
+  ctx.fillStyle = muted ? '#d08c8c' : THEME.brass
   ctx.font = `${h >= 48 ? Math.round(h * 0.34) : h >= 28 ? 13 : 10}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -1483,14 +1485,16 @@ function drawSelectedTowerPanel(
   pathLabel: string | null | undefined,
 ): void {
   const stats = towerStats(def, tower.level, tower.upgradePath)
-  ctx.fillStyle = '#1a2030'
-  ctx.strokeStyle = def.color + '66'
+  ctx.fillStyle = THEME.slate750
+  ctx.strokeStyle = THEME.brassLine
   roundRect(ctx, x, y, w, h, 6)
   ctx.fill()
   ctx.stroke()
+  ctx.fillStyle = def.color
+  ctx.fillRect(x + 1, y + 4, 2.5, h - 8)
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#e8eaef'
+  ctx.fillStyle = '#e9edf5'
   const twoLine = h >= 40
   const pathTxt = pathLabel
     ? ` · ${pathLabel}`
@@ -1508,7 +1512,7 @@ function drawSelectedTowerPanel(
     const statPx = big ? Math.max(18, Math.round(h * 0.2)) : 15
     ctx.font = `bold ${titlePx}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(`${def.name} Lv${tower.level}${pathTxt}`, x + 14, y + h * 0.32, w - 28)
-    ctx.fillStyle = '#aab2c4'
+    ctx.fillStyle = '#a8b3c6'
     ctx.font = `${statPx}px "IBM Plex Sans", system-ui, sans-serif`
     ctx.fillText(`${statTxt}${hpTxt}`, x + 14, y + h * 0.68, w - 28)
   } else {
@@ -1532,12 +1536,12 @@ function drawBtn(
   enabled: boolean,
   tint?: string,
 ): void {
-  ctx.fillStyle = tint ?? (enabled ? '#2a3648' : '#1a1f28')
-  ctx.strokeStyle = enabled ? '#4a6080' : '#333'
+  ctx.fillStyle = tint ?? (enabled ? THEME.slate700 : THEME.slate850)
+  ctx.strokeStyle = enabled ? THEME.brassLine : THEME.border
   roundRect(ctx, x, y, w, h, 6)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = enabled ? '#e8eaef' : '#666'
+  ctx.fillStyle = enabled ? THEME.text : THEME.textDim
   ctx.font = `${Math.max(11, Math.round(h * 0.34))}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -1553,13 +1557,13 @@ function drawPanelTab(
   label: string,
   active: boolean,
 ): void {
-  ctx.fillStyle = active ? '#2d3a52' : '#151a24'
-  ctx.strokeStyle = active ? '#5dade2' : '#333a4d'
+  ctx.fillStyle = active ? THEME.slate700 : THEME.slate850
+  ctx.strokeStyle = active ? THEME.brass : THEME.border
   ctx.lineWidth = active ? 2 : 1
   roundRect(ctx, x, y, w, h, 5)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = active ? '#e8eaef' : '#8b93a8'
+  ctx.fillStyle = active ? THEME.brassHi : THEME.textMuted
   ctx.font = `bold ${Math.max(10, Math.round(h * 0.36))}px "IBM Plex Sans", system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'

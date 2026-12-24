@@ -7,6 +7,116 @@ let ctx: AudioContext | null = null
 let muted = false
 loadSettings()
 
+// ——— Background music: quiet procedural slate-brass ambient loop, no asset download. ———
+let musicBus: GainNode | null = null
+let musicTimer: ReturnType<typeof setInterval> | null = null
+let musicStarted = false
+let musicStep = 0
+let musicNextAt = 0
+
+const MUSIC_STEP_SECONDS = 0.42
+const MUSIC_LOOP: (number | null)[] = [
+  293.66, null, 440, null, 349.23, null, 329.63, null,
+  293.66, null, 261.63, 220, null, 174.61, 196, null,
+]
+const MUSIC_BASS: (number | null)[] = [146.83, null, null, null, null, null, null, null, 110, null, null, null, null, null, null, null]
+const MUSIC_AIR = [587.33, null, null, null, null, 659.25, null, null, null, null, 523.25, null, null, null, null, null]
+
+function musicGainValue(): number {
+  return muted ? 0 : getSettings().musicVolume * 0.5
+}
+
+function syncMusicGain(): void {
+  if (!ctx || !musicBus) return
+  try {
+    musicBus.gain.setTargetAtTime(Math.max(0.0001, musicGainValue()), ctx.currentTime, 0.08)
+  } catch {
+    musicBus.gain.value = musicGainValue()
+  }
+}
+
+/** Call after changing music/sound volume in settings. */
+export function syncAudioSettings(): void {
+  syncMusicGain()
+}
+
+function ensureMusic(): void {
+  if (!ctx || musicStarted) return
+  try {
+    const bus = ctx.createGain()
+    bus.gain.value = 0.0001
+    bus.connect(ctx.destination)
+    musicBus = bus
+    musicStarted = true
+    musicStep = 0
+    musicNextAt = ctx.currentTime + 0.15
+    syncMusicGain()
+
+    // Low drone pad (D2 + A2) that carries the loop without drawing attention.
+    const pad = ctx.createBiquadFilter()
+    pad.type = 'lowpass'
+    pad.frequency.value = 420
+    const padGain = ctx.createGain()
+    padGain.gain.value = 0.045
+    pad.connect(padGain)
+    padGain.connect(bus)
+    for (const [freq, gain] of [
+      [73.42, 0.5],
+      [110, 0.3],
+      [146.83, 0.16],
+    ] as const) {
+      const osc = ctx.createOscillator()
+      osc.type = 'triangle'
+      osc.frequency.value = freq
+      const g = ctx.createGain()
+      g.gain.value = gain
+      osc.connect(g)
+      g.connect(pad)
+      osc.start()
+    }
+
+    musicTimer = setInterval(scheduleMusic, 220)
+    scheduleMusic()
+  } catch {
+    musicStarted = false
+    musicBus = null
+  }
+}
+
+function scheduleMusicNote(freq: number, when: number, duration: number, gain: number, type: OscillatorType): void {
+  if (!ctx || !musicBus) return
+  const t0 = Math.max(when, ctx.currentTime + 0.02)
+  const osc = ctx.createOscillator()
+  osc.type = type
+  osc.frequency.setValueAtTime(freq, t0)
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.linearRampToValueAtTime(gain, t0 + 0.12)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
+  osc.connect(g)
+  g.connect(musicBus)
+  osc.start(t0)
+  osc.stop(t0 + duration + 0.05)
+}
+
+function scheduleMusic(): void {
+  if (!ctx || muted) return
+  if (ctx.state === 'suspended') return
+  if (musicNextAt < ctx.currentTime - 0.2) musicNextAt = ctx.currentTime + 0.08
+  while (musicNextAt < ctx.currentTime + 0.9) {
+    const i = musicStep % MUSIC_LOOP.length
+    const when = musicNextAt
+    const lead = MUSIC_LOOP[i]
+    if (lead != null) scheduleMusicNote(lead, when, 1.7, 0.11, 'sine')
+    const bass = MUSIC_BASS[i]
+    if (bass != null) scheduleMusicNote(bass, when, 1.9, 0.1, 'triangle')
+    const air = MUSIC_AIR[i]
+    if (air != null) scheduleMusicNote(air, when + 0.04, 1.5, 0.035, 'sine')
+    musicNextAt += MUSIC_STEP_SECONDS
+    musicStep += 1
+  }
+}
+
 function loadMute(): boolean {
   try {
     return localStorage.getItem(MUTE_KEY) === '1'
@@ -34,11 +144,13 @@ export function isAudioMuted(): boolean {
 export function setAudioMuted(value: boolean): void {
   muted = value
   saveMute()
+  syncMusicGain()
 }
 
 export function toggleAudioMuted(): boolean {
   muted = !muted
   saveMute()
+  syncMusicGain()
   return muted
 }
 
@@ -46,9 +158,31 @@ export function primeAudio(): void {
   try {
     if (!ctx) ctx = new AudioContext()
     if (ctx.state === 'suspended') void ctx.resume()
+    ensureMusic()
   } catch {
     ctx = null
   }
+}
+
+/** Stop the music scheduler when the page is hidden; resume cleanly on the next gesture. */
+function handleVisibility(): void {
+  if (!ctx) return
+  if (typeof document !== 'undefined' && document.hidden) {
+    if (musicTimer != null) {
+      clearInterval(musicTimer)
+      musicTimer = null
+    }
+  } else {
+    if (ctx.state === 'suspended') void ctx.resume()
+    if (musicStarted && musicTimer == null) {
+      musicNextAt = ctx.currentTime + 0.1
+      musicTimer = setInterval(scheduleMusic, 220)
+      scheduleMusic()
+    }
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', handleVisibility)
 }
 
 const lastPlayed = new Map<string, number>()
@@ -103,7 +237,7 @@ function playNoise(
     filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration)
   }
   const g = ctx.createGain()
-  const amp = Math.max(0.0002, gain * getSettings().masterVolume)
+  const amp = Math.max(0.0002, gain * getSettings().soundVolume)
   g.gain.setValueAtTime(0.0001, t0)
   g.gain.exponentialRampToValueAtTime(amp, t0 + 0.006)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
@@ -130,7 +264,7 @@ function playTone(
   osc.type = type
   osc.frequency.setValueAtTime(freq, t0)
   if (glideTo != null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, glideTo), t0 + duration)
-  const vol = getSettings().masterVolume
+  const vol = getSettings().soundVolume
   const amp = gain * vol
   g.gain.setValueAtTime(0, t0)
   g.gain.linearRampToValueAtTime(amp, t0 + 0.008)

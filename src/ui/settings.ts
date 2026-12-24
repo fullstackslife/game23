@@ -2,7 +2,10 @@ export type ParticleDensity = 'off' | 'low' | 'high'
 export type PathStyle = 'default' | 'colorblind'
 
 export interface GameSettings {
-  masterVolume: number
+  /** Background music loop volume, 0–1. */
+  musicVolume: number
+  /** Gameplay sound effect volume, 0–1. */
+  soundVolume: number
   /** When off (default), BUILD/PREP waits for the player to start the wave. */
   autoStartWaves: boolean
   particleDensity: ParticleDensity
@@ -13,7 +16,8 @@ export interface GameSettings {
 const KEY = 'game23-settings-v1'
 
 const DEFAULTS: GameSettings = {
-  masterVolume: 0.7,
+  musicVolume: 0.4,
+  soundVolume: 0.7,
   autoStartWaves: false,
   particleDensity: 'high',
   pathStyle: 'default',
@@ -26,9 +30,12 @@ export function loadSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return { ...settings }
-    const parsed = JSON.parse(raw) as Partial<GameSettings>
+    const parsed = JSON.parse(raw) as Partial<GameSettings> & { masterVolume?: number }
+    // Older saves stored one masterVolume: carry it over to gameplay sound.
+    const legacySound = parsed.masterVolume
     settings = {
-      masterVolume: clamp01(parsed.masterVolume ?? DEFAULTS.masterVolume),
+      musicVolume: clamp01(parsed.musicVolume ?? DEFAULTS.musicVolume),
+      soundVolume: clamp01(parsed.soundVolume ?? legacySound ?? DEFAULTS.soundVolume),
       autoStartWaves: parsed.autoStartWaves ?? DEFAULTS.autoStartWaves,
       particleDensity: parsed.particleDensity ?? DEFAULTS.particleDensity,
       pathStyle: parsed.pathStyle ?? DEFAULTS.pathStyle,
@@ -48,7 +55,8 @@ export function updateSettings(patch: Partial<GameSettings>): GameSettings {
   settings = {
     ...settings,
     ...patch,
-    masterVolume: clamp01(patch.masterVolume ?? settings.masterVolume),
+    musicVolume: clamp01(patch.musicVolume ?? settings.musicVolume),
+    soundVolume: clamp01(patch.soundVolume ?? settings.soundVolume),
   }
   try {
     localStorage.setItem(KEY, JSON.stringify(settings))

@@ -106,12 +106,20 @@ Then inspect `dist/index.html` — script and stylesheet `href`s should be prefi
 3. **Kill streak combo** — rapid kills raise score/gold up to **x2**; resets on leak/timeout.
 4. **Particle pooling** + density setting (high/low/off) for dense mazes.
 5. **Boss telegraph flash** on phase changes.
-6. **Settings (⚙ / O)** — volume, auto-start waves (off = manual BUILD / PREP), particles, colorblind path, route heatmap (off by default).
-7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, Pause / Undo / Start Wave buttons, swipeable tower bar, and larger settings/upgrade targets; touch-friendly drag-paint walls. On short (landscape) phone screens the HUD trims to its controls so the map is larger. While a finger is down the placement ghost and route preview follow it.
+6. **Settings (⚙ / O)** — separate **Music** and **Sound** volume controls, auto-start waves (off = manual BUILD / PREP), particles, colorblind path, route heatmap (off by default).
+7. **Responsive / mobile layout** — canvas scales to the viewport; phones get a portrait menu, taller touch HUD, Pause / Undo / Start Wave buttons, swipeable tower bar, and larger settings/upgrade targets; touch-friendly drag-paint walls. On short (landscape) phone screens the HUD trims to its controls so the map is larger. While a finger is down the placement ghost and route preview follow it. On desktop the menu and results fill the viewport edge to edge (1440×900 uses the whole frame): Classic is a large hero card with painted scene art and map picker, the other four modes sit in a 2×2 grid beside it, and difficulty + achievements share the bottom row. Wide but short frames (portal embeds at 800×450, 960×540, 1024×576) use a tighter header and trimmed card art so every card, difficulty chip and the achievements strip stays inside the frame.
 8. **Drag-paint** — hold and drag to place multiple wall towers.
 9. **Achievements** — local meta unlocks (First Clear, Maze Artist, Boss Slayer, Duelist, Flag Runner, Grand Tour, …), browsable from the menu gallery with locked placeholders.
 10. **Path heatmap** — optional route coverage overlay: red tiles are outside tower range, blue tiles are covered (off by default; toggle in Settings).
+11. **Music** — a quiet procedural background loop (no audio download) starts after the first click or key press; it follows the **Music** slider, while gameplay effects follow the **Sound** slider. `M` still mutes both.
 
+### Presentation
+
+- **One visual system** — dark slate surfaces with brass rules, brackets and selection accents across the menu, HUD, overlays, results and board. Bright colours stay for mode identity and gameplay/status cues (gold, HP, damage types, route preview, Duel/CTF sides).
+- **Unit readability** — enemies draw 26% larger (swarm 32%, bosses 10%), towers are slightly larger, and every unit casts a soft ground shadow toward the bottom-right from one top-left light direction.
+- **Scene art previews** — menu cards show painted previews of the real map (skyline, board, route, portals, towers and troops), cached offscreen so they cost almost nothing per frame.
+- **Per-map looks** — each map has its own floor palette, masonry colours, lighting, skyline and small environment details (see the table below).
+- **Load** — no image or music assets; everything is Canvas 2D and Web Audio, so the production bundle stays small.
 ### Upgrade paths
 
 At **level 2**, every tower chooses **Path A** or **Path B** (e.g. Basic: Rapid vs Heavy, Sniper: Pierce vs Crit). **Level 3** is a final boost on that path.
@@ -170,22 +178,22 @@ The Duel / CTF opponent reads the board each think: incoming troops, air vs grou
 
 ## Modes & maps
 
-| Mode | Map |
-|------|-----|
-| Classic (default) | Training Ground — open field, central rock splits north/south lanes |
-| Classic (alt) | Crossroads — four corner blocks + centre pillar leave a plus-shaped cross; double chokes around the pillar |
-| Classic (alt) | Switchback — three staggered ridges pre-bend the route into an S; build inside each bend |
-| Survival | Citadel — central rock, longer detours |
-| Boss Rush | Gauntlet — pillar corners, choke plays |
-| Duel | Duel Arena — blank mirrored halves |
-| Capture the Flag | Flag Field — mid pylon, mirrored flag run |
+| Mode | Map | Layout | Look |
+|------|-----|--------|------|
+| Classic (default) | Training Ground | Open field, central rock splits north/south lanes | Warm daylight drill yard; olive checkered plots, training targets, crates, hay and a watchtower skyline |
+| Classic (alt) | Crossroads | Four corner blocks + centre pillar leave a plus-shaped cross | Amber trade post; sandstone rocks, striped awnings, crates, corner lanterns and a central signpost |
+| Classic (alt) | Switchback | Three staggered ridges pre-bend the route into an S | Cold alpine pass; snow-capped ridges, pines, ridge pennants and blue dusk light |
+| Survival | Citadel | Central keep wall, longer detours | Moonlit stone keep; blue-grey ashlar, crenellations, blue banners, brass braziers and arrow slits |
+| Boss Rush | Gauntlet | Staggered interior walls create chambers | Dark forge; iron plates, rivets, glowing ember seams, grate vents and embers |
+| Duel | Duel Arena | Blank mirrored halves | Sand arena; brass braziers, rival blue/orange banners, stone curb and a brass rune line |
+| Capture the Flag | Flag Field | Mid pylon, mirrored flag run | Dusk field; brass-trimmed relay pylons, lantern posts, rope boundary and fireflies |
 
 Only Classic offers a map pick (on the menu). Survival, Boss Rush, Duel, and CTF always use their fixed map from `MAP_FOR_MODE`.
 
 ## Structure
 
 - `src/core/` — loop, input, types
-- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles
+- `src/systems/` — pathfind (BFS maze), pathing, combat, targeting, abilities, waves, economy, render, particles, terrain, `mapLooks` (per-map art direction), `mapScene` (cached scene art)
 - `src/scenes/` — menu, game, results
 - `src/content/` — towers, enemies, maps, modes, abilities, briefings
-- `src/ui/` — HUD helpers, ability bar, high scores
+- `src/ui/` — HUD helpers, ability bar, layout, settings, `theme` (slate/brass palette + shared light direction), high scores

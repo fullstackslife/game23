@@ -128,76 +128,129 @@ export function maxHudScroll(orderLen: number): number {
   return Math.max(0, orderLen - visibleHudSlots())
 }
 
-export interface MenuCardLayout {
-  cols: number
-  rows: number
-  cardW: number
-  cardH: number
-  gap: number
-  startX: number
-  startY: number
-  cardAt(i: number): { x: number; y: number }
+export interface MenuRect {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
-/** Mode cards: single row on desktop when they fit; 2-col (or 1-col) grid on compact/narrow screens. */
-export function getMenuCardLayout(width: number, count: number): MenuCardLayout {
+export const MENU_DIFF_CHIP_H = 36
+export const MENU_DIFF_CHIP_W = 120
+export const MENU_DIFF_CHIP_GAP = 12
+export const MENU_DIFF_CHIP_H_COMPACT = 52
+export const MENU_DIFF_CHIP_W_COMPACT = 112
+
+/**
+ * Menu composition: Classic is the large hero card on the left with its scene art,
+ * and the other modes sit in a 2x2 grid beside it. Compact phones stack the hero
+ * above the same grid. Bottom controls (difficulty + achievements) share a row on desktop.
+ */
+export interface MenuCardLayout {
+  wide: boolean
+  compact: boolean
+  /** Wide but short desktop/portal frames use a tighter header, margins and card text. */
+  short: boolean
+  rects: MenuRect[]
+  diffX: number
+  diffY: number
+  chipW: number
+  chipH: number
+  chipGap: number
+  strip: MenuRect
+  rectAt(i: number): MenuRect
+}
+
+/** Frame height is the canvas height; when omitted it falls back to the current viewport. */
+export function getMenuCardLayout(width: number, count: number, frameHeight?: number): MenuCardLayout {
   const compact = isCompactLayout()
-  const margin = compact ? 14 : 24
-  const gap = compact ? 10 : count > 4 ? 8 : 12
-  const avail = Math.max(200, width - margin * 2)
-  const desktopCardW = 188
-  const desktopMinCardW = 144
-  const desktopCardH = 148
-  const rowFits = count * desktopMinCardW + Math.max(0, count - 1) * gap <= avail
+  const height = frameHeight ?? (compact ? compactOverlaySize().height : viewSize().height)
+  const short = !compact && height < 640
+  const chipGap = MENU_DIFF_CHIP_GAP
+  // Difficulty has three fixed steps (Easy / Normal / Hard).
+  const chipCount = 3
+  const chipW = compact
+    ? Math.min(MENU_DIFF_CHIP_W_COMPACT, Math.floor((width - 28 - (chipCount - 1) * chipGap) / chipCount))
+    : MENU_DIFF_CHIP_W
+  const chipH = compact ? MENU_DIFF_CHIP_H_COMPACT : MENU_DIFF_CHIP_H
+  const stripH = 46
+  const rects: MenuRect[] = []
+  let diffX = 0
+  let diffY = 0
+  let strip: MenuRect = { x: 0, y: 0, w: 0, h: 0 }
 
-  let cols = count
-  if (!compact && count === 5 && rowFits) {
-    // Five narrow cards clip their blurbs; two rows give each mode room to read.
-    cols = 3
-  } else if (compact || !rowFits) {
-    cols = avail >= 260 && count > 1 ? 2 : 1
-    cols = Math.min(cols, count)
+  if (compact) {
+    const margin = 14
+    const gap = 10
+    const startY = 104
+    const availW = width - margin * 2
+    const stripY = height - 10 - stripH
+    const stripW = Math.min(width - 28, 440)
+    strip = { x: (width - stripW) / 2, y: stripY, w: stripW, h: stripH }
+    diffY = stripY - 10 - chipH
+    const dTotal = chipCount * chipW + (chipCount - 1) * chipGap
+    diffX = (width - dTotal) / 2
+    const contentH = Math.max(240, diffY - 10 - startY)
+    const heroH = Math.max(124, Math.min(214, Math.round(contentH * 0.4)))
+    const sideH = Math.max(78, Math.floor((contentH - heroH - gap * 2) / 2))
+    const cardW = Math.round((availW - gap) / 2)
+    rects.push({ x: margin, y: startY, w: availW, h: heroH })
+    for (let i = 1; i < count; i++) {
+      const idx = i - 1
+      const col = idx % 2
+      const row = Math.floor(idx / 2)
+      rects.push({
+        x: margin + col * (cardW + gap),
+        y: startY + heroH + gap + row * (sideH + gap),
+        w: cardW,
+        h: sideH,
+      })
+    }
+  } else {
+    const margin = Math.max(24, Math.min(56, width * 0.04))
+    const contentW = width - margin * 2
+    const diffTotal = chipCount * MENU_DIFF_CHIP_W + (chipCount - 1) * chipGap
+    const stripW = Math.max(160, Math.min(520, Math.round(contentW * 0.42), contentW - diffTotal - 20))
+    const stripY = height - (short ? 12 : 26) - stripH
+    strip = { x: width - margin - stripW, y: stripY, w: stripW, h: stripH }
+    diffX = margin
+    diffY = stripY + (stripH - chipH) / 2
+    const gap = short ? 14 : 18
+    const contentTop = short ? 88 : 132
+    const contentBottom = stripY - (short ? 12 : 20)
+    const contentH = Math.max(120, contentBottom - contentTop)
+    const sideW = Math.max(short ? 250 : 310, Math.min(460, contentW * 0.35))
+    const heroW = contentW - gap - sideW
+    const sideGap = short ? 12 : 16
+    const sideCardW = Math.floor((sideW - sideGap) / 2)
+    const sideCardH = Math.floor((contentH - sideGap) / 2)
+    rects.push({ x: margin, y: contentTop, w: heroW, h: contentH })
+    const sideX = margin + heroW + gap
+    for (let i = 1; i < count; i++) {
+      const idx = i - 1
+      const col = idx % 2
+      const row = Math.floor(idx / 2)
+      rects.push({
+        x: sideX + col * (sideCardW + sideGap),
+        y: contentTop + row * (sideCardH + sideGap),
+        w: sideCardW,
+        h: sideCardH,
+      })
+    }
   }
-  const rows = Math.ceil(count / cols)
-  const rawCardW = Math.floor((avail - (cols - 1) * gap) / cols)
-  const cardW = !compact && cols === count ? Math.min(desktopCardW, rawCardW) : rawCardW
-  const overlayH = compact ? compactOverlaySize().height : viewSize().height
-  const cardH = compact
-    ? cols === 1
-      ? Math.min(132, Math.max(82, Math.floor((overlayH - 220) / Math.max(1, rows)) - gap))
-      : Math.min(156, Math.max(92, Math.floor((overlayH - 226) / Math.max(1, rows)) - gap))
-    : cols === count
-      ? desktopCardH
-      : 136
-  const totalW = cols * cardW + (cols - 1) * gap
-  const startX = (width - totalW) / 2
-  const startY = compact ? 108 : 152
-
   return {
-    cols,
-    rows,
-    cardW,
-    cardH,
-    gap,
-    startX,
-    startY,
-    cardAt(i: number) {
-      const col = i % cols
-      const row = Math.floor(i / cols)
-      const itemsInRow = row === rows - 1 ? count - row * cols : cols
-      const rowW = itemsInRow * cardW + Math.max(0, itemsInRow - 1) * gap
-      const rowStartX = (width - rowW) / 2
-      return {
-        x: rowStartX + col * (cardW + gap),
-        y: startY + row * (cardH + gap),
-      }
+    wide: !compact,
+    compact,
+    short,
+    rects,
+    diffX,
+    diffY,
+    chipW,
+    chipH,
+    chipGap,
+    strip,
+    rectAt(i: number) {
+      return rects[Math.max(0, Math.min(rects.length - 1, i))] ?? { x: 0, y: 0, w: 0, h: 0 }
     },
   }
-}
-
-export function menuDifficultyY(cardLayout: MenuCardLayout): number {
-  const compact = isCompactLayout()
-  const cardsBottom =
-    cardLayout.startY + cardLayout.rows * cardLayout.cardH + (cardLayout.rows - 1) * cardLayout.gap
-  return cardsBottom + (compact ? 14 : 18)
 }

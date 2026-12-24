@@ -5,7 +5,7 @@ import { canvasPixelRatio } from './core/dpr'
 import type { Scene, SceneContext, SceneData, SceneId } from './core/types'
 import { MAPS } from './content/maps'
 import { canvasHeight, canvasWidth } from './ui/hud'
-import { compactOverlaySize, isCompactLayout } from './ui/layout'
+import { compactOverlaySize, isCompactLayout, viewSize } from './ui/layout'
 import { initAudio, primeAudio } from './systems/audio'
 import { loadSettings } from './ui/settings'
 import { MenuScene } from './scenes/MenuScene'
@@ -23,8 +23,10 @@ function gameCanvasSize(): { width: number; height: number } {
 }
 
 function canvasSizeFor(sceneId: SceneId): { width: number; height: number } {
-  if (isCompactLayout() && (sceneId === 'menu' || sceneId === 'results')) {
-    return compactOverlaySize()
+  if (sceneId === 'menu' || sceneId === 'results') {
+    if (isCompactLayout()) return compactOverlaySize()
+    // Desktop menu and results fill the viewport edge-to-edge, so 1440x900 uses the whole frame.
+    return viewSize()
   }
   return gameCanvasSize()
 }
@@ -61,8 +63,9 @@ function displayScale(): number {
   const viewW = vv?.width ?? window.innerWidth
   const viewH = vv?.height ?? window.innerHeight
   const compact = isCompactLayout()
-  const padX = compact ? 0 : 24
-  const padY = compact ? 0 : 24
+  const overlay = activeSceneId === 'menu' || activeSceneId === 'results'
+  const padX = compact || overlay ? 0 : 24
+  const padY = compact || overlay ? 0 : 24
   const maxW = Math.max(240, viewW - padX)
   const maxH = Math.max(240, viewH - padY)
   const raw = Math.min(maxW / sceneCtx.width, maxH / sceneCtx.height)
@@ -77,6 +80,7 @@ function fitCanvas(): void {
   canvas.style.width = `${cssW}px`
   canvas.style.height = `${cssH}px`
   app.classList.toggle('compact', compact)
+  app.classList.toggle('overlay', activeSceneId === 'menu' || activeSceneId === 'results' ? !compact : false)
 }
 
 /**
@@ -149,7 +153,10 @@ void Promise.all([
   document.fonts?.load('700 16px "Barlow Condensed"'),
 ]).catch(() => undefined)
 
-inputHandler.onKeyDown = (key) => active.onKeyDown?.(key)
+inputHandler.onKeyDown = (key) => {
+  primeAudio()
+  active.onKeyDown?.(key)
+}
 inputHandler.onPointerDown = (x, y, b, type) => {
   primeAudio()
   active.onPointerDown?.(x, y, b, type)

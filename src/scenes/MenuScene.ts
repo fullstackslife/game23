@@ -78,10 +78,10 @@ export class MenuScene implements Scene {
   onPointerMove(x: number, y: number): void {
     if (this.meta.galleryOpen) return
     const { width, height } = this.ctx
-    this.hover = menuHitTest(x, y, width) ?? -1
-    this.hoverDiff = menuDifficultyHitTest(x, y, width) ?? -1
+    this.hover = menuHitTest(x, y, width, height) ?? -1
+    this.hoverDiff = menuDifficultyHitTest(x, y, width, height) ?? -1
     this.meta.hoverStrip = menuAchievementStripHit(x, y, width, height)
-    this.hoverMapPicker = menuMapPickerHitTest(x, y, width) != null
+    this.hoverMapPicker = menuMapPickerHitTest(x, y, width, height) != null
   }
 
   onPointerDown(x: number, y: number, _button: number): void {
@@ -98,17 +98,17 @@ export class MenuScene implements Scene {
       this.hoverDiff = -1
       return
     }
-    const mapHit = menuMapPickerHitTest(x, y, width)
+    const mapHit = menuMapPickerHitTest(x, y, width, height)
     if (mapHit != null) {
       this.cycleClassicMap(mapHit)
       return
     }
-    const diffHit = menuDifficultyHitTest(x, y, width)
+    const diffHit = menuDifficultyHitTest(x, y, width, height)
     if (diffHit != null) {
       this.setDifficulty(DIFFICULTY_ORDER[diffHit]!)
       return
     }
-    const hit = menuHitTest(x, y, width)
+    const hit = menuHitTest(x, y, width, height)
     if (hit == null) return
     const mode = MODE_ORDER[hit]
     if (mode) this.start(mode)
