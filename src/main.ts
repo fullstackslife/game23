@@ -7,6 +7,7 @@ import { MAPS } from './content/maps'
 import { canvasHeight, canvasWidth } from './ui/hud'
 import { compactOverlaySize, isCompactLayout, viewSize } from './ui/layout'
 import { initAudio, primeAudio } from './systems/audio'
+import { initPortal, portalGameplay, portalScreenReady, wantsDirectGameplay } from './portal/portal'
 import { loadSettings } from './ui/settings'
 import { MenuScene } from './scenes/MenuScene'
 import { GameScene } from './scenes/GameScene'
@@ -146,6 +147,7 @@ sceneCtx.goto = goto
 
 loadSettings()
 initAudio()
+initPortal()
 
 // Canvas text only picks up web fonts that are already requested; kick them off early.
 void Promise.all([
@@ -167,10 +169,18 @@ inputHandler.onPointerCancel = (x, y, b) => active.onPointerCancel?.(x, y, b)
 inputHandler.onPointerLeave = () => active.onPointerLeave?.()
 inputHandler.onWheel = (dy, x, y) => active.onWheel?.(dy, x, y)
 
-goto('menu')
+// Portals can request direct-to-gameplay entry so new players skip the menu.
+if (wantsDirectGameplay(window.location.search)) {
+  goto('game', { mode: 'classic', difficulty: 'normal' })
+} else {
+  goto('menu')
+}
 
 const loop = new GameLoop(
-  (dt) => active.update(dt),
+  (dt) => {
+    active.update(dt)
+    portalGameplay(activeSceneId === 'game' && gameScene.isGameplayActive())
+  },
   () => {
     // DPR can change without a window resize (monitor move, browser zoom).
     if (canvasPixelRatio() !== pixelRatio || Math.abs(pixelRatio * Math.max(1, displayScale()) - renderRatio) > 0.01) {
@@ -182,6 +192,9 @@ const loop = new GameLoop(
 )
 
 loop.start()
+
+// The first screen is on the canvas after this frame; Poki needs this event.
+requestAnimationFrame(() => portalScreenReady())
 
 function persistActiveRun(): void {
   if (activeSceneId === 'game') gameScene.persistForLeave()

@@ -7,6 +7,7 @@ import { drawResults, resultsButtonHit } from '../systems/render'
 import { getHighScore, saveHighScore } from '../ui/scores'
 import { ACHIEVEMENTS, loadUnlockedAchievements } from '../ui/achievements'
 import { getDailyChallenge, saveDailyResult } from '../ui/daily'
+import { portalAdBreak } from '../portal/portal'
 
 export class ResultsScene implements Scene {
   id = 'results' as const
@@ -14,8 +15,10 @@ export class ResultsScene implements Scene {
   private data: SceneData = {}
   private highScore = 0
   private isNewHigh = false
+  private replayPending = false
 
   enter(data?: SceneData): void {
+    this.replayPending = false
     this.data = data ?? {}
     const mode = data?.mode ?? 'classic'
     const difficulty = data?.difficulty ?? 'normal'
@@ -64,22 +67,28 @@ export class ResultsScene implements Scene {
   }
 
   private replay(): void {
+    if (this.replayPending) return
+    this.replayPending = true
     sfxConfirm()
-    if (this.data.daily) {
-      // Always replay the current UTC daily (today's seed and board).
-      const daily = getDailyChallenge()
+    // Replay is a natural break before heading back into gameplay.
+    void portalAdBreak().then(() => {
+      this.replayPending = false
+      if (this.data.daily) {
+        // Always replay the current UTC daily (today's seed and board).
+        const daily = getDailyChallenge()
+        this.ctx.goto('game', {
+          mode: daily.mode,
+          difficulty: daily.difficulty,
+          mapId: daily.mapId,
+          daily: daily.meta,
+        })
+        return
+      }
       this.ctx.goto('game', {
-        mode: daily.mode,
-        difficulty: daily.difficulty,
-        mapId: daily.mapId,
-        daily: daily.meta,
+        mode: this.data.mode,
+        difficulty: this.data.difficulty,
+        mapId: this.data.mapId,
       })
-      return
-    }
-    this.ctx.goto('game', {
-      mode: this.data.mode,
-      difficulty: this.data.difficulty,
-      mapId: this.data.mapId,
     })
   }
 
