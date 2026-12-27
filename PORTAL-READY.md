@@ -1,6 +1,6 @@
-# Lane Defense — Portal Ready
+# Lane Defense - Portal Ready
 
-Checked on **2026-12-24**. Nothing has been submitted to CrazyGames or Poki.
+Checked on **2026-12-27**. Nothing has been submitted to CrazyGames or Poki.
 
 ## What is ready
 
@@ -10,8 +10,12 @@ Checked on **2026-12-24**. Nothing has been submitted to CrazyGames or Poki.
   - `public/sounds/LICENSE.md`: kit license note (ElevenLabs library, Brian's Creator plan).
 - **All generated sound effects are gone.** Towers, hits, kills, waves, leaks, abilities, flags, and UI actions play the real kit files. Background music is still a small procedural loop and keeps its own Music slider. The Sound slider controls effects only. Mute still works.
 - **Audio is safe.** All 14 files preload in the background and decode on the first tap or key press. Missing, blocked, or failed files are skipped silently. A throttle, short fades, and a voice cap keep rapid fire clean. The game never breaks if audio is unavailable.
-- **No external requests.** Google Fonts were replaced by self-hosted fonts. The portal build loads everything from inside the build, with relative paths. The files in `store/` are not loaded by the game or the build.
-- **Fast portal build.** `VITE_BASE=./ npm run build` gives a `dist/` folder of about 0.79 MB and 27 files: JS 289 kB (90 kB gzip), CSS 2.3 kB, fonts about 112 kB plus their license texts, audio about 264 kB.
+- **No external requests on local play, GitHub Pages and plain iframes.** Google Fonts were replaced by self-hosted fonts. The portal build loads everything from inside the build, with relative paths. The files in `store/` are not loaded by the game or the build. The only external URLs in the build are the two portal SDK scripts, and they are requested only when the game runs on a portal host or with a portal query parameter.
+- **Portal SDK integration is in place.** `src/portal/portal.ts` detects the portal and no-ops when no SDK is present, with no console errors.
+  - CrazyGames (Full Launch): loads `https://sdk.crazygames.com/crazygames-sdk-v3.js`, awaits `SDK.init()`, calls `game.gameplayStart()` and `game.gameplayStop()` around real play (not in menus, pause, settings, briefing or results), reads `game.settings.muteAudio` and `addSettingsChangeListener` so the SDK mute overrides the in-game mute, and handles the `midgame` ad callbacks (`adStarted`, `adFinished`, `adError`) with an ad mute state. `?direct=1` (also `?directToGameplay=1` or `?autostart=1`) lands directly in a Classic Normal run.
+  - Poki: loads `https://game-cdn.poki.com/scripts/v2/poki-sdk.js`, calls `PokiSDK.init()` (an init rejection still loads the game), calls `gameLoadingFinished()` once the first screen is drawn, sends paired `gameplayStart()` / `gameplayStop()` events on real play transitions, and handles `commercialBreak()` on resume from pause and Replay: stops events, pauses the game, mutes sound, awaits the break, unmutes and resumes.
+  - Absent or blocked SDKs: the game runs clean on localhost, GitHub Pages and a plain iframe. A missing script, missing global or failed init only leaves the portal calls as no-ops. `?portal=none` forces portal mode off.
+- **Fast portal build.** `npm run build:portal` gives a `dist/` folder of about 0.81 MB and 27 files: JS 293 kB (92 kB gzip), CSS 2.3 kB, fonts about 112 kB plus their license texts, audio about 264 kB. `VITE_BASE=./ npm run build` still works and gives the same relative-path build.
 - **Mobile-safe layout is intact.** No gameplay values changed. Desktop, 800×450 portal embed, phone portrait, and landscape layouts are still supported. Touch controls, saved runs, Daily Challenge, achievements, and settings are unchanged.
 - **Portal art and screenshots are in `store/` (11 PNG files, about 8.0 MB).**
   - Made from the real game visuals: headless Chrome captures of real Classic / Training Ground play, the game's slate and brass palette, its self-hosted fonts (Barlow Condensed and IBM Plex Sans), and the game's own tower and enemy sprites (`src/systems/silhouettes.ts`). No AI art, no third-party art, no copyrighted characters, and no external requests.
@@ -29,7 +33,7 @@ Checked on **2026-12-24**. Nothing has been submitted to CrazyGames or Poki.
 - **Submission pack is ready in `docs/portal-submission/`.**
   - `README.md`: short and long description, controls list, feature bullets, genre and tags, the captured 5-shot screenshot set, and the wider optional 11-shot list.
   - `CHECKLIST.md`: current CrazyGames and Poki requirements with source links, what the build meets, what it still needs, and who can do it.
-- **Checks passed:** TypeScript, 126 tests in 21 files, the production portal build, external-request scan of `dist/`, a store asset check (file count, PNG dimensions, RGB mode, and file sizes), and ffprobe checks of the 4 MP4 files (resolution, frame rate, duration, codec, pixel format, and audio streams). The previews are 30 fps CFR sampled from the real-time headless-Chrome capture. Preview 2 audio was measured with `volumedetect`: overall mean −17.5 dB / peak −1.2 dB, and the mute window is effectively silent (mean −72.5 dB, peak −48.5 dB).
+- **Checks passed:** TypeScript, 133 tests in 22 files (7 new portal SDK tests), the production portal build (`npm run build:portal`), external-request scan of `dist/` (only the two portal SDK script URLs appear in the JS, and no other external runtime requests), a headless-browser check with no SDK present (menu, direct gameplay, tower placement, no console errors or warnings, no SDK requests), and headless-browser checks with stub CrazyGames and Poki SDKs (init, loading, gameplay start/stop, pause, resume, commercialBreak and midgame ad order all correct). Earlier checks also covered the store assets (file count, PNG dimensions, RGB mode, and file sizes), ffprobe checks of the 4 MP4 files (resolution, frame rate, duration, codec, pixel format, and audio streams), and the preview 2 mute window measurement (mean −72.5 dB, peak −48.5 dB). Keep these store checks as the historical record for the store files.
 
 ## Store files (ready to upload)
 
@@ -60,20 +64,19 @@ PNG files are RGB, 8-bit, and saved with compression (11 files, about 8.0 MB). M
 
 ## What still needs work before submission
 
-- **CrazyGames SDK (only for Full Launch).** Basic Launch does not require the SDK. Full Launch needs `gameplayStart` / `gameplayStop` events, mute integration through the SDK, and a check that the game can land directly in gameplay instead of the mode menu.
-- **Poki SDK.** Poki needs `init`, `gameLoadingFinished`, `gameplayStart`, `gameplayStop`, and `commercialBreak` events. The game also needs an entry-flow check and ad-break pause/mute handling.
-- **Embed checks.** Test 16:9 full-canvas scaling and 800×450 text readability inside the portal iframe or Poki Inspector.
-- **Portal build artifact.** Build with `VITE_BASE=./ npm run build` when uploading. The GitHub Pages build uses `/game23/` and is not the portal upload.
+- **Portal iframe or Inspector checks.** Test 16:9 full-canvas scaling, 800×450 text readability, and the SDK events inside the real portal iframe or Inspector (CrazyGames Inspector or Poki Inspector). Confirm gameplay start/stop around play, pause and resume, mute from the portal settings, the ad break on resume/Replay, and direct entry with `?direct=1`.
+- **Direct entry in the portal URL.** If CrazyGames or Poki asks for direct-to-gameplay entry, add `?direct=1` to the game URL in the portal settings (or ask the portal to request it). Without the flag the game opens on the menu, which is one click to play.
+- **Portal build artifact.** Build with `npm run build:portal` when uploading. The GitHub Pages build uses `/game23/` (the existing workflow) and is not the portal upload.
 
 ## What only Brian can do
 
-- **Portal accounts and submission.** Create or use Brian's CrazyGames and Poki developer accounts, upload the build and the art from `store/`, complete metadata, and submit for review. Nothing is submitted yet.
+- **Portal accounts, upload, metadata and submission.** Create or use Brian's CrazyGames and Poki developer accounts, upload the `npm run build:portal` build and the art from `store/`, complete metadata, and submit for review. Nothing is submitted yet. The upload, metadata and submission must use Brian's own accounts.
 - **Upload the store art and videos.** CrazyGames: upload the 3 cover PNGs, `store/crazygames-preview-basic-1920x1080.mp4`, and `store/crazygames-preview-portrait-1080x1920.mp4`. Check the portrait file against the upload slot: it is 1080×1920 (9:16) as requested, while CrazyGames documents the portrait preview as 2:3 (1080×1620). Poki: upload `store/poki-thumbnail-628x628.png` and `store/poki-animated-thumbnail-1080x1080.mp4`. The features clip `store/preview-daily-continue-sound-1920x1080.mp4` is ready for other pages where sound is allowed. Optional extra screenshots from the wider 11-shot list in `docs/portal-submission/README.md` are still optional; the required 5-shot real-play set is ready in `store/screenshots/`.
 - **Real phone and tablet testing.** Touch placement, drag-paint walls, HUD scrolling, audio unlock on the first tap, private browsing, and performance on a real phone and tablet. The layout and audio logic are tested, but no real-device pass has been done.
-- **Real portal iframe test.** Confirm audio starts after the first tap inside the portal frame, confirm missing-audio behavior, and play through a full wave in the portal embed.
+- **Real portal iframe and Inspector test.** Confirm audio starts after the first tap inside the portal frame, confirm missing-audio behavior, and play through a full wave in the portal embed. Check the SDK calls, SDK mute setting, ad break pause/mute/resume, and direct entry in the real CrazyGames Inspector and Poki Inspector.
 - **License check.** Confirm the ElevenLabs Creator plan is active. If it lapses to the free plan, add the elevenlabs.io attribution required by the kit license note in `public/sounds/LICENSE.md`.
 - **Terms review.** Read the current CrazyGames and Poki partner terms (revenue share, exclusivity, QA rules) before accepting them.
 
 ## Bottom line
 
-The build, sound integration, copy pack, CrazyGames covers and both silent CrazyGames previews (landscape and portrait art frame), Poki static and animated thumbnails, the sound-enabled features preview, app icon, Open Graph image, and 5 real-play screenshots are ready. Full Launch on CrazyGames and any release on Poki need SDK work first. Portal accounts, the 1080×1920 vs 2:3 upload check, real-device tests, and the actual uploads and submissions are Brian's to do. Nothing is submitted yet.
+The build, sound integration, CrazyGames and Poki SDK integration, copy pack, CrazyGames covers and both silent CrazyGames previews (landscape and portrait art frame), Poki static and animated thumbnails, the sound-enabled features preview, app icon, Open Graph image, and 5 real-play screenshots are ready. The game runs clean with no SDK present and works with the SDK scripts in the portal build. Portal accounts, the 1080×1920 vs 2:3 upload check, real-device and portal iframe/Inspector tests, and the actual uploads, metadata, and submissions are Brian's to do. Nothing is submitted yet.
