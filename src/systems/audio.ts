@@ -5,9 +5,16 @@ const MUTE_KEY = 'laneDefenseMute'
 
 let ctx: AudioContext | null = null
 let muted = false
+let sdkMuted = false
+let adMuted = false
 loadSettings()
 
-// ——— Background music: quiet procedural slate-brass ambient loop, no asset download. ———
+/** True when the player mute, the portal SDK mute, or an ad break blocks sound. */
+function audioBlocked(): boolean {
+  return muted || sdkMuted || adMuted
+}
+
+// --- Background music: quiet procedural slate-brass ambient loop, no asset download. ---
 let musicBus: GainNode | null = null
 let musicTimer: ReturnType<typeof setInterval> | null = null
 let musicStarted = false
@@ -23,7 +30,7 @@ const MUSIC_BASS: (number | null)[] = [146.83, null, null, null, null, null, nul
 const MUSIC_AIR = [587.33, null, null, null, null, 659.25, null, null, null, null, 523.25, null, null, null, null, null]
 
 function musicGainValue(): number {
-  return muted ? 0 : getSettings().musicVolume * 0.5
+  return audioBlocked() ? 0 : getSettings().musicVolume * 0.5
 }
 
 function syncMusicGain(): void {
@@ -101,7 +108,7 @@ function scheduleMusicNote(freq: number, when: number, duration: number, gain: n
 }
 
 function scheduleMusic(): void {
-  if (!ctx || muted) return
+  if (!ctx || audioBlocked()) return
   if (ctx.state === 'suspended') return
   if (musicNextAt < ctx.currentTime - 0.2) musicNextAt = ctx.currentTime + 0.08
   while (musicNextAt < ctx.currentTime + 0.9) {
@@ -118,7 +125,7 @@ function scheduleMusic(): void {
   }
 }
 
-// ——— Sound effects: vendored sound-kit MP3 files (see public/sounds/LICENSE.md). ———
+// --- Sound effects: vendored sound-kit MP3 files (see public/sounds/LICENSE.md). ---
 
 /** Sound files shipped from fullstackslife/sound-kit (tower_defense + ui groups). */
 export const SOUND_FILES = {
@@ -151,7 +158,7 @@ const pendingCues = new Map<SoundId, Partial<SampleStyle>>()
 let preloadPromise: Promise<void> | null = null
 
 function sfxGainValue(): number {
-  return muted ? 0 : getSettings().soundVolume
+  return audioBlocked() ? 0 : getSettings().soundVolume
 }
 
 function syncSfxGain(): void {
@@ -270,7 +277,7 @@ export function initAudio(): void {
 }
 
 export function isAudioMuted(): boolean {
-  return muted
+  return audioBlocked()
 }
 
 export function setAudioMuted(value: boolean): void {
@@ -285,7 +292,23 @@ export function toggleAudioMuted(): boolean {
   saveMute()
   syncMusicGain()
   syncSfxGain()
-  return muted
+  return audioBlocked()
+}
+
+/** Portal SDK mute setting. Takes priority over the in-game mute toggle. */
+export function setSdkAudioMuted(value: boolean): void {
+  if (sdkMuted === value) return
+  sdkMuted = value
+  syncMusicGain()
+  syncSfxGain()
+}
+
+/** Mute while a portal video ad or commercial break plays. */
+export function setAdAudioMuted(value: boolean): void {
+  if (adMuted === value) return
+  adMuted = value
+  syncMusicGain()
+  syncSfxGain()
 }
 
 export function primeAudio(): void {
@@ -377,7 +400,7 @@ const MAX_VOICES = 8
 const activeVoices = new Set<AudioBufferSourceNode>()
 
 function playSample(id: SoundId, overrides: Partial<SampleStyle> = {}): void {
-  if (muted || !ctx) return
+  if (audioBlocked() || !ctx) return
   const style = { ...SAMPLE_STYLES[id], ...overrides }
   const buffer = decodedBuffers.get(id)
   if (!buffer) {
@@ -443,7 +466,7 @@ function playSample(id: SoundId, overrides: Partial<SampleStyle> = {}): void {
   }
 }
 
-// ——— Sound-kit backed game cues ———
+// --- Sound-kit backed game cues ---
 
 export function sfxClick(): void {
   playSample('click')
@@ -564,7 +587,7 @@ export function sfxDispatch(): void {
   })
 }
 
-/** Creep reached a base — the leak cue is heavier for multi-life leaks. */
+/** Creep reached a base - the leak cue is heavier for multi-life leaks. */
 export function sfxLeak(lives = 1): void {
   const heavy = lives >= 2
   playSample('leak', { gain: heavy ? 0.85 : 0.68, rate: heavy ? 0.9 : 1 })
