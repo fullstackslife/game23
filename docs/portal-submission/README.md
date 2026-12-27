@@ -1,10 +1,36 @@
-# Lane Defense — Portal Submission Copy Pack
+# Lane Defense - Portal Submission Copy Pack
 
-Checked against current CrazyGames and Poki requirements on **2026-12-24**.
+Checked against current CrazyGames and Poki requirements on **2026-12-24**. Portal SDK integration added on **2026-12-27**.
 See [CHECKLIST.md](./CHECKLIST.md) for requirement-by-requirement status and source links.
 
-**Portal build command:** `VITE_BASE=./ npm run build` (output in `dist/`).
-The GitHub Pages workflow builds with `VITE_BASE=/game23/`; use the portal build command for portal uploads so every asset path is relative.
+**Portal build command:** `npm run build:portal` (output in `dist/`). It builds with relative paths for portal uploads.
+The GitHub Pages workflow builds with `VITE_BASE=/game23/`; use `npm run build:portal` for portal uploads so every asset path is relative. `VITE_BASE=./ npm run build` still works and gives the same relative-path build.
+
+## Portal SDK integration
+
+The game includes one small wrapper, `src/portal/portal.ts`, that detects the portal and no-ops when no SDK is present. The only external URLs in the build are the two SDK scripts below, and each is requested only when its portal is detected.
+
+| Portal | SDK script URL | When it loads |
+| --- | --- | --- |
+| CrazyGames | `https://sdk.crazygames.com/crazygames-sdk-v3.js` | Host `*.crazygames.com`, or `?portal=crazygames`, `?isCrazyGames=true`, `?useLocalSdk=true` |
+| Poki | `https://game-cdn.poki.com/scripts/v2/poki-sdk.js` | Host `*.poki.com` or `*.poki-gdn.com`, or `?poki_url=...`, or `?portal=poki` |
+
+- Local play, GitHub Pages and a plain iframe match no portal, so they make no SDK requests and need no SDK. `?portal=none` forces portal mode off. If the script fails, is blocked, or its global is missing, every portal call is a no-op and the game stays playable with no console errors.
+- **CrazyGames (Full Launch):** awaits `SDK.init()`, then uses `SDK.game.gameplayStart()` and `SDK.game.gameplayStop()` around real play. Events stop in the menu, pause, settings, briefing and results, and start again when play resumes. The SDK mute setting is read from `SDK.game.settings.muteAudio` and watched with `addSettingsChangeListener`; it overrides the in-game mute toggle. On resume from pause and Replay, a `midgame` ad is requested through `SDK.ad.requestAd` with all three callbacks: sound mutes on `adStarted` and unmutes on `adFinished` or `adError`. Direct-to-gameplay entry uses `?direct=1` (also `?directToGameplay=1` or `?autostart=1`) and starts a Classic Normal run instead of the menu.
+- **Poki:** awaits `PokiSDK.init()` (a rejected init, for example from an ad blocker, still loads the game), calls `PokiSDK.gameLoadingFinished()` once after the first screen is drawn, and sends paired `PokiSDK.gameplayStart()` / `PokiSDK.gameplayStop()` events with no duplicates. `PokiSDK.commercialBreak()` runs on resume from pause and Replay: gameplay events stop, sound mutes, the game stays paused or on results, and after the break resolves sound unmutes and gameplay resumes with `gameplayStart()`.
+- **No events during ads:** both portals suppress gameplay events while an ad or commercial break is running.
+
+### How to test the SDK work
+
+1. Build with `npm run build:portal` and serve `dist/` with `npm run preview`.
+2. Plain no-SDK check: open `/` and `/?direct=1`. The menu and the direct run both work, DevTools Network shows no SDK requests or other external requests, and the console has no errors or warnings.
+3. Portal detection check on localhost: `?portal=crazygames` and `?portal=poki` request only that portal's SDK script. `?portal=crazygames&direct=1` and `?portal=poki&direct=1` start in gameplay. Block the SDK script in DevTools to confirm the no-SDK path still plays cleanly.
+4. Portal iframe or Inspector check (CrazyGames Inspector for Full Launch, Poki Inspector for Poki):
+   - Open the game and confirm the startup order (`init` then `gameLoadingFinished` on Poki; `gameplayStart` when play starts).
+   - Start a run: `gameplayStart`. Pause, open settings, open a briefing, or reach results: `gameplayStop`. Resume or Replay: ad break (Poki `commercialBreak` or CrazyGames `midgame` ad), then `gameplayStart`.
+   - Toggle mute in the portal settings. Sound must stay off even if the in-game mute toggle is changed. During an ad or commercial break, sound must be muted and the game paused until it ends.
+   - For CrazyGames direct entry, load the game with `?direct=1` (or add it to the game URL in the portal) and confirm the run starts without the menu.
+5. Snapshots of the no-SDK and stub-SDK checks were run with a headless browser against the production build: no-SDK direct play placed a tower with no console errors or warnings; stub CrazyGames and Poki SDKs showed the expected event order, including pause, resume and break.
 
 ## Short description
 
@@ -18,7 +44,7 @@ Play five modes across seven hand-painted maps. **Classic** teaches the basics a
 
 Choose from eleven tower types with two upgrade paths each, set target priority per tower, use Rally, Frost Field, and Artillery Strike during a wave, and tune your defence with repair, sell, undo, and drag-paint. A seeded **Daily Challenge** gives every player the same run each UTC day, and eighteen achievements unlock five cosmetic board finishes. Separate Music and Sound sliders, reduced particle modes, colorblind path styling, and touch-friendly controls make the game comfortable to play.
 
-No account, no login, no ads, and no external requests. High scores, saved runs, Daily results, settings, achievements, and cosmetics stay on your device. The whole build is about 0.79 MB, and the game keeps working in private browsing when storage is blocked.
+No account and no login. Ads, when present, are served only through the portal SDK. High scores, saved runs, Daily results, settings, achievements, and cosmetics stay on your device. The whole build is about 0.81 MB, and the game keeps working in private browsing when storage is blocked.
 
 ## Genre and tags
 
@@ -43,8 +69,8 @@ No account, no login, no ads, and no external requests. High scores, saved runs,
 - Eighteen achievements and five cosmetic board finishes.
 - Separate Music and Sound sliders, a mute toggle, and self-hosted fonts.
 - Keyboard, mouse, and touch controls; responsive layout for desktop, portal embeds (800×450), tablets, and phones.
-- Small build (about 0.79 MB total, 27 files, 14 vendored MP3 sound effects).
-- No login, no ads, no external requests, and no analytics. Local saves are wrapped for private browsing.
+- Small build (about 0.81 MB total, 27 files, 14 vendored MP3 sound effects).
+- No login, no analytics, and no external requests outside the portal SDK script. Ads are served only through the portal SDK. Local saves are wrapped for private browsing.
 
 ## Controls
 
@@ -104,10 +130,10 @@ Ready-to-upload art is in [`store/`](../../store/). It is made from real gamepla
 - **App icon:** `store/app-icon-512x512.png` (text-free tower, lane, and enemy emblem).
 - **Open Graph image:** `store/og-image-1200x630.png` (title and real gameplay for link previews).
 - **Screenshots:** the 5 captured 1920×1080 files in `store/screenshots/` (listed below).
-- **CrazyGames landscape preview video:** `store/crazygames-preview-basic-1920x1080.mp4` — 1920×1080, 30 fps, 18.27 s, H.264, no audio stream, 5.1 MB. Opens on the static 1920×1080 cover, then live scripted play: menu Continue (`Classic · Wave 10`), build and upgrade towers, wave 10, in-game `×2`, hard cut inside the wave to the final boss kill and VICTORY card. No cursor, added text, or promo copy.
-- **CrazyGames portrait preview video:** `store/crazygames-preview-portrait-1080x1920.mp4` — 1080×1920, 30 fps, 17.90 s, H.264, no audio stream, 2.5 MB. Full-bleed portrait art frame built like Rot Raid's portrait preview: slate grid background, brass corner brackets, kicker, title `Lane Defense`, tagline, mode line, and `5 MODES` / `7 MAPS` / `11 TOWERS` chips. Live 16:9 gameplay sits in a rounded bezel window (1008×567 at 36,390) with a real-play art band from the portrait cover below and no black bars. 1.05 s static cover in the window, 0.25 s fade to the live menu, Continue card (`Classic · Wave 10`, Easy run), build three towers and upgrade the new Flame through the upgrade path picker, wave 10 at ×2, one hard cut inside the wave to the final burst and VICTORY results card (~2.7 s hold). No cursor, promo overlays, or watermark. Made at 1080×1920 (9:16) as requested; CrazyGames documents the portrait preview as 2:3 (1080×1620).
-- **Features preview with sound:** `store/preview-daily-continue-sound-1920x1080.mp4` — 1920×1080, 30 fps, 19.20 s, H.264 + AAC stereo, 2.8 MB. Live Daily Challenge, tower build, wave with sound, `Esc` pause/resume, pause → Menu save, menu Continue (`Daily Dec 24 · Training Ground · Wave 1`), resume, `M` mute/unmute (silent segment), Settings with Sound 70% → 60%, final pause/resume. Use where sound is allowed; not as the CrazyGames silent preview.
-- **Poki animated thumbnail:** `store/poki-animated-thumbnail-1080x1080.mp4` — 1080×1080, 50 fps CFR, 5.78 s, H.264, no audio stream, 3.8 MB. Clean loop that opens and closes on the static 628×628 thumbnail art (first/last frame SSIM 0.95), with three full-bleed real-play scenes: towers firing on a boss and adds, grunts leaking along the lane with red alarm vignette flashes (OUT gate, toast, and floater cropped out), and the final boss burst with golden victory flash. No captions, titles, HUD overlays, toasts, gate labels, or cursor; tiny real-game damage/gold numbers remain on a few frames. 50 fps CFR from a 1080×1080 screencast capture (~23–44 unique frames/s, so some frames repeat).
+- **CrazyGames landscape preview video:** `store/crazygames-preview-basic-1920x1080.mp4` - 1920×1080, 30 fps, 18.27 s, H.264, no audio stream, 5.1 MB. Opens on the static 1920×1080 cover, then live scripted play: menu Continue (`Classic · Wave 10`), build and upgrade towers, wave 10, in-game `×2`, hard cut inside the wave to the final boss kill and VICTORY card. No cursor, added text, or promo copy.
+- **CrazyGames portrait preview video:** `store/crazygames-preview-portrait-1080x1920.mp4` - 1080×1920, 30 fps, 17.90 s, H.264, no audio stream, 2.5 MB. Full-bleed portrait art frame built like Rot Raid's portrait preview: slate grid background, brass corner brackets, kicker, title `Lane Defense`, tagline, mode line, and `5 MODES` / `7 MAPS` / `11 TOWERS` chips. Live 16:9 gameplay sits in a rounded bezel window (1008×567 at 36,390) with a real-play art band from the portrait cover below and no black bars. 1.05 s static cover in the window, 0.25 s fade to the live menu, Continue card (`Classic · Wave 10`, Easy run), build three towers and upgrade the new Flame through the upgrade path picker, wave 10 at ×2, one hard cut inside the wave to the final burst and VICTORY results card (~2.7 s hold). No cursor, promo overlays, or watermark. Made at 1080×1920 (9:16) as requested; CrazyGames documents the portrait preview as 2:3 (1080×1620).
+- **Features preview with sound:** `store/preview-daily-continue-sound-1920x1080.mp4` - 1920×1080, 30 fps, 19.20 s, H.264 + AAC stereo, 2.8 MB. Live Daily Challenge, tower build, wave with sound, `Esc` pause/resume, pause → Menu save, menu Continue (`Daily Dec 24 · Training Ground · Wave 1`), resume, `M` mute/unmute (silent segment), Settings with Sound 70% → 60%, final pause/resume. Use where sound is allowed; not as the CrazyGames silent preview.
+- **Poki animated thumbnail:** `store/poki-animated-thumbnail-1080x1080.mp4` - 1080×1080, 50 fps CFR, 5.78 s, H.264, no audio stream, 3.8 MB. Clean loop that opens and closes on the static 628×628 thumbnail art (first/last frame SSIM 0.95), with three full-bleed real-play scenes: towers firing on a boss and adds, grunts leaking along the lane with red alarm vignette flashes (OUT gate, toast, and floater cropped out), and the final boss burst with golden victory flash. No captions, titles, HUD overlays, toasts, gate labels, or cursor; tiny real-game damage/gold numbers remain on a few frames. 50 fps CFR from a 1080×1080 screencast capture (~23–44 unique frames/s, so some frames repeat).
 
 ## Screenshot list
 
@@ -141,4 +167,4 @@ The wider 11-shot plan below is optional for future store updates and is **not y
 | 10 | `10-mobile-landscape.png` | 1920×1080 | Phone landscape gameplay with trimmed HUD and clear battlefield | "Play in landscape or portrait." |
 | 11 | `11-settings.png` | 1920×1080 | Settings overlay showing separate Music and Sound sliders, particle density, colorblind path, and heatmap | "Tune sound, visuals, and accessibility." |
 
-The preview videos and Poki animated thumbnail are already recorded and ready in `store/` (see [Store art](#store-art)), including the silent CrazyGames portrait preview (`store/crazygames-preview-portrait-1080x1920.mp4`). See [CHECKLIST.md](./CHECKLIST.md) for what is still left (SDK work, device tests, and uploads).
+The preview videos and Poki animated thumbnail are already recorded and ready in `store/` (see [Store art](#store-art)), including the silent CrazyGames portrait preview (`store/crazygames-preview-portrait-1080x1920.mp4`). See [CHECKLIST.md](./CHECKLIST.md) for what is still left (portal iframe/Inspector checks, device tests, and uploads).
