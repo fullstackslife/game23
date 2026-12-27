@@ -61,6 +61,7 @@ import { hitTestHud, hitTestPauseMenu, hudInfoCardHitTest, isInHud, screenToTile
 import { isCompactLayout, maxHudScroll } from '../ui/layout'
 import { loadSettings } from '../ui/settings'
 import { showToast } from '../systems/juice'
+import { portalAdBreak } from '../portal/portal'
 import { troopOrderForMode } from '../content/troops'
 import { clearSavedRun, loadAndRestoreRun, saveRun } from '../ui/runSave'
 
@@ -79,6 +80,7 @@ export class GameScene implements Scene {
   private hudSwipeMoved = false
   private pendingHudHit: ReturnType<typeof hitTestHud> = null
   private lastSavedKey = ''
+  private breakPending = false
 
   enter(data?: SceneData): void {
     loadSettings()
@@ -90,6 +92,7 @@ export class GameScene implements Scene {
     this.hudSwipeMoved = false
     this.pendingHudHit = null
     this.lastSavedKey = ''
+    this.breakPending = false
 
     // Continue card: restore the saved run. Invalid or old saves fall back to a fresh Classic run.
     if (data?.resume) {
@@ -98,7 +101,6 @@ export class GameScene implements Scene {
         this.map = restored.map
         this.state = restored.state
         this.state.audioMuted = isAudioMuted()
-        primeAudio()
         return
       }
     }
@@ -112,11 +114,18 @@ export class GameScene implements Scene {
     this.state.audioMuted = isAudioMuted()
     clearSavedRun()
     this.autoSaveBuild()
-    primeAudio()
   }
 
   exit(): void {
     this.clearPointerGesture()
+  }
+
+  /** True while the player is in real gameplay, not in a pause or menu overlay. */
+  isGameplayActive(): boolean {
+    if (this.finished) return false
+    const s = this.state
+    if (s.phase === 'won' || s.phase === 'lost') return false
+    return !s.paused && !s.settingsOpen && !s.briefingOpen
   }
 
   /** Save the live run when the page is hidden, closed or navigated away. Never throws. */
@@ -157,6 +166,7 @@ export class GameScene implements Scene {
   private quitToMenu(): void {
     if (!this.finished) this.persistForLeave()
     this.finished = true
+    this.breakPending = false
     this.state.paused = false
     this.state.settingsOpen = false
     this.state.briefingOpen = false
@@ -174,7 +184,23 @@ export class GameScene implements Scene {
   private togglePause(): void {
     if (this.state.phase === 'won' || this.state.phase === 'lost') return
     if (this.state.briefingOpen) return
-    this.state.paused = !this.state.paused
+    if (this.state.paused) {
+      // Leaving pause and heading back into gameplay is a natural ad break.
+      if (this.breakPending) return
+      this.breakPending = true
+      sfxClick()
+      void portalAdBreak().then(() => {
+        this.breakPending = false
+        if (this.finished) return
+        this.state.paused = false
+        this.paintDragging = false
+        this.lastPaintKey = ''
+        this.state.hudPinnedInfo = null
+        this.state.hudHover = null
+      })
+      return
+    }
+    this.state.paused = true
     this.paintDragging = false
     this.lastPaintKey = ''
     this.state.hudPinnedInfo = null
@@ -187,6 +213,7 @@ export class GameScene implements Scene {
   }
 
   update(dt: number): void {
+    this.state.audioMuted = isAudioMuted()
     const flash = this.state.tileFlash
     if (flash) {
       flash.life -= dt
@@ -497,7 +524,7 @@ export class GameScene implements Scene {
     void _x
     void _y
     void _button
-    // Drop deferred HUD actions — do not apply on cancel.
+    // Drop deferred HUD actions - do not apply on cancel.
     this.clearPointerGesture()
   }
 
@@ -681,7 +708,7 @@ export class GameScene implements Scene {
       return
     }
     if ((key === 'Enter' || key === 'Return') && this.state.phase === 'betweenWaves') {
-      // Always end PREP/BUILD on Enter — even with Troops panel + selected troop.
+      // Always end PREP/BUILD on Enter - even with Troops panel + selected troop.
       skipPrep(this.state)
       return
     }
